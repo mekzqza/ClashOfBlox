@@ -232,7 +232,6 @@ export type BuildingEntry = ({
 	["EndTime"]: (number),
 	["LastCollectedTime"]: (number),
 })
-export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin")
 export type Collector = ({
 	["CrystalCollector"]: ({
 		["Timestamp"]: (number),
@@ -245,15 +244,16 @@ export type Collector = ({
 		["Capacity"]: (number),
 	}),
 })
-export type CollectorData = ({
-	["Timestamp"]: (number),
-	["ProductionRate"]: (number),
-	["Capacity"]: (number),
-})
 export type TroopEntry = ({
 	["UnitEnum"]: (number),
 	["TroopCount"]: (number),
 	["TroopLevel"]: (number),
+})
+export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin")
+export type CollectorData = ({
+	["Timestamp"]: (number),
+	["ProductionRate"]: (number),
+	["Capacity"]: (number),
 })
 
 local function SendEvents()
@@ -1107,10 +1107,13 @@ local returns = {
 				["TroopCount"]: (number),
 				["TroopLevel"]: (number),
 			}) }),
+			["IsPractice"]: (boolean),
 		}))
 			load_player(Player)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			local bool_6 = 0
+			local bool_6_pos_1 = alloc(1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
 			local len_14 = #Value["Buildings"]
@@ -1149,6 +1152,10 @@ local returns = {
 				alloc(1)
 				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["TroopLevel"])
 			end
+			if Value["IsPractice"] then
+				bool_6 = bit32.bor(bool_6, 0b0000000000000001)
+			end
+			buffer.writeu8(outgoing_buff, bool_6_pos_1, bool_6)
 			player_map[Player] = save()
 		end,
 		FireAll = function(Value: ({
@@ -1167,10 +1174,13 @@ local returns = {
 				["TroopCount"]: (number),
 				["TroopLevel"]: (number),
 			}) }),
+			["IsPractice"]: (boolean),
 		}))
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			local bool_7 = 0
+			local bool_7_pos_1 = alloc(1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
 			local len_17 = #Value["Buildings"]
@@ -1209,6 +1219,10 @@ local returns = {
 				alloc(1)
 				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["TroopLevel"])
 			end
+			if Value["IsPractice"] then
+				bool_7 = bit32.bor(bool_7, 0b0000000000000001)
+			end
+			buffer.writeu8(outgoing_buff, bool_7_pos_1, bool_7)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in Players:GetPlayers() do
 				load_player(player)
@@ -1234,10 +1248,13 @@ local returns = {
 				["TroopCount"]: (number),
 				["TroopLevel"]: (number),
 			}) }),
+			["IsPractice"]: (boolean),
 		}))
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			local bool_8 = 0
+			local bool_8_pos_1 = alloc(1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
 			local len_20 = #Value["Buildings"]
@@ -1276,6 +1293,10 @@ local returns = {
 				alloc(1)
 				buffer.writeu8(outgoing_buff, outgoing_apos, val_11["TroopLevel"])
 			end
+			if Value["IsPractice"] then
+				bool_8 = bit32.bor(bool_8, 0b0000000000000001)
+			end
+			buffer.writeu8(outgoing_buff, bool_8_pos_1, bool_8)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in Players:GetPlayers() do
 				if player ~= Except then
@@ -1303,10 +1324,13 @@ local returns = {
 				["TroopCount"]: (number),
 				["TroopLevel"]: (number),
 			}) }),
+			["IsPractice"]: (boolean),
 		}))
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			local bool_9 = 0
+			local bool_9_pos_1 = alloc(1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
 			local len_23 = #Value["Buildings"]
@@ -1345,6 +1369,10 @@ local returns = {
 				alloc(1)
 				buffer.writeu8(outgoing_buff, outgoing_apos, val_13["TroopLevel"])
 			end
+			if Value["IsPractice"] then
+				bool_9 = bit32.bor(bool_9, 0b0000000000000001)
+			end
+			buffer.writeu8(outgoing_buff, bool_9_pos_1, bool_9)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in List do
 				load_player(player)
@@ -1370,10 +1398,13 @@ local returns = {
 				["TroopCount"]: (number),
 				["TroopLevel"]: (number),
 			}) }),
+			["IsPractice"]: (boolean),
 		}))
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			local bool_10 = 0
+			local bool_10_pos_1 = alloc(1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
 			local len_26 = #Value["Buildings"]
@@ -1412,6 +1443,10 @@ local returns = {
 				alloc(1)
 				buffer.writeu8(outgoing_buff, outgoing_apos, val_15["TroopLevel"])
 			end
+			if Value["IsPractice"] then
+				bool_10 = bit32.bor(bool_10, 0b0000000000000001)
+			end
+			buffer.writeu8(outgoing_buff, bool_10_pos_1, bool_10)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for player in Set do
 				load_player(player)

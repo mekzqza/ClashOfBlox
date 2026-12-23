@@ -25,12 +25,12 @@ local function setup(): any
 	return service
 end
 
-local function startRaid(service: any): any
+local function startRaid(service: any, isPractice: boolean?): any
 	local mine = { BuildingId = "m", Gridx = 10, Gridz = 10, BuildingEnum = MINE, BuildingLevel = 1 }
 	service:RegisterMatch(PLAYER, { mine }, {
 		{ UnitEnum = GOBLIN, TroopCount = 2, TroopLevel = 1 },
 		{ UnitEnum = BARBARIAN, TroopCount = 1, TroopLevel = 1 },
-	})
+	}, isPractice == true)
 	return service._PlayerInmatch[PLAYER]
 end
 
@@ -107,6 +107,16 @@ testkit.test(
 	end
 )
 
+testkit.test("ซ้อมได้ดาว แต่ไม่ได้รางวัล", function()
+	local service = setup()
+	local match = startRaid(service, true)
+	service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
+	match.StartTime -= 20
+	service:EndRaid(PLAYER, 200)
+	testkit.eq(match.Result.Stars, 3)
+	testkit.eq(service.paid.Crystals, 0)
+end)
+
 testkit.test("แค่ดูฐานแล้วออก = ไม่มีการรบค้าง", function()
 	local service = setup()
 	startRaid(service)
@@ -122,7 +132,7 @@ testkit.test("ยิง raid รัวๆ ไม่ได้รางวัล�
 		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
 		service:EndRaid(PLAYER, 200)
 		ticks += match.EndTick or 0
-		service:RegisterMatch(PLAYER, {}, {})
+		service:RegisterMatch(PLAYER, {}, {}, false)
 		service:EndRaid(PLAYER, 0) -- แวะดูฐานคั่น ต้องไม่ล้างคิวเวลา
 	end
 	testkit.ok(

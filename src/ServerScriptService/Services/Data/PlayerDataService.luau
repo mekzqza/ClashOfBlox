@@ -1,4 +1,5 @@
 --!strict
+local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -253,6 +254,18 @@ function PlayerDataService:GetAll(player: Player): PlayerData?
 		return nil
 	end
 	return self:_deepClone(profile.Data)
+end
+
+-- อ่านอย่างเดียว ใช้กับผู้เล่นที่ออฟไลน์หรืออยู่เซิร์ฟเวอร์อื่นได้ (yield, error ถ้า DataStore ล่ม); nil = ไม่มีเซฟ
+-- ไม่ใช้ ViewProfileAsync: มันเข้าคิวเดียวกับการเซฟของคนนั้น (รอ 7 วินาทีต่อครั้ง)
+-- และถ้าโดน timeout ระหว่างรอ คิวจะค้างถาวร พอเจ้าของเข้าเซิร์ฟเวอร์นี้จะโหลดเซฟไม่ได้
+function PlayerDataService:ViewData(userId: number): PlayerData?
+	local profile = self._Profiles[userId]
+	if profile then
+		return self:_deepClone(profile.Data)
+	end
+	local saved = DataStoreService:GetDataStore(self._PROFILE_STORE_NAME):GetAsync(`Player_{userId}`)
+	return if saved then saved.Data else nil
 end
 
 function PlayerDataService:Set(player: Player, key: string, value: any, sendToclient: boolean?): boolean

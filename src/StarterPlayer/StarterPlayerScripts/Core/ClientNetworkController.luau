@@ -93,6 +93,7 @@ local function BuildingSystem()
 			Buildings = ArrayTOMap(data.Buildings),
 			MapSkin = data.MapSkin,
 			Troops = data.Troops,
+			IsPractice = data.IsPractice,
 		})
 	end)
 

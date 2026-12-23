@@ -77,6 +77,7 @@ event FoundRaid = {
         MapSkin: u8,
         Buildings: BuildingEntry[],
         Troops: TroopEntry[],
+        IsPractice: boolean,
     }
 }
 
