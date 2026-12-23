@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local RaidHudVisualize = {}
@@ -25,25 +26,29 @@ function RaidHudVisualize:_row(): Ui.Row?
 		return nil
 	end
 
-	local progress = battle:GetProgress()
-	if progress then
-		return {
-			Text = `{Ui.time(progress.SecondsLeft)} left, {progress.Stars}/3 stars, {progress.DestroyedPercent}% destroyed`,
-		}
-	end
 	local raid = battle:GetRaid()
 	if not raid then
 		return { Text = "Looking for an opponent..." }
 	end
 	local target: RaidConfig.Target? = raid.Target
+	local result: Simulation.Result? = battle:GetResult()
+	if result then
+		local text =
+			`{Ui.time(battle:GetSecondsLeft())} left, {result.Stars}/3 stars, {result.DestroyedPercent}% destroyed`
+		if target then
+			local stolen = RaidConfig.Sum(target.Loot, result.Destroyed)
+			text ..= `\nStolen: {Ui.number(stolen.Crystals)} Crystals, {Ui.number(stolen.Aethers)} Aethers`
+		end
+		return { Text = text }
+	end
 	if not target then
 		return { Text = "Practice raid on your own base.\nNothing to win, nothing to lose." }
 	end
-	local best = RaidConfig.Reward(target, 3)
+	local loot = RaidConfig.Sum(target.Loot)
 	return {
-		Text = `{target.Name}, level {target.Level}, {Ui.number(target.Trophies)} trophies`
-			.. `\n3 stars: +{Ui.number(best.Loot.Crystals)} Crystals, +{Ui.number(best.Loot.Aethers)} Aethers, +{best.Trophies} trophies`
-			.. `\nNo stars: -{target.Lose} trophies`,
+		Text = `{target.Name}, level {target.Level}, {Ui.number(target.Trophies)} trophies` .. `\nTo steal: {Ui.number(
+			loot.Crystals
+		)} Crystals, {Ui.number(loot.Aethers)} Aethers` .. `\n3 stars: +{target.Win} trophies. No stars: -{target.Lose}`,
 		Buttons = {
 			{
 				Text = "Next",

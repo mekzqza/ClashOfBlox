@@ -1,0 +1,76 @@
+--!strict
+-- ใครมาตีฐานเราบ้าง และโล่เหลือเท่าไหร่; มีรายการใหม่ระหว่างที่อยู่บ้าน = เปิดให้ดูเลย
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Events = require(ReplicatedStorage.Shared.Events)
+local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local Ui = require(ReplicatedStorage.Utils.Ui)
+
+local RaidLogVisualize = {}
+RaidLogVisualize.__index = RaidLogVisualize
+function RaidLogVisualize.new()
+	local self = setmetatable({}, RaidLogVisualize)
+	self._PlayerDataController = nil
+	self._ModeController = nil
+	self._newestSeen = nil :: number? -- Time ของรายการล่าสุดที่รู้จัก; nil = เซฟยังไม่มา
+	self._unseen = 0
+	return self
+end
+
+function RaidLogVisualize:SetDependencies(locator)
+	self._PlayerDataController = locator:Get("PlayerDataController")
+	self._ModeController = locator:Get("ModeController")
+end
+
+function RaidLogVisualize:_rows(): { Ui.Row }
+	local now = workspace:GetServerTimeNow()
+	local shieldUntil: number = self._PlayerDataController:Get("ShieldUntil") or 0
+	local shieldLeft = shieldUntil - now
+	local rows: { Ui.Row } = {
+		{
+			Text = if shieldLeft > 0
+				then `Shield: nobody can raid you for {Ui.time(shieldLeft)}.\nRaiding another player ends it.`
+				else "No shield. You get one after losing a raid.",
+		},
+	}
+	local log = self._PlayerDataController:Get("RaidLog") or {} :: any
+	for _, entry in log do
+		local isWon = entry.Stars > 0
+		table.insert(rows, {
+			Text = `{entry.Name} raided you {Ui.time(now - entry.Time)} ago: {entry.Stars} stars, {entry.Percent}%`
+				.. `\n{if isWon then "Lost" else "You held! Lost"} {Ui.number(entry.Stolen.Crystals)} Crystals, {Ui.number(
+					entry.Stolen.Aethers
+				)} Aethers, {if entry.Trophies > 0 then "+" else ""}{entry.Trophies} trophies`,
+		})
+	end
+	if #log == 0 then
+		table.insert(rows, { Text = "Nobody has raided you yet." })
+	end
+	return rows
+end
+
+function RaidLogVisualize:Start()
+	local window = Ui.window("Raid log", function()
+		self._unseen = 0
+		return self:_rows()
+	end)
+	Ui.menuButton(4, function()
+		return if self._unseen > 0 then `Raid log ({self._unseen})` else "Raid log"
+	end, window.Toggle)
+
+	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
+		if change.Key ~= "RaidLog" then
+			return
+		end
+		local newest = if change.Value[1] then change.Value[1].Time else 0
+		local isNew = self._newestSeen ~= nil and newest > 0
+		self._newestSeen = newest
+		if isNew then
+			self._unseen += 1
+			if self._ModeController:GetMode() == "OwnHome" then
+				window.Open()
+			end
+		end
+	end)
+end
+
+return RaidLogVisualize.new()

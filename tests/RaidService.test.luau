@@ -87,23 +87,87 @@ testkit.test(
 )
 
 testkit.test(
+	"ข้ามคนที่มีโล่ และจำไว้ไม่อ่านเซฟซ้ำ",
+	function()
+		local shielded = { PlayerBuildings = BASE.PlayerBuildings, ShieldUntil = os.time() + 100 }
+		local service = setup({ 2, 3 }, { [2] = shielded, [3] = BASE }, { ME })
+		for _ = 1, 20 do
+			testkit.eq((service:_findOpponent(ME)), 3)
+		end
+		service._lastOpponent = {}
+		service._PlayerDataService.ViewData = function(_, userId: number)
+			testkit.ok(
+				userId ~= 2,
+				"อ่านเซฟของคนที่รู้อยู่แล้วว่ามีโล่"
+			)
+			return BASE
+		end
+		for _ = 1, 20 do
+			service:_findOpponent(ME)
+		end
+	end
+)
+
+local MINE, NEXUS, VAULT, TURRET = 10, 1, 11, 2
+local NOW = 1_000_000
+local function target(myTrophies: number, owner: any): any
+	local RaidConfig = Harness.new():require("ReplicatedStorage.Shared.RaidConfig")
+	return RaidConfig, RaidConfig.NewTarget(myTrophies, 2, owner, owner.PlayerBuildings, NOW)
+end
+local function result(stars: number, destroyed: { string }): any
+	return { Stars = stars, Destroyed = destroyed, DestroyedPercent = 0, Reason = "GiveUp" }
+end
+
+testkit.test(
 	"ถ้วย: ตีคนเก่งกว่าได้มากกว่า เสียไม่เกินที่มี",
 	function()
-		local RaidConfig = Harness.new():require("ReplicatedStorage.Shared.RaidConfig")
-		local even = RaidConfig.NewTarget(500, 2, { Trophies = 500 })
-		local hard = RaidConfig.NewTarget(500, 2, { Trophies = 800 })
-		local easy = RaidConfig.NewTarget(500, 2, { Trophies = 100 })
+		local RaidConfig, even = target(500, { Trophies = 500, PlayerBuildings = {} })
+		local _, hard = target(500, { Trophies = 800, PlayerBuildings = {} })
+		local _, easy = target(500, { Trophies = 100, PlayerBuildings = {} })
 		testkit.eq(even.Win, 30)
 		testkit.eq(even.Lose, 15)
 		testkit.ok(hard.Win > even.Win and hard.Lose < even.Lose)
 		testkit.ok(easy.Win < even.Win and easy.Lose > even.Lose)
-		testkit.eq(RaidConfig.NewTarget(4, 2, {}).Lose, 4)
-		testkit.eq(RaidConfig.Reward(even, 1).Trophies, 10)
-		testkit.eq(RaidConfig.Reward(even, 0).Trophies, -15)
-		testkit.eq(RaidConfig.Reward(even, 2).Loot.Crystals, 800, "Gold league")
+		testkit.eq(select(2, target(4, { PlayerBuildings = {} })).Lose, 4)
+		testkit.eq(RaidConfig.Reward(even, result(1, {})).Trophies, 10)
+		testkit.eq(RaidConfig.Reward(even, result(0, {})).Trophies, -15)
+		testkit.eq(RaidConfig.Reward(even, result(2, {})).Total.Crystals, 800, "Gold league")
 		testkit.eq(RaidConfig.League(199).Name, "Bronze")
 		testkit.eq(RaidConfig.League(200).Name, "Silver")
 		testkit.isNil(select(2, RaidConfig.League(1e6)))
+	end
+)
+
+testkit.test(
+	"ของที่ปล้นได้: 20% ของคลังแบ่งตามความจุ + ครึ่งหนึ่งของเหมือง เฉพาะตึกที่พัง",
+	function()
+		local owner = {
+			Crystals = 1000,
+			Aethers = 100,
+			PlayerBuildings = {
+				nexus = { 1, 1, NEXUS, 1, 0, 0 },
+				vault = { 9, 1, VAULT, 1, 0, 0 },
+				unfinished = { 20, 1, VAULT, 0, NOW + 9, 0 },
+				mine = { 9, 9, MINE, 1, 0, 0 }, -- เต็มแล้ว
+				turret = { 1, 9, TURRET, 1, 0, 0 },
+			},
+		}
+		local RaidConfig, found = target(0, owner)
+		testkit.isNil(found.Loot.turret)
+		testkit.isNil(found.Loot.unfinished)
+		local fromStorage = found.Loot.nexus.Crystals + found.Loot.vault.Crystals
+		testkit.ok(fromStorage >= 199 and fromStorage <= 200, tostring(fromStorage))
+		testkit.eq(found.Loot.nexus.Aethers, 20)
+		testkit.eq(found.Loot.vault.Aethers, 0)
+		testkit.ok(found.Loot.mine.Crystals > 0)
+
+		local reward = RaidConfig.Reward(found, result(0, { "vault", "turret" }))
+		testkit.eq(
+			reward.Total.Crystals,
+			found.Loot.vault.Crystals,
+			"0 ดาวก็ยังได้ของที่ปล้นมา"
+		)
+		testkit.eq(reward.Total.Aethers, 0)
 	end
 )
 

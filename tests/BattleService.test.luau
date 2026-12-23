@@ -11,7 +11,8 @@ local Harness = require("./harness")
 local GOBLIN, BARBARIAN, MINE = 1, 2, 10
 local FULL_TIME = 1200 -- tick ของแมตช์เต็มเวลา
 local PLAYER: any = { Name = "tester", UserId = 1 }
-local TARGET: any = { StarBonus = 100, Win = 30, Lose = 15 }
+local TARGET: any =
+	{ UserId = 2, Trophies = 0, StarBonus = 100, Win = 30, Lose = 15, Loot = { m = { Crystals = 7, Aethers = 0 } } }
 
 local function setup(): any
 	local h = Harness.new()
@@ -29,6 +30,11 @@ local function setup(): any
 	service._ExperienceService = { Add = function() end }
 	service.save = { Trophies = 100 }
 	service._PlayerDataService = testkit.dataService(service.save)
+	service.letters = {}
+	service._PlayerDataService.SendMail = function(_, _, letter)
+		table.insert(service.letters, letter)
+		return true
+	end
 	service._TrophyService = { Submit = function() end }
 	service._ResourceService = {
 		Add = function(_, _, resource: string, amount: number): number
@@ -104,10 +110,16 @@ testkit.test(
 		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(match.Result.Reason, "AllDestroyed")
 		testkit.eq(match.Result.Stars, 3)
-		testkit.eq(service.paid.Crystals, 300)
+		testkit.eq(
+			service.paid.Crystals,
+			307,
+			"โบนัสดาว + ของในเหมืองที่พัง"
+		)
 		testkit.eq(service.paid.Aethers, 300)
+		testkit.eq(service.letters[1].Trophies, -30)
+		testkit.eq(service.letters[1].Loot.m.Crystals, 7)
 		service:EndRaid(PLAYER, FULL_TIME)
-		testkit.eq(service.paid.Crystals, 300, "จ่ายครั้งเดียวต่อ raid")
+		testkit.eq(service.paid.Crystals, 307, "จ่ายครั้งเดียวต่อ raid")
 		testkit.eq(service.save.Trophies, 130)
 
 		match = startRaid(service)
@@ -117,7 +129,7 @@ testkit.test(
 		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(match.Result.Stars, 0)
 		testkit.eq(match.Result.DestroyedPercent, 0)
-		testkit.eq(service.paid.Crystals, 300, "0 ดาว = ไม่ได้อะไร")
+		testkit.eq(service.paid.Crystals, 307, "0 ดาว = ไม่ได้อะไร")
 		testkit.eq(service.save.Trophies, 115)
 	end
 )

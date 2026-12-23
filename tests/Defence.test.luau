@@ -1,0 +1,192 @@
+--!nonstrict
+-- ฝั่งคนโดนตี: เสียของและถ้วย ได้โล่ เห็นในบันทึก ไม่ว่าจะออฟไลน์หรืออยู่เซิร์ฟเวอร์ไหน
+
+local process = require("@lune/process")
+local testkit = require("./testkit")
+local World = require("./world")
+local test, eq, ok = testkit.test, testkit.eq, testkit.ok
+
+local NOW = 1700000000 -- เวลาเริ่มของ World
+local HOUR = 3600
+local BASE = {
+	n1 = { 10, 20, 1, 1, 0, 0 }, -- Nexus
+	n2 = { 20, 20, 10, 1, 0, NOW - 1e6 }, -- เหมืองเต็ม
+}
+
+local function rich(extra)
+	local save = { PlayerBuildings = BASE, Crystals = 1000, Aethers = 1000, Trophies = 100, Name = "Bob" }
+	for key, value in extra or {} do
+		save[key] = value
+	end
+	return save
+end
+
+-- ตีจนพังหมด คืนของที่ฐานนั้นมีให้ปล้น
+local function raid(me)
+	local ended = me:record("LOCAL_RAID_ENDED")
+	local target = me:search().Target
+	ok(target, "found a real opponent")
+	for index = 0, 9 do
+		me:deploy(1, if index < 5 then 9 else 19, 20 + index % 3)
+	end
+	for _ = 1, 4000 do
+		if #ended > 0 then
+			break
+		end
+		me.world:step(0.05)
+	end
+	me.world:step(1)
+	eq(ended[1].Stars, 3)
+	-- คลังมีแค่ Nexus (n1) ที่เหลือคือเหมือง: n2 กับ n4 ที่ทุกบัญชีมีมาตั้งแต่ต้น
+	local mines = 0
+	for id, bag in target.Loot do
+		mines += if id == "n1" then 0 else bag.Crystals
+	end
+	return target.Loot.n1.Crystals, mines, target.Loot.n1.Aethers, target
+end
+
+local function thief(world, server)
+	world:save(7, { Troops = World.army(10), Trophies = 100, Crystals = 0, Aethers = 0 })
+	return (server or world:server()):join({ UserId = 7, Name = "Me" })
+end
+
+local function checkRobbed(world, bob, storage, mine, aethers)
+	local save = bob:data()
+	eq(save.Crystals, 1000 - storage)
+	eq(save.Aethers, 1000 - aethers)
+	eq(save.Trophies, 70)
+	local now = world.now + NOW
+	ok(save.ShieldUntil > now + 11.9 * HOUR and save.ShieldUntil <= now + 12 * HOUR, "3 stars = 12 hours")
+	eq(#save.RaidLog, 1)
+	eq(save.RaidLog[1].Stolen.Crystals, storage + mine)
+	ok(bob:sees("Me raided you"), "the log opens by itself")
+	ok(bob:sees(`Lost {storage + mine} Crystals`) or storage + mine >= 1000)
+	ok(bob:sees("Shield: nobody can raid you for"))
+end
+
+test("offline: pays once, when they come back, also after another visit", function()
+	local world = World.new()
+	world:rival(8, rich())
+	local server = world:server()
+	local me = thief(world, server)
+	local storage, mine, aethers = raid(me)
+	eq(storage, 200)
+	ok(mine > 0)
+	eq(me:data().Crystals, storage + mine + 300)
+	eq(world.stores["ordered:COB_Trophies_v1"]["8"], 70)
+
+	local bob = world:server():join({ UserId = 8, Name = "Bob" })
+	world:step(20)
+	checkRobbed(world, bob, storage, mine, aethers)
+	eq(
+		bob:data().PlayerBuildings.n2[6],
+		bob:data().RaidLog[1].Time - 50,
+		"half of the 100 crystals is still in the mine"
+	)
+
+	local crystals = bob:data().Crystals
+	bob.server:leave(bob)
+	world:step(20)
+	local again = world:server():join({ UserId = 8, Name = "Bob" })
+	world:step(40)
+	eq(again:data().Crystals, crystals)
+	eq(#again:data().RaidLog, 1)
+	eq(again:sees("Me raided you"), nil, "old news does not pop up again")
+	world:check()
+end)
+
+test("online on the same server: immediately", function()
+	local world = World.new()
+	local server = world:server()
+	world:save(8, rich())
+	local bob = server:join({ UserId = 8, Name = "Bob" })
+	local me = thief(world, server)
+	local storage, mine, aethers = raid(me)
+	checkRobbed(world, bob, storage, mine, aethers)
+	eq(bob:controller("PlayerDataController"):Get("Crystals"), bob:data().Crystals)
+	world:check()
+end)
+
+test("online on another server: within a minute, and nothing they do meanwhile is lost", function()
+	local world = World.new()
+	world:rival(8, rich())
+	local bob = world:server():join({ UserId = 8, Name = "Bob" })
+	local me = thief(world)
+	local storage, mine, aethers = raid(me)
+	eq(bob:data().Crystals, 1000)
+	bob:give("Gems", 55)
+	world:step(60)
+	checkRobbed(world, bob, storage, mine, aethers)
+	eq(bob:data().Gems, 55)
+	bob.server:leave(bob)
+	world:step(20)
+	eq(world:saved(8).Gems, 55)
+	eq(world:saved(8).Crystals, 1000 - storage)
+	world:check()
+end)
+
+test("a shield keeps raiders away, raiding someone ends it", function()
+	local world = World.new()
+	world:rival(8, rich({ ShieldUntil = NOW + 100 }))
+	world:save(7, { Troops = World.army(10), ShieldUntil = NOW + HOUR })
+	local server = world:server()
+	local me = server:join({ UserId = 7, Name = "Me" })
+	eq(me:search().Target, nil, "practice instead")
+	me:press("Btn", "GiveUpframe")
+	eq(me:data().ShieldUntil, NOW + HOUR)
+
+	world:step(120)
+	ok(me:search().Target, "their shield is over")
+	eq(me:data().ShieldUntil, NOW + HOUR, "looking keeps the shield")
+	me:deploy(1, 40, 40)
+	world:step(1)
+	eq(me:data().ShieldUntil, 0)
+	world:check()
+end)
+
+test("raids waiting in the mailbox count for the next raider: less loot, shield", function()
+	local world = World.new()
+	world:rival(8, rich())
+	local data = nil
+	local server = world:server()
+	local storage, mine = raid(thief(world, server))
+	server:run(function()
+		data = server:service("PlayerDataService"):ViewData(8)
+	end)
+	world:step(1)
+	eq(data.Crystals, 1000 - storage)
+	eq(data.Trophies, 70)
+	ok(data.ShieldUntil > NOW)
+	ok(data.PlayerBuildings.n2[6] > NOW - 1e6, "mine")
+	ok(mine > 0)
+	eq(world:saved(8).Crystals, 1000, "the save itself is only changed by its owner's server")
+	world:check()
+end)
+
+test("ten raids at most in the log, newest first", function()
+	local me, world, server = World.solo({ Crystals = 500 })
+	for index = 1, 12 do
+		server:run(function()
+			server:service("PlayerDataService"):SendMail(7, {
+				Kind = "Raid",
+				Time = NOW + index,
+				UserId = 100 + index,
+				Name = `Thief{index}`,
+				Stars = 0,
+				Percent = 10,
+				Loot = { gone = { Crystals = 100, Aethers = 0 } },
+				Trophies = 5,
+			})
+		end)
+		world:step(0.1)
+	end
+	eq(#me:data().RaidLog, 10)
+	eq(me:data().RaidLog[1].Name, "Thief12")
+	eq(me:data().Crystals, 0, "never below zero")
+	eq(me:data().Trophies, 60)
+	eq(me:data().ShieldUntil, 0, "a defence that held gives no shield")
+	ok(me:sees("You held!"))
+	world:check()
+end)
+
+process.exit(testkit.run())

@@ -10,6 +10,7 @@ local Packages = ReplicatedStorage:WaitForChild("Packages")
 local Promise = require(Packages.Promise)
 
 local Libs = ServerScriptService:FindFirstChild("Libs")
+local Mail = require(script.Parent.Mail)
 local guard = IdempotentGuard.new("PlayerDataService")
 local ProfileService: any = nil
 
@@ -24,6 +25,8 @@ export type PlayerData = {
 	Gems: number,
 	Name: string, -- ชื่อล่าสุด ให้คนอื่นเห็นแม้เจ้าของออฟไลน์
 	Trophies: number,
+	ShieldUntil: number, -- ใครก็ตีไม่ได้จนถึงเวลานี้
+	RaidLog: { any }, -- ใครมาตีเราบ้าง ล่าสุดอยู่หน้า ดู Mail.Raid
 	Level: number,
 	Experience: number, -- ที่สะสมได้ใน Level ปัจจุบัน
 	ObstacleAt: number,
@@ -31,6 +34,19 @@ export type PlayerData = {
 	Troops: { { UnitEnum: number, DoneAt: number } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
 }
+
+-- key ซ้อนได้ เช่น "PlayerBuildings.n5"
+local function write(data: any, key: string, value: any)
+	local keys = string.split(key, ".")
+	local target: any = data
+	for i = 1, #keys - 1 do
+		if type(target[keys[i]]) ~= "table" then
+			target[keys[i]] = {}
+		end
+		target = target[keys[i]]
+	end
+	target[keys[#keys]] = value
+end
 
 local PlayerDataService = {}
 PlayerDataService.__index = PlayerDataService
@@ -81,6 +97,8 @@ function PlayerDataService.new()
 		Gems = 0,
 		Name = "",
 		Trophies = 0,
+		ShieldUntil = 0,
+		RaidLog = {},
 		Level = 1,
 		Experience = 0,
 		ObstacleAt = 0, -- เวลาที่ต้นไม้/หินงอกล่าสุด; 0 = ยังไม่เคย จะได้มาครบชุดทันที
@@ -97,6 +115,7 @@ function PlayerDataService.new()
 		Aethers = { type = "number", min = 0, max = 99999999 },
 		Gems = { type = "number", min = 0, max = 99999999 },
 		Trophies = { type = "number", min = 0, max = 99999999 },
+		ShieldUntil = { type = "number", min = 0, max = math.huge },
 		Level = { type = "number", min = 1, max = 100 },
 		Experience = { type = "number", min = 0, max = 99999999 },
 	} :: { [string]: { type: string, min: number?, max: number? } }
@@ -195,6 +214,8 @@ function PlayerDataService:_loadPlayerProfile(player: Player)
 	self._Profiles[userId] = profile
 	self._LoadingPlayers[userId] = nil
 
+	self:_openMailbox(player, profile)
+
 	local callbacks = self._profileReadyCallbacks[userId]
 	if callbacks then
 		self._profileReadyCallbacks[userId] = nil
@@ -288,7 +309,71 @@ function PlayerDataService:ViewData(userId: number): PlayerData?
 		return self:_deepClone(profile.Data)
 	end
 	local saved = DataStoreService:GetDataStore(self._PROFILE_STORE_NAME):GetAsync(`Player_{userId}`)
-	return if saved then saved.Data else nil
+	if not saved or not saved.Data then
+		return nil
+	end
+	-- จดหมายที่เจ้าของยังไม่ได้เปิด นับว่าเกิดขึ้นแล้ว; ProfileService เก็บเป็น { id, version, isLocked, letter }
+	local pending = if saved.GlobalUpdates then saved.GlobalUpdates[2] else {}
+	for _, update in pending do
+		local letter = update[4]
+		if Mail[letter.Kind] then
+			for key, value in Mail[letter.Kind](saved.Data, letter) do
+				write(saved.Data, key, value)
+			end
+		end
+	end
+	return saved.Data
+end
+
+-- ── จดหมาย: เปลี่ยนเซฟของคนที่ไม่ได้อยู่เซิร์ฟเวอร์นี้ ดูชนิดใน Mail.luau ───
+
+-- yield; false = ส่งไม่ได้
+function PlayerDataService:SendMail(userId: number, letter: any): boolean
+	for _, player in Players:GetPlayers() do
+		local profile = self._Profiles[userId]
+		if player.UserId == userId and profile and profile:IsActive() then
+			self:_applyLetter(player, letter)
+			return true
+		end
+	end
+	local ok, updates = pcall(function()
+		return self._ProfileStore:GlobalUpdateProfileAsync(`Player_{userId}`, function(globalUpdates)
+			globalUpdates:AddActiveUpdate(letter)
+		end)
+	end)
+	return ok and updates ~= nil
+end
+
+function PlayerDataService:_applyLetter(player: Player, letter: any)
+	for key, value in Mail[letter.Kind](self._Profiles[player.UserId].Data, letter) do
+		self:Set(player, key, value)
+	end
+end
+
+-- ProfileService: จดหมายใหม่ต้องล็อกก่อน เซฟหนึ่งครั้ง แล้วจึงเปิดได้
+-- การเปลี่ยนแปลงกับการลบจดหมายลงเซฟพร้อมกัน จดหมายหนึ่งฉบับจึงมีผลครั้งเดียวเสมอ
+function PlayerDataService:_openMailbox(player: Player, profile: any)
+	local mailbox = profile.GlobalUpdates
+	local function open(id: number, letter: any)
+		-- ชนิดที่ไม่รู้จัก: มาจากเซิร์ฟเวอร์ที่ใหม่กว่า เก็บไว้ให้เวอร์ชันหน้าเปิด
+		if Mail[letter.Kind] then
+			self:_applyLetter(player, letter)
+			mailbox:ClearLockedUpdate(id)
+		end
+	end
+	local function lock(id: number)
+		mailbox:LockActiveUpdate(id)
+		profile:Save() -- ไม่ต้องรอเซฟอัตโนมัติ; เรียกซ้ำระหว่างรอคิวไม่มีผล
+	end
+
+	mailbox:ListenToNewLockedUpdate(open)
+	mailbox:ListenToNewActiveUpdate(lock)
+	for _, update in mailbox:GetLockedUpdates() do
+		open(update[1], update[2])
+	end
+	for _, update in mailbox:GetActiveUpdates() do
+		lock(update[1])
+	end
 end
 
 function PlayerDataService:Set(player: Player, key: string, value: any, sendToclient: boolean?): boolean
@@ -303,20 +388,7 @@ function PlayerDataService:Set(player: Player, key: string, value: any, sendTocl
 	end
 
 	local finalValue = validation.clampedValue or value
-	local keys = string.split(key, ".")
-
-	if #keys == 1 then
-		profile.Data[key] = finalValue
-	else
-		local target: any = profile.Data
-		for i = 1, #keys - 1 do
-			if type(target[keys[i]]) ~= "table" then
-				target[keys[i]] = {}
-			end
-			target = target[keys[i]]
-		end
-		target[keys[#keys]] = finalValue
-	end
+	write(profile.Data, key, finalValue)
 
 	local send = if sendToclient ~= nil then sendToclient else true
 	if not send then

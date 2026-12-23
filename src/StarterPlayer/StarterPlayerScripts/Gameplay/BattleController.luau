@@ -181,18 +181,13 @@ function BattleController:GetRaid(): any
 	return self._raid
 end
 
--- nil = ยังไม่เริ่มสู้
-export type Progress = { SecondsLeft: number, Stars: number, DestroyedPercent: number }
-function BattleController:GetProgress(): Progress?
-	if not self._isRaiding then
-		return nil
-	end
-	local result = Simulation.GetResult(self._state, "GiveUp")
-	return {
-		SecondsLeft = (Simulation.MATCH_TICKS - self._state.Tick) / Simulation.TICKS_PER_SECOND,
-		Stars = result.Stars,
-		DestroyedPercent = result.DestroyedPercent,
-	}
+-- ผลถ้าจบตอนนี้; nil = ยังไม่เริ่มสู้
+function BattleController:GetResult(): Simulation.Result?
+	return if self._isRaiding then Simulation.GetResult(self._state, "GiveUp") else nil
+end
+
+function BattleController:GetSecondsLeft(): number
+	return (Simulation.MATCH_TICKS - self._state.Tick) / Simulation.TICKS_PER_SECOND
 end
 
 EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.SimEvent)

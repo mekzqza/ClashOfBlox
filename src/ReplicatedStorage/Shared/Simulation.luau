@@ -84,6 +84,7 @@ export type Result = {
 	Reason: EndReason,
 	DestroyedPercent: number, -- 0-100
 	Stars: number, -- 0-3
+	Destroyed: { string }, -- BuildingId ของตึกที่พัง
 }
 
 -- วางทหาร 1 ตัว "หลัง" Tick นั้นจบ (0 = ก่อนเริ่ม)
@@ -486,7 +487,14 @@ function Simulation.GetResult(state: State, reason: EndReason): Result
 		stars = 3
 	end
 
-	return { Reason = reason, DestroyedPercent = percent, Stars = stars }
+	local destroyedIds = {}
+	for _, building in state.Buildings do
+		if building.Hp <= 0 then
+			table.insert(destroyedIds, building.BuildingId)
+		end
+	end
+
+	return { Reason = reason, DestroyedPercent = percent, Stars = stars, Destroyed = destroyedIds }
 end
 
 -- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (deployments ต้องเรียงตาม Tick)

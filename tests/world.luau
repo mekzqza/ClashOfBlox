@@ -909,6 +909,12 @@ function World:server(options)
 	return server
 end
 
+-- ทำงานในเธรดของ server (เรียกฟังก์ชันที่ yield ได้)
+function Server:run(fn: () -> ())
+	currentTask = self.side.task
+	self.side.task.spawn(fn)
+end
+
 function Server:service(name: string)
 	return self.locator:Get(name) or error(`ไม่มี service {name}`)
 end

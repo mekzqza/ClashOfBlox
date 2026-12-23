@@ -133,6 +133,7 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 	-- หักถ้วยเดิมพันตั้งแต่เริ่ม ชนะค่อยคืน: ออกจากเกมกลางคันจึงเท่ากับแพ้
 	if match.Target and not match.StartTime then
 		self._PlayerDataService:Increment(player, "Trophies", -match.Target.Lose)
+		self._PlayerDataService:Set(player, "ShieldUntil", 0) -- ไปตีคนอื่น = ทิ้งโล่ตัวเอง
 	end
 	match.StartTime = startTime(match)
 	troop.TroopCount -= 1
@@ -181,9 +182,9 @@ function BattleService:EndRaid(player: Player, tick: number)
 end
 
 function BattleService:_settle(player: Player, target: RaidConfig.Target, result: Simulation.Result)
-	local reward = RaidConfig.Reward(target, result.Stars)
+	local reward: RaidConfig.Reward = RaidConfig.Reward(target, result)
+	self:_payLoot(player, reward.Total :: any)
 	if result.Stars > 0 then
-		self:_payLoot(player, reward.Loot)
 		self._ExperienceService:Add(player, result.Stars * PlayerLevel.XP_PER_STAR)
 		self._PlayerDataService:Increment(player, "Trophies", target.Lose + reward.Trophies)
 	end
@@ -191,6 +192,28 @@ function BattleService:_settle(player: Player, target: RaidConfig.Target, result
 	if trophies then -- nil = ออกจากเกมไประหว่างคิดผล
 		self._TrophyService:Submit(player.UserId, trophies)
 	end
+
+	-- ฝั่งคนโดนตี: ถ้วยที่คนหนึ่งได้คืออีกคนเสีย
+	self._TrophyService:Submit(target.UserId, math.max(target.Trophies - reward.Trophies, 0))
+	local loot = {}
+	for _, buildingId in result.Destroyed do
+		loot[buildingId] = target.Loot[buildingId]
+	end
+	task.spawn(function()
+		local isSent = self._PlayerDataService:SendMail(target.UserId, {
+			Kind = "Raid",
+			Time = os.time(),
+			UserId = player.UserId,
+			Name = player.Name,
+			Stars = result.Stars,
+			Percent = result.DestroyedPercent,
+			Loot = loot,
+			Trophies = -reward.Trophies,
+		})
+		if not isSent then
+			warn(`[BattleService] could not tell {target.UserId} about the raid of {player.Name}`)
+		end
+	end)
 end
 
 function BattleService:_payLoot(player: Player, loot: { [string]: number })
