@@ -274,7 +274,11 @@ local implemented = {
 			self:SetAttribute("Pivot", cframe.Position)
 		end,
 		GetPivot = function(self)
-			return CFrame.new(self:GetAttribute("Pivot") or Vector3.zero)
+			local position = self:GetAttribute("Pivot")
+			if not position and self:IsA("Model") and self.PrimaryPart then
+				position = self.PrimaryPart.CFrame.Position
+			end
+			return CFrame.new(position or Vector3.zero)
 		end,
 	},
 	Model = {
@@ -1114,22 +1118,54 @@ function Client:sees(text: string): string?
 	return nil
 end
 
--- กดปุ่มที่มองเห็นอยู่ หาจากชื่อหรือข้อความบนปุ่ม (within = ชื่อกรอบที่ปุ่มอยู่ข้างใน)
+-- กดปุ่มที่มองเห็นอยู่ หาจากชื่อ ข้อความบนปุ่ม หรือข้อความที่ขึ้นต้น (within = ชื่อกรอบที่ปุ่มอยู่ข้างใน)
 function Client:press(label: string, within: string?)
 	currentTask = self.side.task
 	local root = if within then self.gui:FindFirstChild(within, true) else self.gui
 	assert(root, `ไม่มี {within}`)
+	local found = nil
 	for _, element in root:GetDescendants() do
 		if element:IsA("GuiButton") and isShown(element) then
-			local text = if element:IsA("TextButton") then element.Text else nil
+			local text = if element:IsA("TextButton") then element.Text else ""
 			if element.Name == label or text == label then
-				element.Activated:Fire()
-				element.MouseButton1Click:Fire()
-				return element
+				found = element
+				break
+			elseif text:sub(1, #label) == label then
+				found = found or element
 			end
 		end
 	end
-	error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {table.concat(self:texts(), " | ")}`, 2)
+	if not found then
+		error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {table.concat(self:texts(), " | ")}`, 2)
+	end
+	found.Activated:Fire()
+	found.MouseButton1Click:Fire()
+	return found
+end
+
+-- กดปุ่มในแถวของหน้าต่าง (Ui.window) ที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว
+function Client:pressRow(rowText: string, button: string?)
+	currentTask = self.side.task
+	for _, label in self.gui:GetDescendants() do
+		if label:IsA("TextLabel") and isShown(label) and label.Text:find(rowText, 1, true) then
+			local row = label.Parent
+			for _, element in if row.Name:match("^Row%d") then row:GetChildren() else {} do
+				if element:IsA("TextButton") and isShown(element) then
+					if not button or element.Text:sub(1, #button) == button then
+						element.Activated:Fire()
+						return element
+					end
+				end
+			end
+		end
+	end
+	error(
+		`ไม่เห็นปุ่ม {button or ""} ในแถว "{rowText}"; บนจอมี: {table.concat(
+			self:texts(),
+			" | "
+		)}`,
+		2
+	)
 end
 
 local function pointer(kind: string, x: number, z: number)
@@ -1160,29 +1196,20 @@ end
 
 -- เลือกตึกจากร้าน วางที่ช่อง แล้วกดยืนยัน
 function Client:place(kind: string, gridX: number, gridZ: number)
+	currentTask = self.side.task
 	local controller = self:controller("BuildingController")
 	controller:_startPlacement(kind)
-	local session = controller._moveSession
-	if not session then
-		return
-	end
-	session.currentPosition = self:controller("GridController")
-		:GridCoordsToWorld(gridX, gridZ, session.dimension.Length, session.dimension.Width)
-	currentTask = self.side.task
+	controller:_moveTo(gridX, gridZ)
 	controller:_confirmPlacement()
-	if controller._moveSession then
-		controller:_stopPlacement()
-	end
+	controller:_stopPlacement()
 end
 
 function Client:move(buildingId: string, gridX: number, gridZ: number)
+	currentTask = self.side.task
 	local controller = self:controller("BuildingController")
 	controller:MoveBuilding(buildingId)
-	controller:_updateMovePreview(self:controller("GridController"):GridCoordsToWorld(gridX, gridZ, 1, 1))
+	controller:_moveTo(gridX, gridZ)
 	controller:_confirmMove()
-	if controller._moveSession then
-		controller:_cancelMove()
-	end
 end
 
 -- เลือกการ์ดทหารใน raid แล้ววางที่ช่อง

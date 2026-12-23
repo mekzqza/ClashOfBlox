@@ -19,7 +19,10 @@ end
 -- ── assertions ───────────────────────────────────────────────────
 function testkit.eq(actual: any, expected: any, msg: string?)
 	if actual ~= expected then
-		error(`{msg or "ค่าไม่ตรงกัน"} (expected '{tostring(expected)}', got '{tostring(actual)}')`, 2)
+		error(
+			`{msg or "ค่าไม่ตรงกัน"} (expected '{tostring(expected)}', got '{tostring(actual)}')`,
+			2
+		)
 	end
 end
 
@@ -46,6 +49,37 @@ function testkit.throws(fn: () -> (), msg: string?)
 	if ok then
 		error(msg or "คาดหวังให้ฟังก์ชัน error แต่ไม่ error", 2)
 	end
+end
+
+-- PlayerDataService ปลอมสำหรับ unit test: ข้อมูลอยู่ใน data ตรงๆ แก้และตรวจได้เลย
+function testkit.dataService(data: any): any
+	local service = {}
+	local function find(key: string): (any, string)
+		local target, keys = data, key:split(".")
+		for index = 1, #keys - 1 do
+			target = target[keys[index]]
+		end
+		return target, keys[#keys]
+	end
+	function service.GetAll()
+		return data
+	end
+	function service.Get(_, _, key: string): any
+		local target, last = find(key)
+		return target[last]
+	end
+	function service.Set(_, _, key: string, value: any): boolean
+		local target, last = find(key)
+		target[last] = value
+		return true
+	end
+	function service.Increment(self: any, player: any, key: string, amount: number): boolean
+		return self:Set(player, key, self:Get(player, key) + amount)
+	end
+	function service.Spend(self: any, player: any, key: string, amount: number): boolean
+		return self:Get(player, key) >= amount and self:Increment(player, key, -amount)
+	end
+	return service
 end
 
 -- ── runner ───────────────────────────────────────────────────────

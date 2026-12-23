@@ -203,13 +203,6 @@ function ShopVisualize:Start()
 		end
 		self:_refreshCosts()
 	end)
-
-	self._PlayerDataController:WaitForDataReady():andThen(function(data)
-		self:_updateResourceDisplay("Crystals", data.Crystals)
-		self:_updateResourceDisplay("Aethers", data.Aethers)
-		self:_updateResourceDisplay("Gems", data.Gems)
-		self:_refreshCosts()
-	end)
 end
 
 return ShopVisualize.new()

@@ -389,6 +389,18 @@ test("raiding an offline player: their base, their skin, real loot, their save u
 	world:check()
 end)
 
+test("loot does not fit: the storage fills up and the player is told", function()
+	local me = raider(TWO_MINES)
+	me:give("Crystals", 1900)
+	me:search()
+	for index = 0, 9 do
+		me:deploy(1, if index < 5 then 8 else 18, 20 + index % 3)
+	end
+	eq(waitForEnd(me).Stars, 3)
+	eq(me:data().Crystals, 2000)
+	ok(me:sees("Storage full"))
+end)
+
 test("nobody to fight: practice on the own base, stars but no loot, troops kept", function()
 	local me, world = raider(nil)
 	local money = me:data().Crystals

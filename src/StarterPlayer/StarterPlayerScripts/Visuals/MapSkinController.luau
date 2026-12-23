@@ -72,9 +72,10 @@ function MapSkinController:_setupMapSkin(mapSkin: string)
 		return
 	end
 
+	self:Destroy()
 	playerSkin:SetPrimaryPartCFrame(centerPart.CFrame)
 	playerSkin.Parent = mapFolder
-	self._CurrentMapSkin = mapSkin
+	self._CurrentMapSkin = playerSkin
 end
 
 function MapSkinController:Destroy()
@@ -93,17 +94,21 @@ function MapSkinController:Init()
 end
 
 function MapSkinController:Start()
+	-- ต้องรู้ทั้งที่ตั้งของฐานและ skin ไม่แน่ว่าอะไรมาก่อน
+	local function draw()
+		local mapSkin = self._PlayerDataController:Get("MapSkin")
+		if mapSkin and self._PlayerFolder then
+			self:_setupMapSkin(GameEnum:GetMapSkinById(mapSkin))
+		end
+	end
 	EventBus:On(Events.LOCAL_FOLDER_READY, function(data)
 		self._PlayerFolder = data.Folder
+		draw()
 	end)
-
-	self._PlayerDataController:WaitForDataReady():andThen(function(data)
-		if not data.MapSkin then
-			warn("[MapSkinController] Player data missing MapSkin, defaulting to None")
-			return
+	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
+		if change.Key == "MapSkin" then
+			draw()
 		end
-		local mapSkin = GameEnum:GetMapSkinById(data.MapSkin)
-		self:_setupMapSkin(mapSkin)
 	end)
 end
 

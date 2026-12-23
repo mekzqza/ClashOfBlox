@@ -47,7 +47,7 @@ function BattleService.new()
 	self._raidFreeAt = {} :: { [Player]: number }
 
 	-- Dependencies
-	self._PlayerDataService = nil
+	self._ResourceService = nil
 	self._TroopService = nil
 	return self
 end
@@ -176,11 +176,13 @@ function BattleService:_payLoot(player: Player, stars: number)
 	if stars <= 0 then
 		return
 	end
+	local isFull = false
 	for _, loot in RaidConfig.LOOT_PER_STAR do
-		-- replay ใช้หลายเฟรม ผู้เล่นอาจออกไปแล้ว
-		if not self._PlayerDataService:Increment(player, loot.Resource, loot.Amount * stars) then
-			warn(`[BattleService] could not pay {player.Name} raid loot: {loot.Amount * stars} {loot.Resource}`)
-		end
+		local amount = loot.Amount * stars
+		isFull = self._ResourceService:Add(player, loot.Resource, amount) < amount or isFull
+	end
+	if isFull then
+		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = "Storage full, some loot was left behind" })
 	end
 end
 
@@ -189,11 +191,7 @@ function BattleService:Init()
 		return
 	end
 
-	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
-	if not self._PlayerDataService then
-		warn("[BattleService] ❌ ERROR: PlayerDataService not found in ServiceLocator")
-		return
-	end
+	self._ResourceService = ServiceLocator:Get("ResourceService")
 	self._TroopService = ServiceLocator:Get("TroopService")
 end
 

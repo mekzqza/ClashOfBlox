@@ -316,10 +316,21 @@ function PlayerDataService:Set(player: Player, key: string, value: any, sendTocl
 		return true
 	end
 
-	if #keys == 1 and string.sub(key, 1, 1) ~= "_" then
+	-- key ซ้อน เช่น "PlayerBuildings.n5" ส่งเฉพาะชิ้นที่เปลี่ยน; Value = nil คือถูกลบ
+	if string.sub(key, 1, 1) ~= "_" then
 		EventBus:Emit(Events.S2C_PLAYER_DATA_UPDATE, { Player = player, Key = key, Value = finalValue })
 	end
 	return true
+end
+
+-- จ่ายได้ = หักแล้วคืน true; ไม่พอ = ไม่หักและบอกผู้เล่น
+function PlayerDataService:Spend(player: Player, resource: string, amount: number): boolean
+	local balance = self:Get(player, resource)
+	if type(balance) ~= "number" or balance < amount then
+		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = `Not enough {resource}` })
+		return false
+	end
+	return self:Set(player, resource, balance - amount)
 end
 
 function PlayerDataService:Increment(

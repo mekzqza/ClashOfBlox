@@ -17,7 +17,6 @@ local names = {
 	"LOCAL_GRIDCELL_UPDATE",
 	"C2S_PLAYER_REQUEST_PLACE",
 	"C2S_UPDATE_BUILDING_POSITION",
-	"C2S_BUILDING_CONSTRUCTION_COMPLETE",
 	"C2S_PLAYER_CLICK_COLLECTOR",
 	"LOCAL_TEST_BUILDING",
 	"LOCAL_PLAYER_CLICK_BUILDING",
@@ -35,6 +34,7 @@ local names = {
 	"LOCAL_RAID_ENDED",
 
 	-- หน้าจอ
+	"S2C_NOTICE", -- { Text } ข้อความสั้นๆ บอกผู้เล่น เช่นเหตุผลที่ server ไม่ทำตามคำขอ
 	"LOCAL_TOGGLE_UI",
 	"LOCAL_MODE_CHANGED",
 	"LOCAL_GROUND_TAP",

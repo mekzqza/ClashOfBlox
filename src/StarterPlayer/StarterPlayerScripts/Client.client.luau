@@ -129,11 +129,6 @@ local function initController(controller: any, timeout: number?): any
 		local category = controller._category
 		local name = controller._name
 
-		if type(controller.Init) ~= "function" then
-			resolve(true)
-			return
-		end
-
 		local guard = controller._guard
 
 		if guard and not guard:MarkInitialized() then
@@ -147,8 +142,11 @@ local function initController(controller: any, timeout: number?): any
 			controller:SetDependencies(ControllerLocator)
 		end
 
+		-- มีแค่ Start ก็ได้ แต่ยังต้องได้ dependency ข้างบน
 		local success, err = pcall(function()
-			controller:Init()
+			if type(controller.Init) == "function" then
+				controller:Init()
+			end
 		end)
 
 		if success then

@@ -1,70 +1,26 @@
 --!strict
 --[[
-    รับข้อมูลและเป็นตัวกลางในการเข้าถึงข้อมูลของ Contoller อื่นๆ
+    สำเนาเซฟของเราฝั่ง client แก้โดย server เท่านั้น
+    ทุกครั้งที่ field ไหนเปลี่ยนจะ emit LOCAL_DATA_CHANGED { Key, Value } รวมถึงตอนโหลดครั้งแรก (มาครบทุก field)
+    ผู้ใช้ข้อมูลจึงฟัง event เดียวพอ ไม่ต้องแยกกรณีโหลดครั้งแรก
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
-local Packages = ReplicatedStorage:WaitForChild("Packages")
-local Promise = require(Packages.Promise)
-
-local CONFIG = {
-	READY_TIMEOUT = 30, -- วินาที
-}
 
 local PlayerDataController = {}
 PlayerDataController.__index = PlayerDataController
 function PlayerDataController.new()
 	local self = setmetatable({}, PlayerDataController)
-	self._PlayerData = nil
-	self._cachedData = {}
-	self._isReady = false
-	self._readyCallbacks = {}
-
+	self._cachedData = nil :: { [string]: any }?
 	return self
 end
 
-function PlayerDataController:GetPlayerData()
-	return self._PlayerData
-end
-
-function PlayerDataController:IsReady()
-	return self._isReady and self._cachedData ~= nil
-end
-
-function PlayerDataController:WaitForDataReady(timeout: number?): any
-	timeout = timeout or CONFIG.READY_TIMEOUT
-
-	return Promise.new(function(resolve, reject)
-		if self._isReady and self._cachedData then
-			resolve(self._cachedData)
-			return
-		end
-
-		table.insert(self._readyCallbacks, function()
-			resolve(self._cachedData)
-		end)
-	end)
-		:timeout(timeout)
-		:catch(function(err)
-			if Promise.Error.isKind(err, Promise.Error.Kind.TimedOut) then
-				warn(`[PlayerDataController] ⏱️ TIMEOUT: Data not received in {timeout}s`)
-				return nil
-			end
-			error(err)
-		end)
-end
-
+-- nil = ยังไม่ได้เซฟจาก server หรือไม่มี key นี้; key ซ้อนได้ เช่น "PlayerBuildings.n5"
 function PlayerDataController:Get(key: string): any?
-	local profile = self._cachedData
-	if not profile then
-		return nil
-	end
-
-	local keys = string.split(key, ".")
-	local value: any = profile
-	for _, k in ipairs(keys) do
+	local value: any = self._cachedData
+	for _, k in string.split(key, ".") do
 		if type(value) ~= "table" then
 			return nil
 		end
@@ -73,54 +29,37 @@ function PlayerDataController:Get(key: string): any?
 	return value
 end
 
-function PlayerDataController:Set(key: string, value: any)
-	local profile = self._cachedData
-	if not profile then
-		return
-	end
-
-	local keys = string.split(key, ".")
-	local target: any = profile
-	for i, k in ipairs(keys) do
-		if i == #keys then
-			target[k] = value
-		else
-			if type(target[k]) ~= "table" then
-				target[k] = {}
-			end
-			target = target[k]
-		end
-	end
-
-	EventBus:Emit(Events.LOCAL_DATA_CHANGED, {
-		Key = key,
-		Value = value,
-	})
-end
-
-function PlayerDataController:GetAll()
+function PlayerDataController:GetAll(): { [string]: any }?
 	return self._cachedData
 end
 
-function PlayerDataController:_setData(data)
-	self._cachedData = data
-	self._isReady = true
-
-	for _, callback in self._readyCallbacks do
-		task.spawn(callback)
+function PlayerDataController:_set(key: string, value: any)
+	local target: any = self._cachedData
+	if not target then
+		return -- เซฟทั้งก้อนที่กำลังจะมามีค่านี้อยู่แล้ว
 	end
-	table.clear(self._readyCallbacks)
+
+	local keys = string.split(key, ".")
+	for i = 1, #keys - 1 do
+		if type(target[keys[i]]) ~= "table" then
+			target[keys[i]] = {}
+		end
+		target = target[keys[i]]
+	end
+	target[keys[#keys]] = value
+	EventBus:Emit(Events.LOCAL_DATA_CHANGED, { Key = key, Value = value })
 end
 
 function PlayerDataController:Init()
-	-- Receive first snapshot Frome Server
 	EventBus:On(Events.S2C_PLAYER_DATA_FIRST_LOAD, function(data)
-		self:_setData(data.Data)
+		self._cachedData = data.Data
+		for key, value in data.Data do
+			EventBus:Emit(Events.LOCAL_DATA_CHANGED, { Key = key, Value = value })
+		end
 	end)
-end
-function PlayerDataController:Start()
+
 	EventBus:On(Events.S2C_PLAYER_DATA_UPDATE, function(data)
-		self:Set(tostring(data.Key), data.Value)
+		self:_set(tostring(data.Key), data.Value)
 	end)
 end
 

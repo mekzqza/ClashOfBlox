@@ -165,9 +165,6 @@ if not RunService:IsRunning() then
 		C2S_CLIENT_READY = table.freeze({
 			SetCallback = noop
 		}),
-		C2S_BUILDING_CONSTRUCTION_COMPLETE = table.freeze({
-			SetCallback = noop
-		}),
 	}) :: Events
 end
 
@@ -217,7 +214,7 @@ end
 
 RunService.Heartbeat:Connect(SendEvents)
 
-local reliable_events = table.create(9)
+local reliable_events = table.create(8)
 reliable.OnServerEvent:Connect(function(player, buff, inst)
 	incoming_buff = buff
 	incoming_inst = inst
@@ -237,24 +234,24 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[2] then
 				task.spawn(reliable_events[2], player, value)
 			end
-		elseif id == 5 then -- C2S_TRAIN_TROOP
+		elseif id == 4 then -- C2S_TRAIN_TROOP
 			local value
 			value = {  }
 			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
+			if reliable_events[4] then
+				task.spawn(reliable_events[4], player, value)
+			end
+		elseif id == 5 then -- C2S_REQUEST_FINDING_RAID
+			local value
 			if reliable_events[5] then
 				task.spawn(reliable_events[5], player, value)
 			end
-		elseif id == 6 then -- C2S_REQUEST_FINDING_RAID
-			local value
-			if reliable_events[6] then
-				task.spawn(reliable_events[6], player, value)
-			end
-		elseif id == 8 then -- C2S_RAID_ENDED
+		elseif id == 7 then -- C2S_RAID_ENDED
 			local value
 			value = {  }
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[8] then
-				task.spawn(reliable_events[8], player, value)
+			if reliable_events[7] then
+				task.spawn(reliable_events[7], player, value)
 			end
 		elseif id == 1 then -- C2S_PLAYER_REQUEST_PLACE
 			local value
@@ -265,38 +262,29 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[1] then
 				task.spawn(reliable_events[1], player, value)
 			end
-		elseif id == 4 then -- C2S_PLAYER_CLICK_COLLECTOR
+		elseif id == 3 then -- C2S_PLAYER_CLICK_COLLECTOR
 			local value
 			value = {  }
 			local len_2 = buffer.readu16(incoming_buff, read(2))
 			value["CollectorType"] = buffer.readstring(incoming_buff, read(len_2), len_2)
 			assert(utf8.len(value["CollectorType"]) ~= nil, "value is not valid utf-8")
-			if reliable_events[4] then
-				task.spawn(reliable_events[4], player, value)
+			if reliable_events[3] then
+				task.spawn(reliable_events[3], player, value)
 			end
-		elseif id == 7 then -- C2S_DEPLOY_TROOP
+		elseif id == 6 then -- C2S_DEPLOY_TROOP
 			local value
 			value = {  }
 			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridx"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridz"] = buffer.readu8(incoming_buff, read(1))
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[7] then
-				task.spawn(reliable_events[7], player, value)
+			if reliable_events[6] then
+				task.spawn(reliable_events[6], player, value)
 			end
 		elseif id == 0 then -- C2S_CLIENT_READY
 			local value
 			if reliable_events[0] then
 				task.spawn(reliable_events[0], player, value)
-			end
-		elseif id == 3 then -- C2S_BUILDING_CONSTRUCTION_COMPLETE
-			local value
-			value = {  }
-			local len_3 = buffer.readu16(incoming_buff, read(2))
-			value["BuildingId"] = buffer.readstring(incoming_buff, read(len_3), len_3)
-			assert(utf8.len(value["BuildingId"]) ~= nil, "value is not valid utf-8")
-			if reliable_events[3] then
-				task.spawn(reliable_events[3], player, value)
 			end
 		else
 			error("Unknown event id")
@@ -318,12 +306,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 			local bool_1 = 0
 			local bool_1_pos_1 = alloc(1)
-			local len_4 = #Value["Event"]
+			local len_3 = #Value["Event"]
 			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_4)
-			alloc(len_4)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_4)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_3)
+			alloc(len_3)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_3)
 			if Value["Data"] ~= nil then
 				bool_1 = bit32.bor(bool_1, 0b0000000000000001)
 				table.insert(outgoing_inst, Value["Data"])
@@ -340,12 +328,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 			local bool_2 = 0
 			local bool_2_pos_1 = alloc(1)
-			local len_5 = #Value["Event"]
+			local len_4 = #Value["Event"]
 			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_5)
-			alloc(len_5)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_5)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_4)
+			alloc(len_4)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_4)
 			if Value["Data"] ~= nil then
 				bool_2 = bit32.bor(bool_2, 0b0000000000000001)
 				table.insert(outgoing_inst, Value["Data"])
@@ -369,12 +357,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 			local bool_3 = 0
 			local bool_3_pos_1 = alloc(1)
-			local len_6 = #Value["Event"]
+			local len_5 = #Value["Event"]
 			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_6)
-			alloc(len_6)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_6)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_5)
+			alloc(len_5)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_5)
 			if Value["Data"] ~= nil then
 				bool_3 = bit32.bor(bool_3, 0b0000000000000001)
 				table.insert(outgoing_inst, Value["Data"])
@@ -400,12 +388,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 			local bool_4 = 0
 			local bool_4_pos_1 = alloc(1)
-			local len_7 = #Value["Event"]
+			local len_6 = #Value["Event"]
 			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_7)
-			alloc(len_7)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_7)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_6)
+			alloc(len_6)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_6)
 			if Value["Data"] ~= nil then
 				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
 				table.insert(outgoing_inst, Value["Data"])
@@ -429,12 +417,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 			local bool_5 = 0
 			local bool_5_pos_1 = alloc(1)
-			local len_8 = #Value["Event"]
+			local len_7 = #Value["Event"]
 			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_8)
-			alloc(len_8)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_8)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_7)
+			alloc(len_7)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_7)
 			if Value["Data"] ~= nil then
 				bool_5 = bit32.bor(bool_5, 0b0000000000000001)
 				table.insert(outgoing_inst, Value["Data"])
@@ -466,17 +454,17 @@ local returns = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["UnitEnum"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[5] = Callback
+			reliable_events[4] = Callback
 			return function()
-				reliable_events[5] = nil
+				reliable_events[4] = nil
 			end
 		end,
 	},
 	C2S_REQUEST_FINDING_RAID = {
 		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
-			reliable_events[6] = Callback
+			reliable_events[5] = Callback
 			return function()
-				reliable_events[6] = nil
+				reliable_events[5] = nil
 			end
 		end,
 	},
@@ -484,9 +472,9 @@ local returns = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["Tick"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[8] = Callback
+			reliable_events[7] = Callback
 			return function()
-				reliable_events[8] = nil
+				reliable_events[7] = nil
 			end
 		end,
 	},
@@ -506,9 +494,9 @@ local returns = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["CollectorType"]: (string),
 		})) -> ()): () -> ()
-			reliable_events[4] = Callback
+			reliable_events[3] = Callback
 			return function()
-				reliable_events[4] = nil
+				reliable_events[3] = nil
 			end
 		end,
 	},
@@ -519,9 +507,9 @@ local returns = {
 			["Gridz"]: (number),
 			["Tick"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[7] = Callback
+			reliable_events[6] = Callback
 			return function()
-				reliable_events[7] = nil
+				reliable_events[6] = nil
 			end
 		end,
 	},
@@ -530,16 +518,6 @@ local returns = {
 			reliable_events[0] = Callback
 			return function()
 				reliable_events[0] = nil
-			end
-		end,
-	},
-	C2S_BUILDING_CONSTRUCTION_COMPLETE = {
-		SetCallback = function(Callback: (Player: Player, Value: ({
-			["BuildingId"]: (string),
-		})) -> ()): () -> ()
-			reliable_events[3] = Callback
-			return function()
-				reliable_events[3] = nil
 			end
 		end,
 	},

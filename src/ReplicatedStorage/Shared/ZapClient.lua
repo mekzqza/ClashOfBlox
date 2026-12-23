@@ -159,9 +159,6 @@ if not RunService:IsRunning() then
 		C2S_CLIENT_READY = table.freeze({
 			Fire = noop
 		}),
-		C2S_BUILDING_CONSTRUCTION_COMPLETE = table.freeze({
-			Fire = noop
-		}),
 	}) :: Events
 end
 local remotes = ReplicatedStorage:WaitForChild("ZAP")
@@ -268,7 +265,7 @@ local returns = {
 			["UnitEnum"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 5)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
 		end,
@@ -276,7 +273,7 @@ local returns = {
 	C2S_REQUEST_FINDING_RAID = {
 		Fire = function()
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 5)
 		end,
 	},
 	C2S_RAID_ENDED = {
@@ -284,7 +281,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
 			alloc(2)
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
 		end,
@@ -310,7 +307,7 @@ local returns = {
 			["CollectorType"]: (string),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
 			local len_3 = #Value["CollectorType"]
 			assert(utf8.len(Value["CollectorType"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
@@ -327,7 +324,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
 			alloc(1)
@@ -342,20 +339,6 @@ local returns = {
 		Fire = function()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-		end,
-	},
-	C2S_BUILDING_CONSTRUCTION_COMPLETE = {
-		Fire = function(Value: ({
-			["BuildingId"]: (string),
-		}))
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_4 = #Value["BuildingId"]
-			assert(utf8.len(Value["BuildingId"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_4)
-			alloc(len_4)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_4)
 		end,
 	},
 }

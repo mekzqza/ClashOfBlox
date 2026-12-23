@@ -1,82 +1,42 @@
 --!strict
+--[[
+    ตึกของผู้เล่น: วาง ย้าย ก่อสร้างเสร็จ
+    server เป็นคนตัดสินทุกอย่างแล้วเขียนลงเซฟ PlayerDataService ส่งส่วนที่เปลี่ยนไปให้ client วาดตาม
+]]
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServiceLocaltor = require(ServerScriptService.Utils.ServiceLocator)
+local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("BuildingService")
 
---[[
-    @ SingNature
-    - Register Building
-    - Palce Building
-    - Upgrade Building
-    - Send Snapshot Building to Other client
- ]]
-
-export type BuildingCache = {
-	Gridx: number,
-	Gridz: number,
-	BuildingEnum: number,
-	BuildingLevel: number,
-	EndTime: number,
-	LastCollectedTime: number,
-}
-
-local CONFIG = {
-	STARTER_LEVEL = 0,
-	NEXT_LEVEL = 1,
-	STARTER_END_TIME = 0, -- 0 หมายถึง กำลังก่อสร้าง
-	BUILDING_DONE = 0,
-	-- เผื่อ skew นาฬิกา client/server + latency (client เป็นคนนับถอยหลังแล้วยิง event มาบอก)
-	COMPLETE_GRACE = 2,
-	TIME_OUT = 30,
-	KEYSTORE = {
-		["Gridx"] = 1,
-		["Gridz"] = 2,
-		["BuildingEnum"] = 3,
-		["BuildingLevel"] = 4,
-		["EndTime"] = 5,
-		["LastCollectedTime"] = 6,
-	},
-	NEXT_BUILDING_ID = "n",
-	NEXT_BUILDING_ID_NUMBER = 1,
-}
+local FIELD = BaseStats.FIELD
 
 local BuildingService = {}
 BuildingService.__index = BuildingService
 function BuildingService.new()
 	local self = setmetatable({}, BuildingService)
-	self._BuildingCache = {} :: { [Player]: { [string]: BuildingCache } }
-	self._LookBack = {
-		[8] = "AetherWell",
-		[9] = "AetherSiphon",
-		[10] = "CrystalMine",
-		[11] = "CrystalVault",
-	}
-
-	self._BuildingTemplate = nil
 	self._PlayerDataService = nil
-	self._ResourceService = nil
 	self._GridService = nil
-
 	return self
 end
 
--- ช่างไม่ว่างจนกว่าตึกจะครบเวลา นับจากตึกจริงทุกครั้ง ไม่เก็บตัวนับแยกให้เพี้ยน
-function BuildingService:_busyBuilders(player: Player): number
-	local busy = 0
-	local buildings: { [string]: BuildingCache } = self._BuildingCache[player] or {}
-	for _, building in buildings do
-		if building.EndTime ~= CONFIG.BUILDING_DONE and os.time() < building.EndTime - CONFIG.COMPLETE_GRACE then
-			busy += 1
-		end
-	end
-	return busy
+-- ตารางจริงในเซฟ อ่านได้อย่างเดียว แก้ผ่าน _save เท่านั้น client จะได้รู้ด้วย
+function BuildingService:_buildings(player: Player): BaseStats.Buildings
+	return self._PlayerDataService:Get(player, "PlayerBuildings") or {}
+end
+
+function BuildingService:_save(player: Player, buildingId: string, record: BaseStats.Record?)
+	self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, record)
+end
+
+function BuildingService:_refuse(player: Player, reason: string)
+	EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = reason })
 end
 
 -- อยู่ในเขตและไม่ทับตึกอื่น (ignoreBuildingId = ตึกที่กำลังย้าย)
@@ -92,16 +52,15 @@ function BuildingService:_canOccupy(
 		return false
 	end
 
-	local buildings: { [string]: BuildingCache } = self._BuildingCache[player] or {}
-	for id, other in buildings do
-		local otherSize = BuildingConfig:GetBuildingDimensionByEnum(other.BuildingEnum)
+	for id, other in self:_buildings(player) do
+		local otherSize = BuildingConfig:GetBuildingDimensionByEnum(other[FIELD.BuildingEnum])
 		if
 			id ~= ignoreBuildingId
 			and otherSize
-			and gridx < other.Gridx + otherSize.Length
-			and other.Gridx < gridx + size.Length
-			and gridz < other.Gridz + otherSize.Width
-			and other.Gridz < gridz + size.Width
+			and gridx < other[FIELD.Gridx] + otherSize.Length
+			and other[FIELD.Gridx] < gridx + size.Length
+			and gridz < other[FIELD.Gridz] + otherSize.Width
+			and other[FIELD.Gridz] < gridz + size.Width
 		then
 			return false
 		end
@@ -109,226 +68,78 @@ function BuildingService:_canOccupy(
 	return true
 end
 
--- BoardCast to all client about building changes
-
--- @TODO Server veryfing ว่า buildingId belongs to player หรือเปล่า กันแฮคยิงมาอัพเลเวลฟรี
--- Update
-function BuildingService:_buildingChanges(player: Player, buildingId: string, gridx: number, gridz: number)
-	--Veryfing buildingId and player
-	if not self._BuildingCache[player] then
-		warn(`[BuildingService] No building cache found for player {player.Name}`)
-		return
-	end
-
-	local buildingcache = self._BuildingCache[player][buildingId]
-	if not buildingcache then
-		warn(`[BuildingService] No building found for player {player.Name} with buildingId {buildingId}`)
-		return
-	end
-
-	if not self:_canOccupy(player, gridx, gridz, buildingcache.BuildingEnum, buildingId) then
-		warn(`[BuildingService] {player.Name} cannot move {buildingId} to {gridx},{gridz}`)
-		return
-	end
-
-	-- แก้เฉพาะตำแหน่ง เวลาเก็บทรัพยากรใน cache อาจเก่ากว่าที่ ResourceService เซฟไว้
-	local key = `PlayerBuildings.{buildingId}`
-	local saved = self._PlayerDataService:Get(player, key)
-	if not saved then
-		return
-	end
-	local record = table.clone(saved)
-	record[CONFIG.KEYSTORE.Gridx] = gridx
-	record[CONFIG.KEYSTORE.Gridz] = gridz
-	if self._PlayerDataService:Set(player, key, record, false) then
-		buildingcache.Gridx = gridx
-		buildingcache.Gridz = gridz
-	end
-end
-
--- Deleted
-
--- @ ระบบก่อสร้าง นับถอยหลัง จะฝากclient นับ ส่งไปกับsnapshot ถ้าถึงเวลา จะส่ง event มาให้ server เพื่อเช็คและอัพเดตข้อมูล
--- ในเข้าเกมหลังจาก ก่อสร้างเสร็จ จะเช็คตอน BuildingRegister
-
-function BuildingService:_IsbuilgIsComplete(player: Player, buildingId: string): boolean
-	local buildingData = self._BuildingCache[player] and self._BuildingCache[player][buildingId]
-	if not buildingData then
-		warn(`[BuildingService] No building found for player {player.Name} with buildingId {buildingId}`)
-		return false
-	end
-
-	local buildingendtime = buildingData.EndTime
-
-	-- EndTime == 0 แปลว่าก่อสร้างเสร็จไปแล้ว กันยิง event ซ้ำมาอัพเลเวลฟรี
-	if buildingendtime == CONFIG.BUILDING_DONE then
-		warn(`[BuildingService] Building {buildingId} for {player.Name} is already completed`)
-		return false
-	end
-
-	-- ยังก่อสร้างไม่เสร็จจริง (หัก grace เผื่อ skew/latency) — อาจเป็นการยิงก่อนเวลา
-	if os.time() < buildingendtime - CONFIG.COMPLETE_GRACE then
-		warn(`[BuildingService] Building {buildingId} for {player.Name} not finished yet`)
-		return false
-	end
-
-	return true
-end
-
-function BuildingService:_OnbuilingDone(player: Player, buildingId: string)
-	local buildingdata = self._BuildingCache[player] and self._BuildingCache[player][buildingId]
-	if not buildingdata then
-		warn(`[BuildingService] No building found for player {player.Name} with buildingId {buildingId}`)
-		return
-	end
-
-	local level = buildingdata.BuildingLevel + CONFIG.NEXT_LEVEL
-
-	self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, {
-		buildingdata.Gridx,
-		buildingdata.Gridz,
-		buildingdata.BuildingEnum,
-		level,
-		CONFIG.BUILDING_DONE,
-		buildingdata.LastCollectedTime,
-	}, false)
-
-	self._BuildingCache[player][buildingId].EndTime = CONFIG.BUILDING_DONE
-	self._BuildingCache[player][buildingId].BuildingLevel = level
-	warn(
-		`[BuildingService] Building construction complete for player {player.Name} and buildingId {buildingId}, updating player data and cache`
-	)
-
-	if self._LookBack[buildingdata.BuildingEnum] ~= nil then
-		self._ResourceService:ReGisterColector(
-			player,
-			buildingId,
-			buildingdata.Gridx,
-			buildingdata.Gridz,
-			buildingdata.BuildingEnum,
-			buildingdata.BuildingLevel,
-			CONFIG.BUILDING_DONE,
-			buildingdata.LastCollectedTime
-		)
-	end
-end
-
-function BuildingService:_RegisterBuildingCache(
-	player: Player,
-	buildingId: string,
-	gridCellx: number,
-	gridCellz: number,
-	buildingEnum: number,
-	buildingLevel: number,
-	endtime: number,
-	LastCollectedTime: number
-)
-	if not self._BuildingCache[player] then
-		self._BuildingCache[player] = {}
-	end
-
-	self._BuildingCache[player][buildingId] = {
-		Gridx = gridCellx,
-		Gridz = gridCellz,
-		BuildingEnum = buildingEnum,
-		BuildingLevel = buildingLevel,
-		EndTime = endtime,
-		LastCollectedTime = LastCollectedTime,
-	}
-end
-
-function BuildingService:_PlaceBuilding(player: Player, gridx: number, gridz: number, buildingEnum: number)
-	local playerData = self._PlayerDataService:GetAll(player)
-	if not playerData then
-		warn(`[BuildingService] Player data not found for player: {player.Name}`)
-		return
-	end
-
-	if self:_busyBuilders(player) >= playerData.BuilderHutSlot then
-		warn(`[BuildingService] Player {player.Name} has no available builder slots to place new building`)
-		return
-	end
-
-	local buildingData = BuildingConfig:GetBuildingDataByEnum(buildingEnum, CONFIG.STARTER_LEVEL + CONFIG.NEXT_LEVEL)
-	if not buildingData then
-		warn(
-			`[BuildingService] No building data found for BuildingEnum: {buildingEnum}, BuildingLevel: {CONFIG.STARTER_LEVEL}`
-		)
+function BuildingService:Place(player: Player, gridx: number, gridz: number, buildingEnum: number)
+	self:FinishDue(player)
+	local save: any = self._PlayerDataService:GetAll(player)
+	local levelData = BuildingConfig:GetBuildingDataByEnum(buildingEnum, 1)
+	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, 1)
+	if not save or not levelData or not cost or BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
+		warn(`[BuildingService] {player.Name} asked for building {buildingEnum}, which is not for sale`)
 		return
 	end
 
 	if not self:_canOccupy(player, gridx, gridz, buildingEnum) then
-		warn(`[BuildingService] {player.Name} cannot place building {buildingEnum} at {gridx},{gridz}`)
+		self:_refuse(player, "You can't build there")
 		return
 	end
-
+	if BaseStats.BusyBuilders(self:_buildings(player)) >= save.BuilderHutSlot then
+		self:_refuse(player, "All builders are busy")
+		return
+	end
 	-- หักเงินเป็นขั้นสุดท้าย หลังผ่านทุกเงื่อนไขแล้ว
-	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, CONFIG.STARTER_LEVEL + CONFIG.NEXT_LEVEL)
-	if not cost or playerData[cost.Resource] < cost.Amount then
-		warn(`[BuildingService] {player.Name} cannot afford building {buildingEnum}`)
-		return
-	end
-	if not self._PlayerDataService:Increment(player, cost.Resource, -cost.Amount) then
+	if not self._PlayerDataService:Spend(player, cost.Resource, cost.Amount) then
 		return
 	end
 
-	-- อาคารที่เพิ่งวางเริ่มที่ 0 เสมอ — ResourceService ตีความ 0 ว่า "เริ่มนับเวลาผลิต ณ ตอนสร้างเสร็จ"
-	-- (buildingData เป็น level-data จึงไม่มี CollectorType ให้เช็ก ฟิลด์นั้นอยู่ที่ตัวอาคาร)
-	local lastCollectedTime = 0
-
-	local endtime = os.time() + buildingData.UpgradeTime
-	local buildingcount = self._PlayerDataService:Get(player, "BuildingCount") :: number
-	local nextBuildingId = buildingcount + CONFIG.NEXT_BUILDING_ID_NUMBER
-	self._PlayerDataService:Set(
-		player,
-		`PlayerBuildings.{`{CONFIG.NEXT_BUILDING_ID}{nextBuildingId}`}`,
-		{ gridx, gridz, buildingEnum, CONFIG.STARTER_LEVEL, endtime, lastCollectedTime }
-	)
-	self._PlayerDataService:Increment(player, "BuildingCount", CONFIG.NEXT_BUILDING_ID_NUMBER)
-
-	-- นับว่าเก็บ BuilderHut
-	self:_RegisterBuildingCache(
-		player,
-		CONFIG.NEXT_BUILDING_ID .. nextBuildingId,
-		gridx,
-		gridz,
-		buildingEnum,
-		CONFIG.STARTER_LEVEL,
-		endtime,
-		lastCollectedTime
-	)
+	-- BuildingCount เดินหน้าอย่างเดียว id จึงไม่ซ้ำแม้ตึกเก่าถูกเอาออก
+	local number = save.BuildingCount + 1
+	self._PlayerDataService:Set(player, "BuildingCount", number)
+	self:_save(player, `n{number}`, { gridx, gridz, buildingEnum, 0, os.time() + levelData.UpgradeTime, 0 })
 end
 
-function BuildingService:_UpdateBuilding() end
+function BuildingService:Move(player: Player, buildingId: string, gridx: number, gridz: number)
+	local record = self:_buildings(player)[buildingId]
+	if not record then
+		return
+	end
+	local moved = table.clone(record)
+	if self:_canOccupy(player, gridx, gridz, record[FIELD.BuildingEnum], buildingId) then
+		moved[FIELD.Gridx] = gridx
+		moved[FIELD.Gridz] = gridz
+	else
+		self:_refuse(player, "You can't move it there")
+	end
+	-- เซฟแม้ไม่ได้ย้าย: client ได้ตำแหน่งจริงกลับไป ตึกที่ลากไปแล้วจะเด้งกลับ
+	self:_save(player, buildingId, moved)
+end
+
+-- จบงานก่อสร้างที่ครบเวลาแล้ว รวมที่เสร็จระหว่างเจ้าของออฟไลน์
+function BuildingService:FinishDue(player: Player)
+	local now = os.time()
+	for buildingId, record in self:_buildings(player) :: BaseStats.Buildings do
+		local endTime = record[FIELD.EndTime]
+		if endTime ~= 0 and now >= endTime then
+			local finished = table.clone(record)
+			finished[FIELD.BuildingLevel] = record[FIELD.BuildingLevel] + 1
+			finished[FIELD.EndTime] = 0
+			finished[FIELD.LastCollectedTime] = endTime -- เริ่มผลิตตั้งแต่วินาทีที่เสร็จ
+			self:_save(player, buildingId, finished)
+		elseif endTime == 0 and record[FIELD.LastCollectedTime] == 0 then
+			-- ตึกตั้งต้นของผู้เล่นใหม่: เริ่มนับการผลิตตั้งแต่เข้าเกมครั้งแรก
+			local started = table.clone(record)
+			started[FIELD.LastCollectedTime] = now
+			self:_save(player, buildingId, started)
+		end
+	end
+end
 
 function BuildingService:Init()
 	if not guard:MarkInitialized() then
 		return
 	end
 
-	self._PlayerDataService = ServiceLocaltor:Get("PlayerDataService")
-	if not self._PlayerDataService then
-		warn("[BuildingService] ❌ ERROR: PlayerDataService not found in ServiceLocator")
-		return
-	end
-
-	self._BuildingTemplate = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Structure")
-	if not self._BuildingTemplate then
-		warn("[BuildingService] Building template folder not found in ReplicatedStorage.Assets")
-		return
-	end
-
-	self._ResourceService = ServiceLocaltor:Get("ResourceService")
-	if not self._ResourceService then
-		warn("[BuildingService] ❌ ERROR: ResourceService not found in ServiceLocator")
-		return
-	end
-
-	self._GridService = ServiceLocaltor:Get("GridService")
-	if not self._GridService then
-		warn("[BuildingService] ❌ ERROR: GridService not found in ServiceLocator")
-		return
-	end
+	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._GridService = ServiceLocator:Get("GridService")
 end
 
 function BuildingService:Start()
@@ -336,67 +147,21 @@ function BuildingService:Start()
 		return
 	end
 
-	Players.PlayerAdded:Connect(function(player)
-		self._PlayerDataService
-			:WaitForData(player, CONFIG.TIME_OUT)
-			:andThen(function()
-				local PlayerData = self._PlayerDataService:GetAll(player)
-				local playerBuildings = PlayerData.PlayerBuildings
-
-				for buildingId, buildingData in pairs(playerBuildings) do
-					self:_RegisterBuildingCache(
-						player,
-						buildingId,
-						buildingData[CONFIG.KEYSTORE["Gridx"]],
-						buildingData[CONFIG.KEYSTORE["Gridz"]],
-						buildingData[CONFIG.KEYSTORE["BuildingEnum"]],
-						buildingData[CONFIG.KEYSTORE["BuildingLevel"]],
-						buildingData[CONFIG.KEYSTORE["EndTime"]],
-						buildingData[CONFIG.KEYSTORE["LastCollectedTime"]]
-					)
-
-					if buildingData[CONFIG.KEYSTORE["BuildingEnum"]] ~= nil then
-						self._ResourceService:ReGisterColector(
-							player,
-							buildingId,
-							buildingData[CONFIG.KEYSTORE["Gridx"]],
-							buildingData[CONFIG.KEYSTORE["Gridz"]],
-							buildingData[CONFIG.KEYSTORE["BuildingEnum"]],
-							buildingData[CONFIG.KEYSTORE["BuildingLevel"]],
-							buildingData[CONFIG.KEYSTORE["EndTime"]],
-							buildingData[CONFIG.KEYSTORE["LastCollectedTime"]]
-						)
-					end
-				end
-				self._ResourceService:MarkRegistrationComplete(player)
-			end)
-			:catch(function()
-				warn(`[PlayerDataService] ⏱️ Timed out waiting for profile: {player.Name}`)
-			end)
-	end)
-
 	EventBus:On(Events.C2S_PLAYER_REQUEST_PLACE, function(data)
-		self:_PlaceBuilding(data.Player, data.Gridx, data.Gridz, data.BuildingEnum)
+		self:Place(data.Player, data.Gridx, data.Gridz, data.BuildingEnum)
 	end)
 
 	EventBus:On(Events.C2S_UPDATE_BUILDING_POSITION, function(data)
-		self:_buildingChanges(data.Player, data.BuildingId, data.Gridx, data.Gridz)
+		self:Move(data.Player, data.BuildingId, data.Gridx, data.Gridz)
 	end)
 
-	EventBus:On(Events.C2S_BUILDING_CONSTRUCTION_COMPLETE, function(data)
-		local player = data.Player
-		local buildingId = data.BuildingId
-		local sucess = self:_IsbuilgIsComplete(player, buildingId)
-		if sucess then
-			warn(
-				`[BuildingService] Building construction complete for player {player.Name} and buildingId {buildingId}`
-			)
-			self:_OnbuilingDone(player, buildingId)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, player in Players:GetPlayers() do
+				task.spawn(self.FinishDue, self, player) -- แยกเธรด: เซฟหนึ่งเสียต้องไม่หยุดงานของคนอื่น
+			end
 		end
-	end)
-
-	Players.PlayerRemoving:Connect(function(player)
-		self._BuildingCache[player] = nil
 	end)
 end
 

@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local Player = Players.LocalPlayer
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local MainDisplayController = {}
 MainDisplayController.__index = MainDisplayController
@@ -24,54 +26,36 @@ function MainDisplayController.new()
 	self._CrystalsContainer = nil
 
 	self._PlayerDataController = nil
-	self._ResourceController = nil
 	return self
 end
 
 function MainDisplayController:SetDependencies(locator)
 	self._PlayerDataController = locator:Get("PlayerDataController")
-	self._ResourceController = locator:Get("ResourceController")
 end
 
-function MainDisplayController:_updateResourceDisplay(key: string, value: number)
+-- storage = nil: ไม่มีเพดาน (Gems)
+function MainDisplayController:_updateResourceDisplay(key: string, value: number, storage: number?)
 	local target = self._ResourceFrame:FindFirstChild(key, true)
-	if not target then
-		warn(`[MainDisplayController] Cannot find resource container with name ${key}`)
+	local frameValue: TextLabel? = target and target:FindFirstChild("Value", true)
+	if not target or not frameValue then
+		warn(`[MainDisplayController] Cannot find the Value label of {key}`)
 		return
 	end
-
-	local frameValue: TextLabel = target:FindFirstChild("Value", true)
-	if not frameValue then
-		warn(`[MainDisplayContrcoller] Cannot find Value label in ${key} container`)
+	frameValue.Text = Ui.number(value)
+	if not storage then
 		return
 	end
 
 	local fillFrame = target:FindFirstChild("Fill", true)
-	local storage: number? = self._ResourceController:GetResourceStorage(key) -- Gems ไม่มีคลัง จึงไม่มีเพดาน
-	if storage and fillFrame and fillFrame:IsA("Frame") then
-		local fillAmount = math.clamp(value / storage, 0, 1)
+	if fillFrame and fillFrame:IsA("Frame") then
 		fillFrame.AnchorPoint = Vector2.new(1, 0)
 		fillFrame.Position = UDim2.new(1, 0, 0, 0)
-		fillFrame.Size = UDim2.new(fillAmount, 0, 1, 0)
+		fillFrame.Size = UDim2.new(math.clamp(value / math.max(storage, 1), 0, 1), 0, 1, 0)
 	end
-
-	frameValue.Text = tostring(value)
-end
-
-function MainDisplayController:_updateMaxResourceDisplay(key: string, value: number)
-	local target = self._ResourceFrame:FindFirstChild(key, true)
-	if not target then
-		warn(`[MainDisplayController] Cannot find resource container with name ${key}`)
-		return
+	local maxValue: TextLabel? = target:FindFirstChild("MaxValue", true)
+	if maxValue then
+		maxValue.Text = `Max: {Ui.number(storage)}`
 	end
-
-	local frameValue: TextLabel = target:FindFirstChild("MaxValue", true)
-	if not frameValue then
-		warn(`[MainDisplayContrcoller] Cannot find MaxValue label in ${key} container`)
-		return
-	end
-
-	frameValue.Text = `Max: {self._ResourceController:GetResourceStorage(key)}`
 end
 
 function MainDisplayController:_setPlayerName(player: Player)
@@ -105,7 +89,7 @@ function MainDisplayController:_updateExperience(experience: number)
 	fillExperience.Size = UDim2.new(fillAmount, 0, 1, 0)
 end
 
-function MainDisplayController:UpdateBuilderHutSlots(unlockedSlots: number, totalSlots: number)
+function MainDisplayController:UpdateBuilderHutSlots(busySlots: number, totalSlots: number)
 	if not self._BuilderHutSlotFrame then
 		warn("[MainDisplayController] BuilderHutSlotFrame is not initialized")
 		return
@@ -122,7 +106,7 @@ function MainDisplayController:UpdateBuilderHutSlots(unlockedSlots: number, tota
 		warn("[MainDisplayController] Cannot find Value label in BuilderHutSlotFrame")
 		return
 	end
-	slotValue.Text = `{unlockedSlots} / {totalSlots}`
+	slotValue.Text = `{busySlots} / {totalSlots}`
 end
 
 function MainDisplayController:Init()
@@ -141,36 +125,25 @@ function MainDisplayController:Init()
 	self._GemContainer = self._ResourceFrame:WaitForChild("Gems")
 end
 
+-- วาดใหม่ทั้งแถบทุกครั้งที่เซฟเปลี่ยน: ความจุคลังกับจำนวนช่างขึ้นกับตึก ไม่ได้มี field ของตัวเอง
+function MainDisplayController:_refresh()
+	local data: any = self._PlayerDataController:GetAll()
+	if not data then
+		return
+	end
+	local storage = BaseStats.Storage(data.PlayerBuildings)
+	self:_updateResourceDisplay("Crystals", data.Crystals, storage.Crystals)
+	self:_updateResourceDisplay("Aethers", data.Aethers, storage.Aethers)
+	self:_updateResourceDisplay("Gems", data.Gems, nil :: any)
+	self:_updateLevelDisplay(data.Level)
+	self:_updateExperience(data.Experience)
+	self:UpdateBuilderHutSlots(BaseStats.BusyBuilders(data.PlayerBuildings), data.BuilderHutSlot)
+end
+
 function MainDisplayController:Start()
-	EventBus:On(Events.LOCAL_DATA_CHANGED, function(data)
-		if data.Key == "Crystals" then
-			self:_updateResourceDisplay("Crystals", data.Value)
-		elseif data.Key == "Aethers" then
-			self:_updateResourceDisplay("Aethers", data.Value)
-		elseif data.Key == "Gems" then
-			self:_updateResourceDisplay("Gems", data.Value)
-		elseif data.Key == "Level" then
-			self:_updateLevelDisplay(data.Value)
-		elseif data.Key == "Experience" then
-			self:_updateExperience(data.Value)
-		end
-	end)
-
-	self._PlayerDataController:WaitForDataReady():andThen(function(data)
-		local crystals = data.Crystals or 0
-		local aethers = data.Aethers or 0
-		local gem = data.Gems or 0
-		local level = data.Level or 1
-		local experience = data.Experience or 0
-
-		self:_updateResourceDisplay("Crystals", crystals)
-		self:_updateResourceDisplay("Aethers", aethers)
-		self:_updateMaxResourceDisplay("Crystals", crystals)
-		self:_updateMaxResourceDisplay("Aethers", aethers)
-		self:_updateResourceDisplay("Gems", gem)
-		self:_setPlayerName(Player)
-		self:_updateLevelDisplay(level)
-		self:_updateExperience(experience)
+	self:_setPlayerName(Player)
+	EventBus:On(Events.LOCAL_DATA_CHANGED, function()
+		self:_refresh()
 	end)
 end
 

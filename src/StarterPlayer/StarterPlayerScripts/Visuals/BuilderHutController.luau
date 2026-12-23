@@ -1,94 +1,78 @@
--- !stict
+--!strict
+-- แถบเวลาบนตึกที่กำลังสร้างหรืออัปเกรด
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local CONFIG = {
 	STATUS_POINT = "Attachment",
 }
 
 export type ProgresiveData = {
-	Endtime: number,
-	Cuurentime: number,
+	StartTime: number,
+	EndTime: number,
 
 	StatusBar: BillboardGui,
 	FillBar: Frame,
-	TimeCountDown: TextLabel,
+	Counter: TextLabel,
 }
 
 local BuilderHutController = {}
 BuilderHutController.__index = BuilderHutController
 function BuilderHutController.new()
 	local self = setmetatable({}, BuilderHutController)
-	self._BuildingController = nil
 	self._BuilderStatusTemplate = nil
-
 	self._BuilderStatusStore = {} :: { [Model]: ProgresiveData }
-
 	return self
 end
 
-function BuilderHutController:SetDependencies(locator)
-	self._BuildingController = locator:Get("BuildingController")
-end
-
-function BuilderHutController:RegisterBuildingProgressBar(model: Model, endTime: number, currenTtime: number)
-	local statusPart = model:FindFirstChild(CONFIG.STATUS_POINT, true)
-	if not statusPart then
-		warn(`[BuilderHutController] Cannot find {CONFIG.STATUS_POINT} in building model ${model.Name}`)
-		return
-	end
-
+function BuilderHutController:RegisterBuildingProgressBar(model: Model, endTime: number, startTime: number)
 	local statusGui = self._BuilderStatusTemplate:Clone()
-	statusGui.Parent = statusPart
+	statusGui.Parent = model:FindFirstChild(CONFIG.STATUS_POINT, true) or model.PrimaryPart
 
 	local MainFrame = statusGui:FindFirstChild("MainFrame") :: Frame
 	local ProgressiveBar = MainFrame:FindFirstChild("ProgressiveBar") :: Frame
 	local TimeCountDown = MainFrame:FindFirstChild("TimeCountDown") :: TextLabel
-	local Fill = ProgressiveBar:FindFirstChild("Fill", true) :: Frame
-	local Counter = TimeCountDown:FindFirstChild("Counter", true) :: TextLabel
 
 	self._BuilderStatusStore[model] = {
-		Endtime = endTime,
-		Cuurentime = currenTtime,
+		StartTime = startTime,
+		EndTime = endTime,
 		StatusBar = statusGui,
-
-		FillBar = Fill,
-		TimeCountDown = Counter,
+		FillBar = ProgressiveBar:FindFirstChild("Fill", true) :: Frame,
+		Counter = TimeCountDown:FindFirstChild("Counter", true) :: TextLabel,
 	}
+	self:UpdateBuildingProgressBar(model)
 end
 
 function BuilderHutController:UpdateBuildingProgressBar(model: Model)
 	local data = self._BuilderStatusStore[model]
-	if not data then
-		warn(`[BuilderHutController] No progress bar registered for building model ${model.Name}`)
-		return
-	end
-
-	local currentTime = os.time()
-	local remainingTime = math.max(0, data.Endtime - currentTime)
-	local totalTime = math.max(1, data.Endtime - data.Cuurentime)
-	local fillAmount = 1 - (remainingTime / totalTime)
-
-	data.FillBar.Size = UDim2.new(fillAmount, 0, 1, 0)
-	data.TimeCountDown.Text = tostring(remainingTime) .. "s"
+	local left = math.max(0, data.EndTime - workspace:GetServerTimeNow())
+	local total = math.max(1, data.EndTime - data.StartTime)
+	data.FillBar.Size = UDim2.fromScale(math.clamp(1 - left / total, 0, 1), 1)
+	data.Counter.Text = Ui.time(left)
 end
 
 function BuilderHutController:BuildingComplated(model: Model)
-	if self._BuilderStatusStore[model] then
-		self._BuilderStatusStore[model].StatusBar:Destroy()
+	local data = self._BuilderStatusStore[model]
+	if data then
+		data.StatusBar:Destroy()
 		self._BuilderStatusStore[model] = nil
 	end
 end
 
 function BuilderHutController:Init()
-	local Assets = ReplicatedStorage:WaitForChild("Assets")
-
-	self._BuilderStatusTemplate = Assets:WaitForChild("UI"):WaitForChild("BuilderStatus")
-	if not self._BuilderStatusTemplate then
-		warn("[BuilderHutController] Cannot find BuilderStatus template in ReplicatedStorage.Assets.UI")
-		return
-	end
+	self._BuilderStatusTemplate =
+		ReplicatedStorage:WaitForChild("Assets"):WaitForChild("UI"):WaitForChild("BuilderStatus")
 end
 
-function BuilderHutController:Start() end
+function BuilderHutController:Start()
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for model in self._BuilderStatusStore do
+				self:UpdateBuildingProgressBar(model)
+			end
+		end
+	end)
+end
 
 return BuilderHutController.new()
