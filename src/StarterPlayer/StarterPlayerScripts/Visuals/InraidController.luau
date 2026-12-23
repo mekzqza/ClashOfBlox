@@ -121,6 +121,15 @@ function InraidController:RegisterUnitCard(unit: TroopCardField)
 	card.Parent = self._troopContrain
 end
 
+-- ทหารที่ยังไม่ได้วาง รวมทุกการ์ด
+function InraidController:_troopsLeft(): number
+	local total = 0
+	for _, data in self._cardActivated do
+		total += data.TroopCount
+	end
+	return total
+end
+
 function InraidController:RaidEnd()
 	self._inraid = false
 	self._currentCardtroopFrame = nil
@@ -146,8 +155,9 @@ end
 
 function InraidController:Start()
 	self._giveUpConn = self._giveUpframe.Btn.Activated:Connect(function()
-		--@TODO : Implement give up logic, such as notifying the server and ending the raid
-		warn("[InraidController] Give up button activated")
+		if self._inraid then
+			self._BattleController:GiveUp()
+		end
 	end)
 
 	EventBus:On(Events.LOCAL_RAID_ENDED, function()
@@ -188,19 +198,29 @@ function InraidController:Start()
 			warn("[InraidController] No unit data found for the selected card")
 			return
 		end
+		if Unitdata.TroopCount <= 0 then
+			return
+		end
 
 		local gridX, gridZ = self._BattleController:GetFootPrintStart(hitPosition, 1, 1)
+		if not self._BattleController:CanDeploy(gridX, gridZ) then
+			return
+		end
 		local cellCenter = self._BattleController:GridCoordsToWorld(gridX, gridZ, 1, 1)
 		local offset = Vector3.new(
 			math.clamp(hitPosition.X - cellCenter.X, -CONFIG.MAX_DEPLOY_OFFSET, CONFIG.MAX_DEPLOY_OFFSET),
 			0,
 			math.clamp(hitPosition.Z - cellCenter.Z, -CONFIG.MAX_DEPLOY_OFFSET, CONFIG.MAX_DEPLOY_OFFSET)
 		)
+
+		Unitdata.TroopCount -= 1
+		self._currentCardtroopFrame.Troopcount.Text = tostring(Unitdata.TroopCount)
 		EventBus:Emit(Events.LOCAL_DEPLOY_UNIT, {
 			UnitEnum = Unitdata.unitEnum,
 			UnitLevel = Unitdata.TroopLevel,
 			GirdPosition = { GridX = gridX, GridZ = gridZ },
 			Offset = offset,
+			TroopsLeft = self:_troopsLeft(),
 		})
 	end)
 end

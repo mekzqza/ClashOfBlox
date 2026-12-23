@@ -275,6 +275,11 @@ function BuildingVisualize:Init()
 end
 
 function BuildingVisualize:_bindInput()
+	-- ออกจาก raid ตั้งแต่ยังไม่เริ่มสู้ = ได้ OwnHome ทั้งที่ยังไม่เคย unbind
+	if self._connInputBegan then
+		return
+	end
+
 	self._connInputBegan = UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed then
 			return

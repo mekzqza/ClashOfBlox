@@ -19,8 +19,9 @@ export type BuildingLevelData = {
 	UpgradeResourceType: number?,
 	MaxHp: number,
 
-	FireRange: number?,
+	FireRange: number?, -- ระยะยิง (ช่อง) นับจากขอบตึก
 	Damage: number?,
+	AttackCooldown: number?, -- กี่ tick ต่อการยิง 1 ครั้ง (10 tick = 1 วินาที)
 	Description: string?,
 	ProductionRate: number?,
 	Capacity: number?,
@@ -62,6 +63,7 @@ local Buildings: BuildingData = {
 
             FireRange = 5,
             Damage = 50,
+            AttackCooldown = 10,
         }
 	},
 
@@ -125,6 +127,7 @@ local Buildings: BuildingData = {
 	},
 
 	["Tree"] = {
+		Category = "Obstacle",
 		Width = 2,
 		Length = 2,
 
@@ -175,6 +178,7 @@ local Buildings: BuildingData = {
         }
 	},
 	["Stump"] = {
+	    Category = "Obstacle",
 	    Width = 2,
         Length = 2,
 
@@ -187,6 +191,7 @@ local Buildings: BuildingData = {
         }
 	},
 	["Crystal"] = {
+	    Category = "Obstacle",
 	    Width = 2,
         Length = 2,
 
@@ -199,6 +204,7 @@ local Buildings: BuildingData = {
         }
 	},
 	["RockStone"] = {
+	    Category = "Obstacle",
 	    Width = 2,
         Length = 2,
 
@@ -211,6 +217,7 @@ local Buildings: BuildingData = {
         }
 	},
 	["Mushroom"] ={
+	    Category = "Obstacle",
 	    Width = 1,
         Length = 1,
 
@@ -223,6 +230,7 @@ local Buildings: BuildingData = {
         }
     },
     ["Log"] = {
+        Category = "Obstacle",
         Width = 3,
         Length = 3,
 
@@ -274,6 +282,11 @@ function BuildingConfig:GetCollectorType(buildingType: string): string?
         return nil
     end
     return building.CollectorType or nil
+end
+
+function BuildingConfig:GetCategoryByEnum(buildingEnum: number): Category?
+    local building = Buildings[GameEnum:GetBuildingTypeById(buildingEnum)]
+    return if building then building.Category else nil
 end
 
 function BuildingConfig:GetBuildingDataByEnum(buildingEnum:number,level:number):any

@@ -7,6 +7,7 @@
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
@@ -28,6 +29,15 @@ local CONFIG = {
 	INTERVAL = 0.1, -- วินาที
 	MATCH_TIMEOUT = 20, -- วินาที
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
+
+	-- ขอบสนามที่ unit เดินได้ (ช่อง)
+	BOUNDS = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 },
+
+	-- เส้นกระสุนป้อม
+	SHOT_HEIGHT = 6, --stud เหนือพื้นตรงกลางป้อม
+	SHOT_TIME = 0.1, -- วินาที
+	SHOT_THICKNESS = 0.3, --stud
+	SHOT_COLOR = Color3.fromRGB(120, 200, 255),
 
 	CREATE_BUILDING_TEMPLATE = "CreatingBuilding",
 }
@@ -225,12 +235,24 @@ function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simul
 	local firstTargetId = if self._state.Buildings then Simulation.NearestBuilding(unit, self._state.Buildings) else nil
 	self._unitFacing[unitId] = if firstTargetId then self:_buildingCenterWorld(firstTargetId) else nil
 	unitModel:PivotTo(lookAtFlat(worldPos, self._unitFacing[unitId]) or CFrame.new(worldPos))
+	-- ท่าเริ่มต้นตาม state ที่ RegisterUnit ตั้งมา (IDLE) — tick แรกจะสลับเป็น MOVING เอง
+	self._UnitController:PlayAnimation(unitModel, unit.state)
 	self._unitModels[unitId] = unitModel
 
 	self._units[unitId] = unit
 	table.insert(self._state.Units, self._units[unitId])
 
 	self._currentUnitId += 1
+end
+
+-- วางได้เฉพาะช่องที่เดินต่อได้จริง ไม่งั้นทหารจะติดอยู่กับที่จนหมดเวลา
+function BattleController:CanDeploy(gridX: number, gridZ: number): boolean
+	local bounds = CONFIG.BOUNDS
+	return gridX >= bounds.MinX
+		and gridX <= bounds.MaxX
+		and gridZ >= bounds.MinZ
+		and gridZ <= bounds.MaxZ
+		and not self._occupiedCells[self:_gridKeyfromCoords(gridX, gridZ)]
 end
 
 function BattleController:_getListOfFootPrintCells(
@@ -248,7 +270,35 @@ function BattleController:_getListOfFootPrintCells(
 end
 
 EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.SimEvent)
-	-- @TODO play attack animation for unit and update building health bar
+	-- @TODO [ANIM] อนิเมชันตี — ปกติ state ATTACKING จาก tick loop จะสลับ track ให้อยู่แล้ว
+	--   event นี้ยิงทุกครั้งที่ "ตีโดน" จริง ใช้กับสิ่งที่ต้องตรงจังหวะดาเมจแทน:
+	--   effect ฟันโดน, เสียงกระแทก, เด้งเลขดาเมจ, อัปเดตหลอดเลือดตึก
+	--   ถ้าอยากให้ท่าตีเล่นจบครบรอบ ให้เล่นแบบ Looped = false ที่นี่แล้วปล่อยกลับ IDLE เอง
+end
+
+EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulation.SimEvent)
+	local center = if event.BuildingId then self:_buildingCenterWorld(event.BuildingId) else nil
+	local model = if event.UnitId then self._unitModels[event.UnitId] else nil
+	if not center or not model then
+		return
+	end
+
+	local from = center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0)
+	local to = model:GetPivot().Position
+	local length = (to - from).Magnitude
+
+	local shot = Instance.new("Part")
+	shot.Anchored = true
+	shot.CanCollide = false
+	shot.CanTouch = false
+	shot.CanQuery = false
+	shot.CastShadow = false
+	shot.Material = Enum.Material.Neon
+	shot.Color = CONFIG.SHOT_COLOR
+	shot.Size = Vector3.new(CONFIG.SHOT_THICKNESS, CONFIG.SHOT_THICKNESS, length)
+	shot.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -length / 2)
+	shot.Parent = self._BattleFolder
+	Debris:AddItem(shot, CONFIG.SHOT_TIME)
 end
 
 EventHandler[Simulation.EVENT.Building_Destroyed] = function(self, event: Simulation.SimEvent)
@@ -282,11 +332,20 @@ EventHandler[Simulation.EVENT.Unit_Died] = function(self, event: Simulation.SimE
 		return
 	end
 
-	-- @TODO play unit death animation ให้จบก่อนแล้วค่อย recycle (ต้อง Stop track ก่อนคืน pool)
 	local model = self._unitModels[unitId]
 	if model then
-		self._UnitController:RecycleUnit(model)
+		-- ตัดออกจาก _unitModels ทันที เพื่อไม่ให้ MatchEnd มา recycle ซ้ำระหว่างรอท่าตายจบ
 		self._unitModels[unitId] = nil
+
+		local deathTrack = self._UnitController:PlayAnimation(model, Simulation.UNIT_STATE.DIED)
+		if deathTrack then
+			task.delay(deathTrack.Length, function()
+				self._UnitController:RecycleUnit(model)
+			end)
+		else
+			-- ไม่มีท่าตายให้เล่น (ยังไม่ได้ใส่ id ใน UnitConfig) — คืน pool เลย
+			self._UnitController:RecycleUnit(model)
+		end
 	end
 	self._unitVisuals[unitId] = nil
 	self._unitOffsets[unitId] = nil
@@ -331,7 +390,8 @@ function BattleController:StartRiding()
 	self._macthConnection = task.spawn(function()
 		local startTime = tick()
 		local endTime = startTime + CONFIG.MATCH_TIMEOUT
-		while self._isRaiding and tick() < endTime do
+		local endReason: Simulation.EndReason? = nil
+		while not endReason and tick() < endTime do
 			local _, stateEvents = Simulation.stepTick(self._state, self._flowFields)
 
 			for _, event in stateEvents do
@@ -350,27 +410,29 @@ function BattleController:StartRiding()
 					warn("[BattleController] Unit has no UnitId, skipping")
 					continue
 				end
+				if not self._units[unitId] or unit.Hp <= 0 then
+					continue
+				end
 
-				--@TODO play animation ตาม unit.state (สลับเฉพาะตอน state เปลี่ยน)
+				-- สลับอนิเมชันตาม state — สั่งทุก tick ได้ PlayAnimation กันการเล่นซ้ำให้เองแล้ว
+				-- (unit.state ใช้เลขชุดเดียวกับ key ใน UnitConfig.AnimationId)
+				local unitModel = self._unitModels[unitId]
+				if unitModel then
+					self._UnitController:PlayAnimation(unitModel, unit.state)
+				end
 
 				local unitTargetId = unit.TargetId
 
 				if unitTargetId then
 					if not self._flowFields[unitTargetId] then
-						self._flowFields[unitTargetId] =
-							Pathfinding.buildFlowField(self._buildingPositionGolas[unitTargetId], {
-								MinX = 0,
-								MaxX = 50,
-								MinZ = 0,
-								MaxZ = 50,
-							}, self._occupiedCells)
+						self._flowFields[unitTargetId] = Pathfinding.buildFlowField(
+							self._buildingPositionGolas[unitTargetId],
+							CONFIG.BOUNDS,
+							self._occupiedCells
+						)
 					end
 
 					self._unitFacing[unitId] = self:_buildingCenterWorld(unitTargetId) or self._unitFacing[unitId]
-				end
-				local unitState = self._units[unitId]
-				if not unitState or unit.Hp <= 0 then
-					continue
 				end
 
 				local currentWorld = self:GridCoordsToWorld(
@@ -395,9 +457,10 @@ function BattleController:StartRiding()
 				end
 			end
 
+			endReason = Simulation.GetEndReason(self._state)
 			task.wait(CONFIG.INTERVAL)
 		end
-		self:MatchEnd()
+		self:MatchEnd(endReason or "TimeUp")
 		warn("[BattleController] Match ended after " .. (tick() - startTime) .. " seconds")
 	end)
 end
@@ -417,8 +480,21 @@ function BattleController:ResetRaidState()
 	end
 end
 
---  @TODOขาดUnit ตายหมด ,สิ่งก่อสร้างพังหมด
-function BattleController:MatchEnd()
+-- ออกจาก raid ทันที ไม่ว่าจะเริ่มสู้แล้วหรือยังแค่ดูฐานอยู่
+function BattleController:GiveUp()
+	-- หยุด loop ก่อน ไม่งั้นมันจะตื่นมาเรียก MatchEnd ซ้ำ
+	local matchThread = self._macthConnection
+	if matchThread and coroutine.status(matchThread) == "suspended" then
+		task.cancel(matchThread)
+	end
+	self:MatchEnd("GiveUp")
+end
+
+function BattleController:MatchEnd(reason: Simulation.EndReason)
+	-- ต้องคิดผลก่อนล้าง state; ยังไม่ได้วางทหารสักตัว = ไม่มีผลให้โชว์
+	local result = if self._isRaiding then Simulation.GetResult(self._state, reason) else nil
+
+	self._isFindingRaid = false
 	self._isRaiding = false
 	self._isRaidStarted = false
 	self._currentUnitId = 1
@@ -430,6 +506,7 @@ function BattleController:MatchEnd()
 	self._state.Buildings = {}
 	self._state.Units = {}
 	self._state.Spells = {}
+	self._state.TroopsLeft = nil
 	self._flowFields = {}
 	self._occupiedCells = {}
 	self._units = {}
@@ -465,7 +542,7 @@ function BattleController:MatchEnd()
 	end
 
 	self._matchStartTime = 0
-	EventBus:Emit(Events.LOCAL_RAID_ENDED)
+	EventBus:Emit(Events.LOCAL_RAID_ENDED, result)
 	EventBus:Emit(Events.LOCAL_MODE_CHANGED, "OwnHome")
 end
 
@@ -555,6 +632,7 @@ function BattleController:Start()
 			return
 		end
 		local unitLevel = data.UnitLevel or 1
+		self._state.TroopsLeft = data.TroopsLeft
 		self:SpawnUnit(unitEnum, unitLevel, girdPosition, data.Offset)
 	end)
 
@@ -581,6 +659,11 @@ function BattleController:Start()
 
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
 		if targetWindow == "Test_Raid" then
+			-- ปุ่มยังกดได้ตอนดูฐานอยู่ กดซ้ำแล้วฐานตัวเองจะถูกยกซ่อนสองรอบแต่ลงมารอบเดียว
+			if self._isFindingRaid then
+				return
+			end
+			self._isFindingRaid = true
 			EventBus:Emit(Events.C2S_REQUEST_FINDING_RAID)
 		end
 	end)

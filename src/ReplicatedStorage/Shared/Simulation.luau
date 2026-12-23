@@ -12,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
+local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Pathfinding = require(ReplicatedStorage.Shared.Pathfinding)
 
 export type GridPosition = {
@@ -31,6 +32,13 @@ export type BuildingState = {
 	Hp: number,
 
 	Dimensions: { Width: number, Length: number },
+
+	-- ป้อมยิง (ตึกที่ยิงไม่ได้ Damage = 0)
+	Damage: number,
+	Range: number,
+	AttackCooldown: number,
+	CooldownLeft: number,
+	TargetId: string?,
 }
 
 export type UnitState = {
@@ -64,6 +72,16 @@ export type State = {
 	Units: { UnitState },
 	Buildings: { BuildingState },
 	Spells: { SpellState },
+	-- ทหารที่ยังไม่ได้วาง; nil = ไม่รู้ (เช่นวางผ่านคำสั่ง debug) → ไม่ตัดสินแพ้จากทหารหมด
+	TroopsLeft: number?,
+}
+
+export type EndReason = "AllDestroyed" | "NoTroops" | "TimeUp" | "GiveUp"
+
+export type Result = {
+	Reason: EndReason,
+	DestroyedPercent: number, -- 0-100
+	Stars: number, -- 0-3
 }
 
 export type SimEvent = {
@@ -88,7 +106,11 @@ Simulation.EVENT = {
 	Unit_Attack = 1,
 	Building_Destroyed = 2,
 	Unit_Died = 3,
+	Building_Attack = 4, -- BuildingId ยิงใส่ UnitId
 }
+
+local HALF_DESTROYED = 50 -- เปอร์เซ็นต์ที่ได้ดาวแรก
+local NEXUS_ENUM = GameEnum:GetBuildingTypeIdByName("Nexus")
 
 function Simulation.RegisterBuilding(
 	buildingId: string,
@@ -128,6 +150,11 @@ function Simulation.RegisterBuilding(
 			Width = dimensions.Width,
 			Length = dimensions.Length,
 		},
+
+		Damage = buildingData.Damage or 0,
+		Range = buildingData.FireRange or 0,
+		AttackCooldown = buildingData.AttackCooldown or 0,
+		CooldownLeft = 0,
 	}
 end
 function Simulation.RegisterUnit(
@@ -190,6 +217,63 @@ local function nearestBuilding(unit: UnitState, buildings: { BuildingState }): s
 		end
 	end
 	return bestId
+end
+
+local function findUnit(units: { UnitState }, id: string): UnitState?
+	for _, u in units do
+		if u.UnitId == id then
+			return u
+		end
+	end
+	return nil
+end
+
+local function canHit(building: BuildingState, unit: UnitState): boolean
+	return unit.Hp > 0 and distanceSqToBuilding(unit.Position, building) <= building.Range * building.Range
+end
+
+-- strict < : ระยะเท่ากัน ตัวที่วางก่อนโดนก่อน → deterministic
+local function nearestUnitInRange(building: BuildingState, units: { UnitState }): UnitState?
+	local best: UnitState? = nil
+	local bestDist = math.huge
+	for _, u in units do
+		if canHit(building, u) then
+			local d = distanceSqToBuilding(u.Position, building)
+			if d < bestDist then
+				bestDist = d
+				best = u
+			end
+		end
+	end
+	return best
+end
+
+-- ป้อมยิงหลังทหารขยับเสร็จ ล็อกเป้าเดิมจนตายหรือหลุดระยะ
+-- Hp ที่หมดตรงนี้จะกลายเป็น Unit_Died ตอนต้น tick ถัดไป (ที่เดียวกับดาเมจทุกแหล่ง)
+local function stepDefenses(state: State, stateEvents: { SimEvent })
+	for _, building in state.Buildings do
+		if building.Hp <= 0 or building.Damage <= 0 then
+			continue
+		end
+		building.CooldownLeft = math.max(0, building.CooldownLeft - 1)
+
+		local target = if building.TargetId then findUnit(state.Units, building.TargetId) else nil
+		if not target or not canHit(building, target) then
+			target = nearestUnitInRange(building, state.Units)
+			building.TargetId = if target then target.UnitId else nil
+		end
+
+		if target and building.CooldownLeft <= 0 then
+			target.Hp = math.max(0, target.Hp - building.Damage)
+			building.CooldownLeft = building.AttackCooldown
+			table.insert(stateEvents, {
+				Type = Simulation.EVENT.Building_Attack,
+				BuildingId = building.BuildingId,
+				UnitId = target.UnitId,
+				Damage = building.Damage,
+			})
+		end
+	end
 end
 
 -- เปิดให้ฝั่ง visual เรียกตอน spawn เพื่อหันหน้าเข้าเป้าหมายได้ทันที ไม่ต้องรอ tick แรก
@@ -260,7 +344,65 @@ function Simulation.stepTick(state: State, flowFields: { [string]: Pathfinding.F
 		end
 	end
 
+	stepDefenses(state, stateEvents)
+
 	return state, stateEvents
+end
+
+-- ตึกนี้นับรวมใน % ที่ทำลาย / ดาว / เงื่อนไข "พังหมดฐาน" ไหม
+-- (ต้นไม้/หิน/ตอไม้ ไม่นับ ไม่งั้นฟันต้นไม้ก็ได้ดาว)
+local function countsForScore(building: BuildingState): boolean
+	return BuildingConfig:GetCategoryByEnum(building.BuildingEnum) ~= "Obstacle"
+end
+
+local function countDestroyed(state: State): (number, number)
+	local destroyed, total = 0, 0
+	for _, building in state.Buildings do
+		if countsForScore(building) then
+			total += 1
+			if building.Hp <= 0 then
+				destroyed += 1
+			end
+		end
+	end
+	return destroyed, total
+end
+
+-- nil = ยังสู้กันอยู่ (หมดเวลา/ยอมแพ้ ผู้เรียกเป็นคนตัดสินเอง)
+function Simulation.GetEndReason(state: State): EndReason?
+	local destroyed, total = countDestroyed(state)
+	if total > 0 and destroyed == total then
+		return "AllDestroyed"
+	end
+
+	if state.TroopsLeft ~= 0 then
+		return nil
+	end
+	for _, unit in state.Units do
+		if unit.state ~= Simulation.UNIT_STATE.DIED then
+			return nil
+		end
+	end
+	return "NoTroops"
+end
+
+-- ดาว: พังครึ่งฐาน +1, Nexus แตก +1, พังหมด = 3
+function Simulation.GetResult(state: State, reason: EndReason): Result
+	local destroyed, total = countDestroyed(state)
+	local percent = if total > 0 then destroyed * 100 // total else 0
+
+	local stars = if percent >= HALF_DESTROYED then 1 else 0
+	for _, building in state.Buildings do
+		if building.BuildingEnum == NEXUS_ENUM and building.Hp <= 0 then
+			stars += 1
+			break
+		end
+	end
+	if percent == 100 then
+		stars = 3
+	end
+
+	return { Reason = reason, DestroyedPercent = percent, Stars = stars }
 end
 
 -- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → finalState
