@@ -295,6 +295,9 @@ local implemented = {
 			return 1
 		end,
 		ScaleTo = function() end,
+		GetExtentsSize = function()
+			return Vector3.new(4, 4, 4)
+		end,
 	},
 	ParticleEmitter = { Emit = function() end },
 	Sound = {

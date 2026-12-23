@@ -26,6 +26,7 @@ export type PlayerData = {
 	Experience: number,
 	MapSkin: number,
 	Troops: { { UnitEnum: number, DoneAt: number } },
+	TroopLevels: { [string]: { Level: number, DoneAt: number } },
 }
 
 local PlayerDataService = {}
@@ -79,6 +80,7 @@ function PlayerDataService.new()
 		Experience = 0,
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
 		Troops = {},
+		TroopLevels = {}, -- ชนิดที่ไม่มีในนี้ = level 1
 	} :: PlayerData
 	self._ProfileStore = nil
 	self._Profiles = {} :: { [number]: any }

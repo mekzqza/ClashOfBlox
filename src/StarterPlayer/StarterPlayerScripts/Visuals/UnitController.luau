@@ -1,6 +1,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
+local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
+
+local PLACEHOLDER_SIZE = Vector3.new(2, 4, 2)
 
 local UnitController = {}
 UnitController.__index = UnitController
@@ -55,15 +58,10 @@ end
 -- คืน track ที่กำลังเล่นอยู่ ให้ผู้เรียกอ่าน .Length ได้ (เช่นรอท่าตายจบก่อน recycle)
 -- คืน nil เมื่อ model ไม่มี track หรือไม่มีท่าของ state นั้น
 function UnitController:PlayAnimation(model: Model, state: number): AnimationTrack?
+	-- เงียบไว้: ถูกเรียกทุก tick และท่าที่ยังไม่มีเป็นเรื่องปกติจนกว่าจะทำครบ
 	local tracks = self._tracks[model]
-	if not tracks then
-		warn("[UnitController] No animation tracks found for model: " .. model.Name)
-		return nil
-	end
-
-	local trackToPlay = tracks[state]
+	local trackToPlay = tracks and tracks[state]
 	if not trackToPlay then
-		warn(`[UnitController] No animation track for state: {state} in model: {model.Name}`)
 		return nil
 	end
 
@@ -83,7 +81,7 @@ function UnitController:PlayAnimation(model: Model, state: number): AnimationTra
 end
 
 -- @TODO Unitpolling
-function UnitController:GetUnit(unitType: string, unitLevel: number): Model?
+function UnitController:GetUnit(unitType: string, unitLevel: number): Model
 	if not self._unitAvaliable[unitType] then
 		self._unitAvaliable[unitType] = {}
 	end
@@ -94,12 +92,7 @@ function UnitController:GetUnit(unitType: string, unitLevel: number): Model?
 
 	local model = table.remove(self._unitAvaliable[unitType][unitLevel], 1)
 	if not model then
-		local createModel = self:CreateUnit(unitType, unitLevel)
-		if not createModel then
-			warn(`[UnitController] Failed to create unit of type: {unitType} and level: {unitLevel}`)
-			return nil
-		end
-		return createModel
+		return self:CreateUnit(unitType, unitLevel)
 	end
 	model:SetAttribute("UnitType", unitType)
 	model:SetAttribute("UnitLevel", unitLevel)
@@ -139,19 +132,9 @@ function UnitController:RecycleUnit(unitModel: Model)
 	table.insert(self._unitAvaliable[unitType][unitLevel], unitModel)
 end
 
-function UnitController:CreateUnit(unitType: string, unitLevel: number): Model?
-	local unitFolder = self._UnitsTemplate:FindFirstChild(unitType)
-	if not unitFolder then
-		warn("[UnitController] Unit type not found: " .. unitType)
-		return nil
-	end
-	local unitModel = unitFolder:FindFirstChild(tostring(unitLevel))
-	if not unitModel then
-		warn(`[UnitController] Unit level not found: {unitLevel} for type: {unitType}`)
-		return nil
-	end
-
-	local newUnitModel = unitModel:Clone()
+function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
+	local newUnitModel =
+		Placeholder.forLevel(self._UnitsTemplate:FindFirstChild(unitType), unitType, unitLevel, PLACEHOLDER_SIZE)
 	newUnitModel.Parent = self._pool_Unit_Floder
 	newUnitModel:PivotTo(CFrame.new(self._pool_Position_Floder))
 	newUnitModel:SetAttribute("UnitType", unitType)

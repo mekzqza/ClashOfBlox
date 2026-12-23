@@ -138,7 +138,7 @@ if not RunService:IsRunning() then
 		C2S_UPDATE_BUILDING_POSITION = table.freeze({
 			Fire = noop
 		}),
-		C2S_TRAIN_TROOP = table.freeze({
+		C2S_TROOP_ACTION = table.freeze({
 			Fire = noop
 		}),
 		C2S_REQUEST_FINDING_RAID = table.freeze({
@@ -263,14 +263,27 @@ local returns = {
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridz"])
 		end,
 	},
-	C2S_TRAIN_TROOP = {
+	C2S_TROOP_ACTION = {
 		Fire = function(Value: ({
 			["UnitEnum"]: (number),
+			["Action"]: ("Train" | "Upgrade" | "FinishNow"),
 		}))
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 5)
+			local bool_2 = 0
+			local bool_2_pos_1 = alloc(1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
+			if Value["Action"] == "Train" then
+				bool_2 = bit32.bor(bool_2, 0b0000000000000001)
+			elseif Value["Action"] == "Upgrade" then
+				bool_2 = bit32.bor(bool_2, 0b0000000000000010)
+			elseif Value["Action"] == "FinishNow" then
+				bool_2 = bit32.bor(bool_2, 0b0000000000000100)
+			else
+				error("Invalid enumerator")
+			end
+			buffer.writeu8(outgoing_buff, bool_2_pos_1, bool_2)
 		end,
 	},
 	C2S_REQUEST_FINDING_RAID = {
@@ -351,8 +364,8 @@ local returns = {
 		}))
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local bool_2 = 0
-			local bool_2_pos_1 = alloc(1)
+			local bool_3 = 0
+			local bool_3_pos_1 = alloc(1)
 			local len_4 = #Value["BuildingId"]
 			assert(utf8.len(Value["BuildingId"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
@@ -360,13 +373,13 @@ local returns = {
 			alloc(len_4)
 			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_4)
 			if Value["Action"] == "Upgrade" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000000001)
+				bool_3 = bit32.bor(bool_3, 0b0000000000000001)
 			elseif Value["Action"] == "FinishNow" then
 				local _
 			else
 				error("Invalid enumerator")
 			end
-			buffer.writeu8(outgoing_buff, bool_2_pos_1, bool_2)
+			buffer.writeu8(outgoing_buff, bool_3_pos_1, bool_3)
 		end,
 	},
 }

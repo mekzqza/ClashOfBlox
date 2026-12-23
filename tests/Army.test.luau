@@ -8,6 +8,9 @@ local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
 local MINES = { a = { 10, 20, 10, 1, 0, 0 }, b = { 20, 20, 10, 1, 0, 0 } }
 
+-- SummonAltar level 1
+local ALTAR = { PlayerBuildings = { altar = { 2, 2, 6, 1, 0, 1 } } }
+
 local function player(save, options)
 	local world = World.new(options)
 	world:rival(8, { PlayerBuildings = MINES })
@@ -72,7 +75,7 @@ end)
 test("a full army, no money and unknown units cost nothing", function()
 	local me, world = player({ Troops = World.army(33) })
 	for _ = 1, 10 do
-		me:forge("C2S_TRAIN_TROOP", { UnitEnum = 1 })
+		me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Train" })
 	end
 	eq(#me:data().Troops, 35)
 	eq(me:data().Aethers, 490)
@@ -80,7 +83,9 @@ test("a full army, no money and unknown units cost nothing", function()
 
 	me, world = player({ Aethers = 12 })
 	for unitEnum = 0, 255 do
-		me.zap.C2S_TRAIN_TROOP.Fire({ UnitEnum = unitEnum })
+		for _, action in { "Train", "Upgrade", "FinishNow" } do
+			me.zap.C2S_TROOP_ACTION.Fire({ UnitEnum = unitEnum, Action = action })
+		end
 	end
 	world:step(1)
 	eq(#me:data().Troops, 1)
@@ -88,7 +93,7 @@ test("a full army, no money and unknown units cost nothing", function()
 end)
 
 test("training continues while offline", function()
-	local me, world, server = player()
+	local me, world, server = player(ALTAR)
 	me:press("Army", "Menu")
 	train(me, "Zombie", 10)
 	server:leave(me)
@@ -98,6 +103,59 @@ test("training continues while offline", function()
 	world:step(1)
 	ok(me:sees("Zombie: 10 ready"), me:sees("Zombie:"))
 	inSync(me)
+end)
+
+test("the altar unlocks troops and caps their level", function()
+	local me, world = player({ Aethers = 2000 })
+	me:place("SummonAltar", 2, 2)
+	me:press("Army", "Menu")
+	ok(me:sees("Needs Summon Altar level 1"))
+	me:pressRow("Zombie:")
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 3, Action = "Train" })
+	world:step(1)
+	eq(#me:data().Troops, 0)
+	ok(me:sees("You need a level 1 Summon Altar first"))
+	world:step(12)
+	train(me, "Zombie")
+	eq(#me:data().Troops, 1)
+	me:press("Troop levels", "Menu")
+	ok(me:sees("Needs Summon Altar level 2"))
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Upgrade" })
+	world:step(1)
+	eq(me:data().TroopLevels.Goblin, nil)
+	inSync(me)
+end)
+
+test("upgrade a troop, one at a time, and raid with the new level", function()
+	local me, world = player({
+		Aethers = 2000,
+		Gems = 1,
+		Troops = World.army(2),
+		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } },
+	})
+	me:press("Troop levels", "Menu")
+	ok(me:sees("100 > 120 HP, 10 > 12 damage, 5 > 7 to train"))
+	me:pressRow("Goblin, level 1", "Upgrade: 150 Aethers, 25s")
+	world:step(1)
+	me:pressRow("Barbarian, level 1", "Upgrade")
+	world:step(1)
+	ok(me:sees("Another troop is being upgraded"))
+	eq(me:data().Aethers, 1850)
+	eq(me.server:service("TroopService"):GetArmy(me.player)[1].TroopLevel, 1, "still level 1 while upgrading")
+	me:pressRow("Goblin: level 2 ready in", "Finish now: 1 Gems")
+	world:step(1)
+	eq(me:data().Gems, 0)
+	ok(me:sees("Goblin, level 2"))
+	me:pressRow("Barbarian, level 1", "Upgrade")
+	world:step(60)
+	ok(me:sees("Barbarian, level 2"), "finishes by itself")
+
+	eq(me:search().Troops[1].TroopLevel, 2)
+	me:deploy(1, 2, 2)
+	world:step(1)
+	eq(me:match().Deployments[1].UnitLevel, 2)
+	eq(me:controller("BattleController")._state.Units[1].MaxHp, 120)
+	world:check()
 end)
 
 test("a wrong clock on the player's device does not matter", function()

@@ -53,12 +53,13 @@ event C2S_PLAYER_CLICK_COLLECTOR = {
     }
 }
 
-event C2S_TRAIN_TROOP = {
+event C2S_TROOP_ACTION = {
     from: Client,
     type: Reliable,
     call: SingleAsync,
     data: struct {
         UnitEnum: u8,
+        Action: enum { Train, Upgrade, FinishNow },
     }
 }
 

@@ -26,7 +26,7 @@ local names = {
 	"LOCAL_MOVE_BUILDING_CONFIRM",
 
 	-- ทหารและ raid
-	"C2S_TRAIN_TROOP",
+	"C2S_TROOP_ACTION", -- { UnitEnum, Action = "Train" | "Upgrade" | "FinishNow" }
 	"C2S_REQUEST_FINDING_RAID",
 	"S2C_FOUND_RAID_TARGET",
 	"C2S_DEPLOY_TROOP",

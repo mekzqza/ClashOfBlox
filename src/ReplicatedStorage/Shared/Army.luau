@@ -1,13 +1,19 @@
 --!strict
 -- กติกากองทัพที่ server กับ client ต้องเห็นตรงกัน
 -- (ราคาและเวลาฝึกอยู่ใน UnitConfig, จำนวนสูงสุดรวมตัวที่กำลังฝึกคือ BaseStats.ArmySpace)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
+
 local Army = {
 	RESOURCE = "Aethers",
-	TROOP_LEVEL = 1, -- @TODO ใช้ level จริงเมื่อมีระบบอัพเกรดทหาร
 }
 
 -- DoneAt = os.time ที่ฝึกเสร็จ; เรียงตามคิว ตัวที่ฝึกเสร็จก่อนอยู่หน้า
 export type Troop = { UnitEnum: number, DoneAt: number }
+
+-- key = ชื่อทหาร; Level มีผลเมื่อถึง DoneAt ก่อนหน้านั้นยังเป็น Level - 1 จึงไม่ต้องมีใครคอยปิดงาน
+export type TroopLevels = { [string]: { Level: number, DoneAt: number } }
 
 -- จำนวนที่พร้อมรบแล้ว แยกตาม UnitEnum (ชนิดที่ไม่มีเลยจะไม่มี key)
 function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
@@ -18,6 +24,26 @@ function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
 		end
 	end
 	return ready
+end
+
+function Army.LevelOf(levels: TroopLevels, unitEnum: number, now: number): number
+	local entry = levels[GameEnum:GetUnitTypeById(unitEnum)]
+	if not entry then
+		return 1
+	end
+	return if entry.DoneAt <= now then entry.Level else entry.Level - 1
+end
+
+-- เวลาที่ทหารชนิดนี้จะอัปเกรดเสร็จ; 0 = ไม่ได้อัปเกรดอยู่
+function Army.UpgradeDoneAt(levels: TroopLevels, unitEnum: number, now: number): number
+	local entry = levels[GameEnum:GetUnitTypeById(unitEnum)]
+	return if entry and entry.DoneAt > now then entry.DoneAt else 0
+end
+
+-- SummonAltar level ต่ำสุดที่ให้ทหารชนิดนี้อยู่ที่ level นี้ได้
+function Army.AltarNeeded(unitEnum: number, level: number): number
+	local unitData = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
+	return math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
 end
 
 return Army
