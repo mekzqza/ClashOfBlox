@@ -20,8 +20,21 @@
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local luau = require("@lune/luau")
+local task = require("@lune/task")
 
 local SOURCEMAP_PATH = "sourcemap.json"
+
+-- compile ครั้งเดียวต่อไฟล์ ใช้ร่วมกันทุก Harness ในโปรเซส (เทสหนึ่งไฟล์สร้างหลายโลก)
+local bytecodeByFile: { [string]: string } = {}
+local function compileFile(file: string, transform: ((string) -> string)?): string
+	local bytecode = bytecodeByFile[file]
+	if not bytecode then
+		local source = fs.readFile(file)
+		bytecode = luau.compile(if transform then transform(source) else source)
+		bytecodeByFile[file] = bytecode
+	end
+	return bytecode
+end
 
 -- ── fake Instance ────────────────────────────────────────────────
 export type Node = {
@@ -119,6 +132,7 @@ local function build(node: Node, sm: any, fullName: string)
 		for _, childSm in sm.children do
 			local childFull = if fullName == "" then childSm.name else `{fullName}.{childSm.name}`
 			local child = newNode(childSm.name, childSm.className, childFull)
+			child.Parent = node
 			build(child, childSm, childFull)
 			node.__children[childSm.name] = child
 		end
@@ -152,6 +166,20 @@ function Harness.new(): Harness
 	}, Harness)
 end
 
+-- อ่านและ compile ทุกสคริปต์ไว้ก่อน: fs.readFile ของ Lune yield จึงเรียกจาก coroutine ที่เราคุมเวลาเองไม่ได้
+-- transform = แก้ source ก่อน compile (world.luau ใช้แทนเมธอดของ Lune ที่ทำงานไม่เหมือน Roblox)
+function Harness.preload(self: Harness, transform: ((string) -> string)?)
+	local function visit(node: Node)
+		if node.__file then
+			compileFile(node.__file, transform)
+		end
+		for _, child in node.__children do
+			visit(child)
+		end
+	end
+	visit(self._game)
+end
+
 -- ลงทะเบียน mock ให้ require คืนค่านี้แทนการรันไฟล์จริง
 -- path = full path ไม่รวม "game." เช่น "ReplicatedStorage.Shared.Events"
 function Harness.mock(self: Harness, path: string, value: any): Harness
@@ -183,6 +211,7 @@ function Harness._makeEnv(self: Harness, scriptNode: Node): { [string]: any }
 	return {
 		game = self._game,
 		script = scriptNode,
+		task = task,
 		workspace = self._game:GetService("Workspace"),
 		require = function(target: any): any
 			return self:require(target)
@@ -202,7 +231,12 @@ function Harness.require(self: Harness, target: any): any
 	elseif type(target) == "table" then
 		node = target
 	else
-		error(`[harness] require() รับได้เฉพาะ string path หรือ fake Instance, ได้ {type(target)}`, 2)
+		error(
+			`[harness] require() รับได้เฉพาะ string path หรือ fake Instance, ได้ {type(
+				target
+			)}`,
+			2
+		)
 	end
 
 	-- mock ก่อน
@@ -225,14 +259,15 @@ function Harness.require(self: Harness, target: any): any
 		)
 	end
 
-	local source = fs.readFile(file)
-	local bytecode = luau.compile(source)
-	local fn = luau.load(bytecode, {
+	local fn = luau.load(compileFile(file), {
 		environment = self:_makeEnv(node),
 		injectGlobals = true,
 		debugName = file,
 	})
 	local result = fn()
+	if result == nil and node.ClassName == "ModuleScript" then
+		error(`{node.__fullName}: Module code did not return exactly one value`) -- เหมือน require ของ Roblox
+	end
 	self._cache[node] = result
 	return result
 end

@@ -1,0 +1,464 @@
+--!nonstrict
+-- raid ผ่านเกมจริงทั้งสองฝั่ง: หาคู่ต่อสู้ วางทหาร server เล่นซ้ำ ให้รางวัล และกันโกง
+
+local process = require("@lune/process")
+local testkit = require("./testkit")
+local World = require("./world")
+local test, eq, ok = testkit.test, testkit.eq, testkit.ok
+
+-- ฐานเป้าหมายที่มีตึกครบแบบ รวมป้อมที่ยังสร้างไม่เสร็จ (n6)
+local TARGET = {
+	n1 = { 24, 30, 1, 1, 0, 0 },
+	n2 = { 10, 20, 10, 1, 0, 0 },
+	n3 = { 15, 12, 2, 1, 0, 0 },
+	n4 = { 15, 25, 4, 1, 0, 0 },
+	n5 = { 30, 8, 7, 1, 0, 0 },
+	n6 = { 6, 6, 2, 0, 2e9, 0 },
+	n10 = { 20, 20, 10, 1, 0, 0 },
+}
+local TWO_MINES = { a = { 10, 20, 10, 1, 0, 0 }, b = { 20, 20, 10, 1, 0, 0 } }
+
+-- ผู้เล่นที่มีทหารเต็ม กับคู่ต่อสู้ออฟไลน์หนึ่งคน
+local function raider(target, options)
+	local world = World.new(options)
+	if target then
+		world:rival(8, { PlayerBuildings = target, MapSkin = 3, Crystals = 777 })
+	end
+	world:save(7, { Troops = World.army(10, 5, 20) })
+	local server = world:server()
+	local me = server:join({ UserId = 7, Name = "Me" })
+	me.ended = me:record("LOCAL_RAID_ENDED")
+	return me, world, server
+end
+
+local function giveUp(me)
+	me:press("Btn", "GiveUpframe")
+	me.world:step(3)
+end
+
+local function waitForEnd(me)
+	local before = #me.ended
+	for _ = 1, 4000 do
+		if #me.ended > before then
+			me.world:step(1)
+			return me.ended[#me.ended]
+		end
+		me.world:step(0.05)
+	end
+	error("the raid never ended", 2)
+end
+
+-- server ได้ผลเดียวกับที่ผู้เล่นเห็น และจ่ายตามนั้น
+local function agree(me, moneyBefore)
+	me.world:check()
+	local result, shown = me:match().Result, me.ended[#me.ended]
+	ok(result, "server has a result")
+	eq(result.Reason, shown.Reason)
+	eq(result.Stars, shown.Stars)
+	eq(result.DestroyedPercent, shown.DestroyedPercent)
+	eq(me:data().Crystals - moneyBefore, 100 * result.Stars, "loot")
+	eq(me:controller("PlayerDataController"):Get("Crystals"), me:data().Crystals)
+	return result
+end
+
+local function fight(me)
+	local world = me.world
+	me:deploy(1, 16, 21)
+	me:deploy(1, 16, 22)
+	world:step(0.75)
+	me:deploy(2, 5, 22)
+	me:deploy(3, 30, 34)
+	world:step(1)
+	me:deploy(3, 32, 14)
+	world:step(1.3)
+	me:deploy(1, 16, 5)
+	me:deploy(2, 34, 30)
+	world:step(1)
+	for index = 1, 6 do
+		me:deploy(1, 22 + index, 27)
+		world:step(0.13)
+	end
+end
+
+local function deployAll(me, unitEnum: number, total: number, x: number, z: number)
+	for index = 0, total - 1 do
+		me:deploy(unitEnum, x, z + index % 3)
+	end
+end
+
+-- ── ผลการต่อสู้ ──────────────────────────────────────────────────
+test("server replay equals what the player saw, on a fast and a slow connection", function()
+	for _, latency in { 0.02, 0.4 } do
+		local me = raider(TARGET, { latency = latency })
+		local money = me:data().Crystals
+		me:search()
+		fight(me)
+		waitForEnd(me)
+		eq(agree(me, money).Reason, "AllDestroyed")
+		eq(#me:match().Deployments, 13)
+	end
+end)
+
+test("the same raid is identical at every frame rate", function()
+	local frame = 0
+	local rates = {
+		1 / 60,
+		1 / 144,
+		1 / 7,
+		function()
+			frame += 1
+			return 1 / 60 + (frame * 7919 % 13) / 400
+		end,
+	}
+	local reference = nil
+	for index, rate in rates do
+		local me, world = raider(TARGET, { frame = rate })
+		me:search()
+		-- วางทุกตัวก่อนเวลาเริ่มเดิน ผลจึงขึ้นกับ simulation อย่างเดียว
+		me:deploy(1, 16, 21)
+		me:deploy(2, 5, 22)
+		me:deploy(3, 30, 34)
+		deployAll(me, 1, 6, 16, 5)
+		local result = waitForEnd(me)
+		world:check()
+		local summary = `{result.Reason} {result.Stars} {result.DestroyedPercent} {#me:match().Deployments}`
+		reference = reference or summary
+		eq(summary, reference, `frame rate {index}`)
+	end
+end)
+
+test("deploying onto the ruins of a destroyed building", function()
+	local me, world = raider(TARGET)
+	local money = me:data().Crystals
+	me:search()
+	deployAll(me, 1, 5, 9, 20)
+	for _ = 1, 400 do
+		if me:controller("BattleController")._buildings.n2.Hp <= 0 then
+			break
+		end
+		world:step(0.1)
+	end
+	eq(me:controller("BattleController")._buildings.n2.Hp, 0)
+	me:deploy(2, 11, 21)
+	world:step(0.2)
+	eq(#me:match().Deployments, 6)
+	waitForEnd(me)
+	agree(me, money)
+end)
+
+test("time up and give up are both reproduced by the server", function()
+	local me = raider(TARGET)
+	local money = me:data().Crystals
+	me:search()
+	me:deploy(1, 1, 48)
+	eq(waitForEnd(me).Reason, "TimeUp")
+	agree(me, money)
+
+	me = raider(TARGET)
+	money = me:data().Crystals
+	me:search()
+	fight(me)
+	giveUp(me)
+	eq(agree(me, money).Reason, "GiveUp")
+	ok(me:sees("You gave up"))
+end)
+
+test("losing every troop ends the raid early", function()
+	local forts = { n1 = { 24, 30, 1, 1, 0, 0 } }
+	for index = 0, 7 do
+		forts[`t{index}`] = { 8 + (index % 4) * 3, 8 + (index // 4) * 3, 2, 1, 0, 0 }
+	end
+	local me, world = raider(forts)
+	me:give("Troops", World.army(3))
+	me:search()
+	deployAll(me, 1, 3, 6, 8)
+	local started = world.now
+	eq(waitForEnd(me).Reason, "NoTroops")
+	ok(world.now - started < 15, "ended early")
+	ok(me:sees("Defeat"))
+	world:check()
+end)
+
+test("scouting and leaving is not a raid; raids in a row start fresh", function()
+	local me, world = raider(TWO_MINES)
+	me:search()
+	ok(me:match())
+	giveUp(me)
+	eq(me:match(), nil)
+	eq(me.ended[1], "nil", "no result")
+	eq(me:sees("Defeat"), nil)
+	for _ = 1, 2 do
+		me:give("Troops", World.army(10))
+		local money = me:data().Crystals
+		eq(#me:search().Buildings.a, 6)
+		eq(me:match().State.Tick, 0)
+		deployAll(me, 1, 5, 8, 20)
+		deployAll(me, 1, 5, 18, 20)
+		eq(waitForEnd(me).Stars, 3)
+		agree(me, money)
+		ok(me:sees("Victory"))
+	end
+	world:check()
+end)
+
+test("tapping a building, outside the zone or with the right button costs nothing", function()
+	local me, world = raider(TARGET)
+	me:search()
+	me:deploy(1, 25, 31)
+	me:tap(-1, 5)
+	me:tap(51, 5)
+	me:tap(10, 40, "Keyboard")
+	me:tap(10, 40, "MouseButton2")
+	world:step(0.3)
+	eq(#me:match().Deployments, 0)
+	me:tap(10, 40, "Touch")
+	world:step(0.3)
+	eq(#me:match().Deployments, 1)
+	world:check()
+end)
+
+test("a missing model does not change the fight", function()
+	local results = {}
+	for index, options in { {}, { unitModels = { "Zombie" }, buildingModels = { "Nexus" } } } do
+		local world = World.new()
+		world:rival(8, { PlayerBuildings = TARGET })
+		world:save(7, { Troops = World.army(10, 5, 20) })
+		local me = world:server():join({ UserId = 7, Name = "Me" }, options)
+		me.ended = me:record("LOCAL_RAID_ENDED")
+		me:search()
+		fight(me)
+		local result = waitForEnd(me)
+		world:check()
+		results[index] = `{result.Reason} {result.Stars} {result.DestroyedPercent}`
+	end
+	eq(results[2], results[1])
+end)
+
+-- ── เครือข่ายไม่ดี ───────────────────────────────────────────────
+test("a lag spike on the first deploy does not reject the next ones", function()
+	local me, world = raider(TARGET)
+	local money = me:data().Crystals
+	me:search()
+	me.lag = 2.5
+	me:deploy(1, 16, 21)
+	me.lag = nil
+	world:step(1)
+	me:deploy(1, 16, 22)
+	world:step(1.2)
+	me:deploy(2, 5, 22)
+	waitForEnd(me)
+	agree(me, money)
+	eq(#me:match().Deployments, 3)
+end)
+
+test("honest raids back to back all count, even after a lag spike", function()
+	local me, world = raider(TWO_MINES, { latency = 0.1 })
+	for index = 1, 4 do
+		me:give("Troops", World.army(10))
+		local money = me:data().Crystals
+		me:search()
+		me.lag = if index == 1 then 2.5 else nil
+		me:deploy(1, 8, 20)
+		me.lag = nil
+		deployAll(me, 1, 4, 8, 20)
+		deployAll(me, 1, 5, 18, 20)
+		waitForEnd(me)
+		world:step(2)
+		eq(agree(me, money).Stars, 3, `raid {index}`)
+	end
+end)
+
+test("a slow server spreads the replay over many frames and agrees anyway", function()
+	local me, world = raider(TARGET)
+	local money = me:data().Crystals
+	me:search()
+	fight(me)
+	while #me.ended == 0 do
+		world:step(0.05)
+	end
+	world.clockCost = 0.001 -- ทุกครั้งที่อ่านนาฬิกาเสียเวลา 1 ms
+	world:step(0.2)
+	eq(me:match().Result, nil, "still replaying")
+	local tick = me:match().State.Tick
+	world:step(0.1)
+	ok(me:match().State.Tick > tick, "several ticks per frame")
+	world:step(10)
+	agree(me, money)
+end)
+
+test("leaving in the middle of a replay", function()
+	local me, world, server = raider(TARGET)
+	me:search()
+	fight(me)
+	while #me.ended == 0 do
+		world:step(0.05)
+	end
+	world.clockCost = 0.001
+	world:step(0.15)
+	local match = me:match()
+	server:leave(me)
+	world:step(10)
+	ok(match.Result, "the replay finished")
+	world:check()
+end)
+
+-- ── กันโกง ──────────────────────────────────────────────────────
+test("forged messages are refused", function()
+	local me, world = raider(TARGET)
+	local function deploy(unitEnum, tick, x)
+		me:forge("DeployTroop", { UnitEnum = unitEnum, Gridx = x or 5, Gridz = 40, Tick = tick })
+	end
+	local function total()
+		return #me:match().Deployments
+	end
+	deploy(1, 0)
+	me:forge("RaidEnded", { Tick = 0 })
+	eq(me:match(), nil, "no raid was searched")
+	me:search()
+	deploy(9, 0)
+	deploy(1, 150)
+	eq(total(), 0, "unknown unit, far future")
+	for _ = 1, 15 do
+		deploy(1, 0)
+	end
+	eq(total(), 10, "the army has 10 goblins")
+	deploy(2, 3)
+	deploy(2, 1)
+	eq(total(), 11, "time may not go back")
+	me:forge("RaidEnded", { Tick = 200 })
+	ok(me:match().EndTick < 60, "cannot claim the full time at once")
+	deploy(3, 5)
+	eq(total(), 11, "the raid is closed")
+	world:check()
+end)
+
+test("the base is frozen when the raid starts", function()
+	local world = World.new()
+	world:save(7, { Troops = World.army(10, 5, 20) })
+	world:save(8, { PlayerBuildings = TARGET })
+	local server = world:server()
+	local them = server:join({ UserId = 8, Name = "Them" })
+	local me = server:join({ UserId = 7, Name = "Me" })
+	me.ended = me:record("LOCAL_RAID_ENDED")
+	local money = me:data().Crystals
+	eq(me:search().IsPractice, false)
+	me:deploy(1, 16, 21)
+	them:move("n2", 1, 1)
+	world:step(0.5)
+	eq(them:data().PlayerBuildings.n2[1], 1, "really moved")
+	fight(me)
+	waitForEnd(me)
+	agree(me, money)
+end)
+
+test("instant raids cannot earn more than their real time allows", function()
+	local function earn(raids: number): number
+		local me, world, server = raider(TWO_MINES)
+		local battle = server:service("BattleService")
+		local buildings = nil
+		server.bus:On(server.events.S2C_FOUND_RAID_TARGET, function(data)
+			buildings = data.Buildings
+		end)
+		me:search()
+		local money = me:data().Crystals
+		for _ = 1, raids do
+			me:data().Troops = World.army(10)
+			battle:RegisterMatch(me.player, buildings, { { UnitEnum = 1, TroopCount = 10, TroopLevel = 1 } }, false)
+			for index = 0, 9 do
+				me.zap.DeployTroop.Fire({ UnitEnum = 1, Gridx = 8, Gridz = 20 + index % 3, Tick = 0 })
+			end
+			me.zap.RaidEnded.Fire({ Tick = 200 })
+			world:step(0.05)
+		end
+		world:step(3)
+		world:check()
+		return me:data().Crystals - money
+	end
+	ok(earn(50) <= math.max(earn(1), 100), "spam earned more")
+end)
+
+-- ── หาคู่ต่อสู้ ──────────────────────────────────────────────────
+test("raiding an offline player: their base, their skin, real loot, their save untouched", function()
+	local me, world = raider(TWO_MINES)
+	local found = me:search()
+	eq(found.MapSkin, 3)
+	eq(found.IsPractice, false)
+	ok(found.Buildings.a and found.Buildings.b and not found.Buildings.n4)
+	giveUp(me)
+	eq(world:saved(8).Crystals, 777)
+	world:check()
+end)
+
+test("nobody to fight: practice on the own base, stars but no loot, troops kept", function()
+	local me, world = raider(nil)
+	local money = me:data().Crystals
+	eq(me:search().IsPractice, true)
+	deployAll(me, 1, 10, 22, 26)
+	ok(waitForEnd(me).Stars >= 1)
+	ok(me:sees("Practice raid, no loot"))
+	eq(me:data().Crystals, money)
+	eq(#me:data().Troops, 35)
+	world:check()
+end)
+
+test("DataStore hangs: a practice raid instead, and the next search works", function()
+	local me, world = raider(TWO_MINES)
+	world.ds = "hang"
+	eq(me:search().IsPractice, true)
+	ok(world:warned("opponent search failed"))
+	giveUp(me)
+	world.ds = nil
+	eq(me:search().IsPractice, false)
+	world:check()
+end)
+
+test("DataStore is down when the server starts: raids become practice", function()
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = TWO_MINES })
+	local server = world:server()
+	local me = server:join({ UserId = 7, Name = "Me" })
+	me:give("Troops", World.army(5))
+	world.ds = "down"
+	eq(me:search().IsPractice, true)
+	giveUp(me)
+	world:check()
+end)
+
+test("request spam gets one answer every two seconds", function()
+	local me, world, server = raider(TWO_MINES)
+	local answers = 0
+	server.bus:On(server.events.S2C_FOUND_RAID_TARGET, function()
+		answers += 1
+	end)
+	local before = world.requests
+	for _ = 1, 500 do
+		me.zap.PlayerRquestRaid.Fire()
+		world:step(0.02)
+	end
+	ok(answers >= 3 and answers <= 6, `{answers} answers in 10s`)
+	ok(world.requests - before < 30, `{world.requests - before} DataStore requests in 10s`)
+	world:check()
+end)
+
+test("leaving in the middle of a search leaves nothing behind", function()
+	local me, world, server = raider(TWO_MINES)
+	me:press("Test_Raid")
+	world:step(0.12)
+	ok(next(server:service("RaidService")._searching), "searching")
+	server:leave(me)
+	world:step(10)
+	eq(next(server:service("RaidService")._searching), nil)
+	world:check()
+end)
+
+test("an old save with missing fields can be raided", function()
+	local me, world = raider(nil)
+	world:rival(9, { PlayerBuildings = { a = { 10, 20, 10, 1 } } })
+	world:step(61)
+	local found = me:search()
+	eq(found.IsPractice, false)
+	ok(found.Buildings.a)
+	world:check()
+end)
+
+process.exit(testkit.run())
