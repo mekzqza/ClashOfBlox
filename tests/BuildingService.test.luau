@@ -36,6 +36,11 @@ local function setup(crystals: number, aethers: number, nexusLevel: number?): (a
 			return x + sizeX <= ZONE_CELLS and z + sizeZ <= ZONE_CELLS
 		end,
 	}
+	service._ExperienceService = {
+		Add = function(_, _, amount: number)
+			data.xp = (data.xp or 0) + amount
+		end,
+	}
 	service._ResourceService = {
 		Collect = function(_, _, collectorType: string)
 			data.collected = collectorType
@@ -155,6 +160,48 @@ testkit.test(
 		data.PlayerBuildings.mine[5] = os.time() - 1
 		service:FinishDue(PLAYER)
 		testkit.eq(data.PlayerBuildings.mine[4], 2)
+		testkit.eq(data.xp, 6, "รากที่สองของ 40 วินาที")
+	end
+)
+
+testkit.test(
+	"ต้นไม้งอกตามเวลาที่ผ่านไป แต่ไม่เกินเพดาน",
+	function()
+		local service, data = setup(1000, 1000)
+		local function obstacles(): number
+			local total = 0
+			for id, record in data.PlayerBuildings do
+				if id:sub(1, 1) == "n" and id ~= "nexus" then
+					total += 1
+					testkit.ok(record[4] == 1 and record[5] == 0)
+				end
+			end
+			return total
+		end
+		data.ObstacleAt = os.time() - 100
+		service:GrowObstacles(PLAYER)
+		testkit.eq(obstacles(), 0, "ยังไม่ถึงเวลา")
+		data.ObstacleAt = 0
+		for _ = 1, 40 do
+			service:GrowObstacles(PLAYER)
+			data.ObstacleAt = 0
+		end
+		testkit.eq(obstacles(), 10)
+
+		for id, record in table.clone(data.PlayerBuildings) do
+			if id:sub(1, 1) == "n" and id ~= "nexus" then
+				service:Move(PLAYER, id, 0, 0)
+				testkit.eq(data.PlayerBuildings[id][1], record[1], "ย้ายไม่ได้")
+				service:Upgrade(PLAYER, id)
+				service:Clear(PLAYER, id)
+				testkit.eq(data.PlayerBuildings[id], nil)
+			end
+		end
+		testkit.ok(data.Gems > 0 and data.Gems <= 30)
+		testkit.eq(data.xp, 50)
+		testkit.ok(data.Crystals + data.Aethers < 2000, "เก็บกวาดต้องจ่าย")
+		service:Clear(PLAYER, "nexus")
+		testkit.ok(data.PlayerBuildings.nexus, "ตึกจริงเก็บกวาดไม่ได้")
 	end
 )
 

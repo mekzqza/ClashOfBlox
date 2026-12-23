@@ -748,9 +748,7 @@ end
 -- โลกที่มีเซิร์ฟเวอร์เดียว ผู้เล่นคนเดียว; save = field ในเซฟที่ต่างจากผู้เล่นใหม่
 function World.solo(save, options)
 	local world = World.new(options)
-	if save then
-		world:save(7, save)
-	end
+	world:save(7, save or {})
 	local server = world:server(options)
 	return server:join({ UserId = 7, Name = "Me" }, options), world, server
 end
@@ -764,6 +762,8 @@ end
 
 -- เซฟใน DataStore; ProfileService เติม field ที่ไม่ได้ให้มาจากค่าเริ่มต้นของเกม
 function World:save(userId: number, data)
+	data = table.clone(data)
+	data.ObstacleAt = data.ObstacleAt or 9e9 -- ต้นไม้กับหินไม่งอกมาขวางเทสที่ไม่เกี่ยว
 	self.stores.COB_PlayerData_v1 = self.stores.COB_PlayerData_v1 or {}
 	self.stores.COB_PlayerData_v1[`Player_{userId}`] = {
 		Data = plainCopy(data, "save"),

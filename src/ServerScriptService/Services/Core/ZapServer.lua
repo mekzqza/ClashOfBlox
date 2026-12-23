@@ -306,8 +306,10 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			assert(utf8.len(value["BuildingId"]) ~= nil, "value is not valid utf-8")
 			if bit32.btest(bool_2, 0b0000000000000001) then
 				value["Action"] = "Upgrade"
-			else
+			elseif bit32.btest(bool_2, 0b0000000000000010) then
 				value["Action"] = "FinishNow"
+			elseif bit32.btest(bool_2, 0b0000000000000100) then
+				value["Action"] = "Clear"
 			end
 			if reliable_events[3] then
 				task.spawn(reliable_events[3], player, value)
@@ -551,7 +553,7 @@ local returns = {
 	C2S_BUILDING_ACTION = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["BuildingId"]: (string),
-			["Action"]: ("Upgrade" | "FinishNow"),
+			["Action"]: ("Upgrade" | "FinishNow" | "Clear"),
 		})) -> ()): () -> ()
 			reliable_events[3] = Callback
 			return function()

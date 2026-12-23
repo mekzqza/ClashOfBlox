@@ -40,7 +40,7 @@ event C2S_BUILDING_ACTION = {
     call: SingleAsync,
     data: struct {
         BuildingId: string.utf8,
-        Action: enum { Upgrade, FinishNow },
+        Action: enum { Upgrade, FinishNow, Clear },
     }
 }
 

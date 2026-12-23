@@ -1,6 +1,6 @@
 --!strict
 --[[
-    ตึกของผู้เล่น: วาง ย้าย อัปเกรด ก่อสร้างเสร็จ
+    ตึกของผู้เล่น: วาง ย้าย อัปเกรด ก่อสร้างเสร็จ รวมถึงต้นไม้กับหินที่งอกเองและเก็บกวาดได้
     server เป็นคนตัดสินทุกอย่างแล้วเขียนลงเซฟ PlayerDataService ส่งส่วนที่เปลี่ยนไปให้ client วาดตาม
 ]]
 local Players = game:GetService("Players")
@@ -12,12 +12,21 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local TownHallConfig = require(ReplicatedStorage.Shared.TownHallConfig)
 
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("BuildingService")
 
 local FIELD = BaseStats.FIELD
+
+local CONFIG = {
+	OBSTACLE_SECONDS = 1800, -- งอกใหม่หนึ่งอย่างทุกกี่วินาที แม้เจ้าของออฟไลน์
+	MAX_OBSTACLES = 10,
+	OBSTACLES = { "Tree", "Stump", "RockStone", "Mushroom", "Log", "Crystal" },
+	MAX_OBSTACLE_GEMS = 3, -- เก็บกวาดแล้วได้ 0 ถึงเท่านี้
+	ZONE_CELLS = 50, -- สุ่มที่งอกในช่องเท่านี้
+}
 
 local BuildingService = {}
 BuildingService.__index = BuildingService
@@ -26,6 +35,7 @@ function BuildingService.new()
 	self._PlayerDataService = nil
 	self._GridService = nil
 	self._ResourceService = nil
+	self._ExperienceService = nil
 	return self
 end
 
@@ -38,8 +48,8 @@ function BuildingService:_save(player: Player, buildingId: string, record: BaseS
 	self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, record)
 end
 
-function BuildingService:_refuse(player: Player, reason: string)
-	EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = reason })
+function BuildingService:_tell(player: Player, text: string)
+	EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = text })
 end
 
 -- อยู่ในเขตและไม่ทับตึกอื่น (ignoreBuildingId = ตึกที่กำลังย้าย)
@@ -79,15 +89,15 @@ function BuildingService:_startWork(player: Player, buildingEnum: number, count:
 	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level)
 	local nexusNeeded = TownHallConfig.NexusNeeded(GameEnum:GetBuildingTypeById(buildingEnum), count, level)
 	if not data or not cost or not nexusNeeded then
-		self:_refuse(player, "That's the limit")
+		self:_tell(player, "That's the limit")
 		return nil
 	end
 	if nexusNeeded > BaseStats.LevelOf(buildings, "Nexus") then
-		self:_refuse(player, `You need a level {nexusNeeded} Nexus first`)
+		self:_tell(player, `You need a level {nexusNeeded} Nexus first`)
 		return nil
 	end
 	if BaseStats.BusyBuilders(buildings) >= BaseStats.Builders(buildings) then
-		self:_refuse(player, "All builders are busy")
+		self:_tell(player, "All builders are busy")
 		return nil
 	end
 	if not self._PlayerDataService:Spend(player, cost.Resource, cost.Amount) then
@@ -99,7 +109,7 @@ end
 function BuildingService:Place(player: Player, gridx: number, gridz: number, buildingEnum: number)
 	self:FinishDue(player)
 	if not self:_canOccupy(player, gridx, gridz, buildingEnum) then
-		self:_refuse(player, "You can't build there")
+		self:_tell(player, "You can't build there")
 		return
 	end
 	local count = BaseStats.Count(self:_buildings(player), GameEnum:GetBuildingTypeById(buildingEnum))
@@ -108,10 +118,14 @@ function BuildingService:Place(player: Player, gridx: number, gridz: number, bui
 		return
 	end
 
+	self:_add(player, { gridx, gridz, buildingEnum, 0, endTime, 0 })
+end
+
+function BuildingService:_add(player: Player, record: BaseStats.Record)
 	-- BuildingCount เดินหน้าอย่างเดียว id จึงไม่ซ้ำแม้ตึกเก่าถูกเอาออก
 	local number = (self._PlayerDataService:Get(player, "BuildingCount") :: any) + 1
 	self._PlayerDataService:Set(player, "BuildingCount", number)
-	self:_save(player, `n{number}`, { gridx, gridz, buildingEnum, 0, endTime, 0 })
+	self:_save(player, `n{number}`, record)
 end
 
 -- ระหว่างอัปเกรดตึกยังเป็น level เดิม แต่ป้อมไม่ยิงและเหมืองไม่ผลิต
@@ -144,7 +158,62 @@ function BuildingService:FinishNow(player: Player, buildingId: string)
 	if self._PlayerDataService:Spend(player, "Gems", BaseStats.FinishPrice(record[FIELD.EndTime] - now)) then
 		local due = table.clone(record)
 		due[FIELD.EndTime] = now
-		self:_save(player, buildingId, BaseStats.Finish(due, now))
+		self:_complete(player, buildingId, BaseStats.Finish(due, now) :: any)
+	end
+end
+
+function BuildingService:_complete(player: Player, buildingId: string, finished: BaseStats.Record)
+	self:_save(player, buildingId, finished)
+	local data = BuildingConfig:GetBuildingDataByEnum(finished[FIELD.BuildingEnum], finished[FIELD.BuildingLevel])
+	if data then
+		self._ExperienceService:Add(player, PlayerLevel.XpForWork(data.UpgradeTime))
+	end
+end
+
+local function isObstacle(record: BaseStats.Record): boolean
+	return BuildingConfig:GetCategoryByEnum(record[FIELD.BuildingEnum]) == "Obstacle"
+end
+
+-- เอาต้นไม้/หินออก เสร็จทันที ไม่ใช้ช่าง
+function BuildingService:Clear(player: Player, buildingId: string)
+	local record = self:_buildings(player)[buildingId]
+	if not record or not isObstacle(record) then
+		return
+	end
+	local cost = BuildingConfig:GetUpgradeCost(record[FIELD.BuildingEnum], 1)
+	if not cost or not self._PlayerDataService:Spend(player, cost.Resource, cost.Amount) then
+		return
+	end
+	self:_save(player, buildingId, nil)
+
+	local gems = math.random(0, CONFIG.MAX_OBSTACLE_GEMS)
+	if gems > 0 then
+		self._PlayerDataService:Increment(player, "Gems", gems)
+		self:_tell(player, `You found {gems} Gems!`)
+	end
+	self._ExperienceService:Add(player, PlayerLevel.XP_PER_OBSTACLE)
+end
+
+-- งอกตามเวลาที่ผ่านไปตั้งแต่ครั้งก่อน
+function BuildingService:GrowObstacles(player: Player)
+	local grownAt: number? = self._PlayerDataService:Get(player, "ObstacleAt")
+	local due = if grownAt then (os.time() - grownAt) // CONFIG.OBSTACLE_SECONDS else 0
+	if due <= 0 or not self._GridService:IsInZone(player, 0, 0, 1, 1) then
+		return -- ยังไม่ถึงเวลา หรือยังไม่ได้ที่ดิน
+	end
+	self._PlayerDataService:Set(player, "ObstacleAt", os.time())
+
+	local count = 0
+	for _, record in self:_buildings(player) :: BaseStats.Buildings do
+		count += if isObstacle(record) then 1 else 0
+	end
+	for _ = 1, math.min(due, CONFIG.MAX_OBSTACLES - count) do
+		local buildingEnum = GameEnum:GetBuildingTypeIdByName(CONFIG.OBSTACLES[math.random(#CONFIG.OBSTACLES)])
+		local gridx, gridz = math.random(0, CONFIG.ZONE_CELLS - 1), math.random(0, CONFIG.ZONE_CELLS - 1)
+		-- ที่ไม่ว่างก็ไม่งอก รอบหน้าค่อยว่ากัน
+		if self:_canOccupy(player, gridx, gridz, buildingEnum) then
+			self:_add(player, { gridx, gridz, buildingEnum, 1, 0, os.time() })
+		end
 	end
 end
 
@@ -154,11 +223,11 @@ function BuildingService:Move(player: Player, buildingId: string, gridx: number,
 		return
 	end
 	local moved = table.clone(record)
-	if self:_canOccupy(player, gridx, gridz, record[FIELD.BuildingEnum], buildingId) then
+	if not isObstacle(record) and self:_canOccupy(player, gridx, gridz, record[FIELD.BuildingEnum], buildingId) then
 		moved[FIELD.Gridx] = gridx
 		moved[FIELD.Gridz] = gridz
 	else
-		self:_refuse(player, "You can't move it there")
+		self:_tell(player, "You can't move it there")
 	end
 	-- เซฟแม้ไม่ได้ย้าย: client ได้ตำแหน่งจริงกลับไป ตึกที่ลากไปแล้วจะเด้งกลับ
 	self:_save(player, buildingId, moved)
@@ -170,7 +239,7 @@ function BuildingService:FinishDue(player: Player)
 	for buildingId, record in self:_buildings(player) :: BaseStats.Buildings do
 		local finished = BaseStats.Finish(record, now)
 		if finished then
-			self:_save(player, buildingId, finished)
+			self:_complete(player, buildingId, finished)
 		elseif (record[FIELD.EndTime] or 0) == 0 and (record[FIELD.LastCollectedTime] or 0) == 0 then
 			-- ตึกตั้งต้นของผู้เล่นใหม่ (หรือเซฟเก่าที่ยังไม่มีสองช่องนี้): เริ่มนับการผลิตตั้งแต่ตอนนี้
 			local started = table.clone(record)
@@ -189,6 +258,7 @@ function BuildingService:Init()
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
 	self._GridService = ServiceLocator:Get("GridService")
 	self._ResourceService = ServiceLocator:Get("ResourceService")
+	self._ExperienceService = ServiceLocator:Get("ExperienceService")
 end
 
 function BuildingService:Start()
@@ -209,6 +279,8 @@ function BuildingService:Start()
 			self:Upgrade(data.Player, data.BuildingId)
 		elseif data.Action == "FinishNow" then
 			self:FinishNow(data.Player, data.BuildingId)
+		elseif data.Action == "Clear" then
+			self:Clear(data.Player, data.BuildingId)
 		end
 	end)
 
@@ -216,7 +288,11 @@ function BuildingService:Start()
 		while true do
 			task.wait(1)
 			for _, player in Players:GetPlayers() do
-				task.spawn(self.FinishDue, self, player) -- แยกเธรด: เซฟหนึ่งเสียต้องไม่หยุดงานของคนอื่น
+				-- แยกเธรด: เซฟหนึ่งเสียต้องไม่หยุดงานของคนอื่น
+				task.spawn(function()
+					self:FinishDue(player)
+					self:GrowObstacles(player)
+				end)
 			end
 		end
 	end)

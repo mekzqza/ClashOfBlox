@@ -48,11 +48,43 @@ local function count(list): number
 	return total
 end
 
-test("new player gets the starting base and money", function()
-	local me = World.solo()
+-- ตึกที่เป็นต้นไม้หรือหิน (enum 4, 12-16)
+local function obstacles(me): { string }
+	local ids = {}
+	for id, record in me:data().PlayerBuildings do
+		if record[3] == 4 or record[3] >= 12 then
+			table.insert(ids, id)
+		end
+	end
+	return ids
+end
+
+test("new player gets the starting base, money, and some trees to clear", function()
+	local world = World.new()
+	local me = world:server():join({ UserId = 7, Name = "Me" })
 	eq(me:data().Crystals, 500)
 	eq(me:data().Aethers, 500)
+	world:step(2)
+	local ids = obstacles(me)
+	ok(#ids >= 5 and #ids <= 10, `{#ids} obstacles`)
+	eq(count(me:data().PlayerBuildings), 4 + #ids)
 	inSync(me)
+
+	me:give("Experience", 48)
+	me:clickBuilding(ids[1])
+	ok(me:sees("Clear it for XP"))
+	me:pressRow("Clear it for XP", "Clear")
+	world:step(1)
+	eq(#obstacles(me), #ids - 1)
+	eq(me:sees("Clear it for XP"), nil, "the panel closes")
+	eq(me:data().Level, 2)
+	eq(me:data().Experience, 3)
+	ok(me:data().Gems >= 10)
+	ok(me:sees("You reached level 2! +10 Gems"))
+	inSync(me)
+
+	me:give("Troops", World.army(1))
+	eq(count(me:search().Buildings), 4, "no trees in raids")
 end)
 
 test("placing charges the right resource once, finishes, and is live in a raid", function()
@@ -245,7 +277,9 @@ test("the admin reset redraws the whole screen", function()
 	me.server:service("PlayerDataService"):ResetAllData(me.player)
 	world:step(1)
 	eq(me:data().Crystals, 500)
-	eq(me:buildingModel("n5"), nil)
+	for _, record in me:data().PlayerBuildings do
+		ok(record[3] ~= 2, "the turret is gone")
+	end
 	inSync(me)
 end)
 

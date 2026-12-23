@@ -50,7 +50,7 @@ Both server and client follow the same **Init → Start** two-phase lifecycle wi
 Layer 1 (Core):     CmdrService, ServerNetWorkHandler
 Layer 2 (Data):     PlayerDataService, FirstLoadService
 Layer 3 (GamePlay): BattleService, RaidService, TroopService, GridService, BuildingService
-Layer 4 (Economy):  ResourceService
+Layer 4 (Economy):  ResourceService, ExperienceService
 ```
 
 To add a service, add one line to `LAYERS` in `Server.server.luau`.

@@ -23,7 +23,8 @@ export type PlayerData = {
 	Aethers: number,
 	Gems: number,
 	Level: number,
-	Experience: number,
+	Experience: number, -- ที่สะสมได้ใน Level ปัจจุบัน
+	ObstacleAt: number,
 	MapSkin: number,
 	Troops: { { UnitEnum: number, DoneAt: number } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
@@ -78,6 +79,7 @@ function PlayerDataService.new()
 		Gems = 0,
 		Level = 1,
 		Experience = 0,
+		ObstacleAt = 0, -- เวลาที่ต้นไม้/หินงอกล่าสุด; 0 = ยังไม่เคย จะได้มาครบชุดทันที
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
 		Troops = {},
 		TroopLevels = {}, -- ชนิดที่ไม่มีในนี้ = level 1

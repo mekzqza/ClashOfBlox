@@ -24,7 +24,10 @@ local LAYERS: { { Name: string, Services: { ModuleScript } } } = {
 			Services.GamePlay.Defrens.BuildingService,
 		},
 	},
-	{ Name = "Economy", Services = { Services.GamePlay.Economy.ResourceService } },
+	{
+		Name = "Economy",
+		Services = { Services.GamePlay.Economy.ResourceService, Services.GamePlay.Economy.ExperienceService },
+	},
 }
 
 local TIMEOUT = 15 -- วินาทีต่อ service ต่อขั้น
