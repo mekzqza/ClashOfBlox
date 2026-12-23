@@ -11,13 +11,11 @@ local Debris = game:GetService("Debris")
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
-local Pathfinding = require(ReplicatedStorage.Shared.Pathfinding)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 
 local CONFIG = {
 	CELL_SIZE = 4, --stud
-	STRIDE = 100, --stud
 	KEYSTORE = {
 		["Gridx"] = 1,
 		["Gridz"] = 2,
@@ -26,12 +24,8 @@ local CONFIG = {
 		["EndTime"] = 5,
 		["LastCollectedTime"] = 6,
 	},
-	INTERVAL = 0.1, -- วินาที
-	MATCH_TIMEOUT = 20, -- วินาที
+	INTERVAL = 0.1, -- วินาทีต่อ tick
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
-
-	-- ขอบสนามที่ unit เดินได้ (ช่อง)
-	BOUNDS = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 },
 
 	-- เส้นกระสุนป้อม
 	SHOT_HEIGHT = 6, --stud เหนือพื้นตรงกลางป้อม
@@ -64,13 +58,10 @@ function BattleController.new()
 	self._victem = nil :: Player?
 
 	-- game simulation state
-	self._state = {} :: Simulation.State
+	self._state = Simulation.NewState({})
 
 	-- Data Visualization
-	self._currentUnitId = 1
-	self._units = {} :: { [string]: Simulation.UnitState }
 	self._buildings = {} :: { [string]: Simulation.BuildingState }
-	self._buildingPositionGolas = {} :: { [string]: { Simulation.GridPosition } }
 
 	--Model Visualization
 	self._UnitsTemplate = nil
@@ -86,11 +77,6 @@ function BattleController.new()
 	-- จุดที่ unit หันหน้าเข้าหาตอนยืนนิ่ง = ตำแหน่งตึกเป้าหมาย (ตอนเดินหันตามทิศเดินแทน)
 	self._unitFacing = {} :: { [string]: Vector3 }
 	self._runServiceConnection = nil :: RBXScriptConnection?
-
-	-- FlowField ของBuildingแต่ละตัว
-	self._flowFields = {} :: { [string]: Pathfinding.FlowField }
-	self._validCells = {} :: { [number]: true }
-	self._occupiedCells = {} :: { [number]: true }
 
 	self._isFindingRaid = false
 	self._isRaidStarted = false
@@ -112,10 +98,6 @@ end
 function BattleController:SetDependencies(locator)
 	self._UnitController = locator:Get("UnitController")
 	self._BuildingController = locator:Get("BuildingController")
-end
-
-function BattleController:_gridKeyfromCoords(gridx: number, gridz: number): number
-	return gridx * CONFIG.STRIDE + gridz
 end
 
 function BattleController:GridCoordsToWorld(startX: number, startZ: number, sizeX: number, sizeZ: number): Vector3
@@ -142,14 +124,6 @@ function BattleController:RegisterZone(part: BasePart)
 	self._gridOriginX = part.Position.X - part.Size.X / 2
 	self._gridOriginZ = part.Position.Z - part.Size.Z / 2
 	self._gridSurfaceY = part.Position.Y + part.Size.Y / 2
-	local xCells = math.ceil(part.Size.X / CONFIG.CELL_SIZE)
-	local zCells = math.ceil(part.Size.Z / CONFIG.CELL_SIZE)
-
-	for x = 0, xCells - 1 do
-		for z = 0, zCells - 1 do
-			self._validCells[self:_gridKeyfromCoords(x, z)] = true
-		end
-	end
 
 	self._isReady = true
 	if self._onReadyCallback then
@@ -166,61 +140,14 @@ function BattleController:GetFootPrintStart(position: Vector3, sizeX: number?, s
 	return startX, startZ
 end
 
-function BattleController:GetFootPrintCells(position: Vector3, sizeX: number?, sizeZ: number?): { [number]: true }
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
-	local cells: { [number]: true } = {}
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			cells[self:_gridKeyfromCoords(startX + x, startZ + z)] = true
-		end
-	end
-	return cells
-end
-
-function BattleController:occupyCell(position: Vector3, sizeX: number?, sizeZ: number?)
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			local key = self:_gridKeyfromCoords(startX + x, startZ + z)
-			if self._validCells[key] then
-				self._occupiedCells[key] = true
-			end
-		end
-	end
-end
-
-function BattleController:freeCell(position: Vector3, sizeX: number?, sizeZ: number?)
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			local key = self:_gridKeyfromCoords(startX + x, startZ + z)
-			if self._validCells[key] then
-				self._occupiedCells[key] = nil
-			end
-		end
-	end
-end
-
 function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simulation.GridPosition, offset: Vector3?)
-	if not self._state.Units then
-		self._state.Units = {}
-	end
-	local unitId = "Unit_" .. tostring(self._currentUnitId)
-
-	local unit = Simulation.RegisterUnit(unitId, unitEnum, unitLevel, position)
+	-- sim ก่อน visual เสมอ: โมเดลหายต้องไม่ทำให้ผลการรบเปลี่ยน
+	local unit = Simulation.DeployUnit(self._state, unitEnum, unitLevel, position)
 	if not unit then
-		warn("[BattleController] Failed to register unit with ID: " .. unitId)
+		warn("[BattleController] Failed to deploy unit enum: " .. unitEnum)
 		return
 	end
+	local unitId = unit.UnitId
 
 	local unitModel = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unitEnum), unitLevel)
 	if not unitModel then
@@ -232,41 +159,16 @@ function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simul
 	self._unitOffsets[unitId] = offset or Vector3.zero
 	local worldPos = self:GridCoordsToWorld(position.GridX, position.GridZ, 1, 1) :: Vector3 + self._unitOffsets[unitId]
 	-- เลือกเป้าด้วย logic เดียวกับ stepTick เพื่อให้หันถูกตัวตั้งแต่เฟรมแรก ไม่ต้องรอ tick
-	local firstTargetId = if self._state.Buildings then Simulation.NearestBuilding(unit, self._state.Buildings) else nil
+	local firstTargetId = Simulation.NearestBuilding(unit, self._state.Buildings)
 	self._unitFacing[unitId] = if firstTargetId then self:_buildingCenterWorld(firstTargetId) else nil
 	unitModel:PivotTo(lookAtFlat(worldPos, self._unitFacing[unitId]) or CFrame.new(worldPos))
 	-- ท่าเริ่มต้นตาม state ที่ RegisterUnit ตั้งมา (IDLE) — tick แรกจะสลับเป็น MOVING เอง
 	self._UnitController:PlayAnimation(unitModel, unit.state)
 	self._unitModels[unitId] = unitModel
-
-	self._units[unitId] = unit
-	table.insert(self._state.Units, self._units[unitId])
-
-	self._currentUnitId += 1
 end
 
--- วางได้เฉพาะช่องที่เดินต่อได้จริง ไม่งั้นทหารจะติดอยู่กับที่จนหมดเวลา
 function BattleController:CanDeploy(gridX: number, gridZ: number): boolean
-	local bounds = CONFIG.BOUNDS
-	return gridX >= bounds.MinX
-		and gridX <= bounds.MaxX
-		and gridZ >= bounds.MinZ
-		and gridZ <= bounds.MaxZ
-		and not self._occupiedCells[self:_gridKeyfromCoords(gridX, gridZ)]
-end
-
-function BattleController:_getListOfFootPrintCells(
-	buildingPosition: Simulation.GridPosition,
-	sizeX: number,
-	sizeZ: number
-): { Simulation.GridPosition }
-	local cells: { Simulation.GridPosition } = {}
-	for x = 0, sizeX - 1 do
-		for z = 0, sizeZ - 1 do
-			table.insert(cells, { GridX = buildingPosition.GridX + x, GridZ = buildingPosition.GridZ + z })
-		end
-	end
-	return cells
+	return Simulation.CanDeploy(self._state, gridX, gridZ)
 end
 
 EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.SimEvent)
@@ -313,17 +215,6 @@ EventHandler[Simulation.EVENT.Building_Destroyed] = function(self, event: Simula
 		model:Destroy()
 		self._buildingModels[buildingId] = nil
 	end
-
-	local building = self._buildings[buildingId]
-	if building then
-		local sizeX = building.Dimensions.Width
-		local sizeZ = building.Dimensions.Length
-		local worldPosition = self:GridCoordsToWorld(building.Position.GridX, building.Position.GridZ, sizeX, sizeZ)
-		self:freeCell(worldPosition, sizeX, sizeZ)
-	end
-
-	-- ตึกหาย → ทางเดินเปลี่ยน ทิ้ง flow field ทั้งหมดให้สร้างใหม่
-	self._flowFields = {}
 end
 
 EventHandler[Simulation.EVENT.Unit_Died] = function(self, event: Simulation.SimEvent)
@@ -355,12 +246,6 @@ end
 function BattleController:StartRiding()
 	EventBus:Emit(Events.LOCAL_MODE_CHANGED, "Raid")
 
-	if not self._state.Tick or not self._state.Buildings or not self._state.Spells then
-		self._state.Buildings = self._state.Buildings or {}
-		self._state.Tick = 0
-		self._state.Units = {}
-		self._state.Spells = {}
-	end
 	self._isRaiding = true
 
 	self._runServiceConnection = RunService.Heartbeat:Connect(function(deltaTime: number)
@@ -388,11 +273,14 @@ function BattleController:StartRiding()
 	end)
 
 	self._macthConnection = task.spawn(function()
-		local startTime = tick()
-		local endTime = startTime + CONFIG.MATCH_TIMEOUT
 		local endReason: Simulation.EndReason? = nil
-		while not endReason and tick() < endTime do
-			local _, stateEvents = Simulation.stepTick(self._state, self._flowFields)
+		local nextTickAt = os.clock()
+		while not endReason do
+			-- นับจากเวลาที่ควรเป็น ไม่ใช่รอทีละ 0.1: task.wait เกินทุกครั้ง สะสม 200 tick จะช้าไปหลายวินาที
+			nextTickAt += CONFIG.INTERVAL
+			task.wait(math.max(0, nextTickAt - os.clock()))
+
+			local _, stateEvents = Simulation.stepTick(self._state)
 
 			for _, event in stateEvents do
 				local handler = EventHandler[event.Type]
@@ -410,7 +298,7 @@ function BattleController:StartRiding()
 					warn("[BattleController] Unit has no UnitId, skipping")
 					continue
 				end
-				if not self._units[unitId] or unit.Hp <= 0 then
+				if unit.Hp <= 0 then
 					continue
 				end
 
@@ -424,14 +312,6 @@ function BattleController:StartRiding()
 				local unitTargetId = unit.TargetId
 
 				if unitTargetId then
-					if not self._flowFields[unitTargetId] then
-						self._flowFields[unitTargetId] = Pathfinding.buildFlowField(
-							self._buildingPositionGolas[unitTargetId],
-							CONFIG.BOUNDS,
-							self._occupiedCells
-						)
-					end
-
 					self._unitFacing[unitId] = self:_buildingCenterWorld(unitTargetId) or self._unitFacing[unitId]
 				end
 
@@ -458,26 +338,10 @@ function BattleController:StartRiding()
 			end
 
 			endReason = Simulation.GetEndReason(self._state)
-			task.wait(CONFIG.INTERVAL)
 		end
-		self:MatchEnd(endReason or "TimeUp")
-		warn("[BattleController] Match ended after " .. (tick() - startTime) .. " seconds")
+		warn(`[BattleController] Match ended after {self._state.Tick} ticks`)
+		self:MatchEnd(endReason)
 	end)
-end
-
-function BattleController:ResetRaidState()
-	self._buildings = {}
-	self._units = {}
-	self._occupiedCells = {}
-
-	if self._buildingModels then
-		for _, model in self._buildingModels do
-			if model and model.Parent then
-				model:Destroy()
-			end
-		end
-		self._buildingModels = {}
-	end
 end
 
 -- ออกจาก raid ทันที ไม่ว่าจะเริ่มสู้แล้วหรือยังแค่ดูฐานอยู่
@@ -497,24 +361,15 @@ function BattleController:MatchEnd(reason: Simulation.EndReason)
 	self._isFindingRaid = false
 	self._isRaiding = false
 	self._isRaidStarted = false
-	self._currentUnitId = 1
 
 	if self._macthConnection then
 		self._macthConnection = nil
 	end
-	self._state.Tick = 0
-	self._state.Buildings = {}
-	self._state.Units = {}
-	self._state.Spells = {}
-	self._state.TroopsLeft = nil
-	self._flowFields = {}
-	self._occupiedCells = {}
-	self._units = {}
+	self._state = Simulation.NewState({})
 	self._buildings = {}
 	self._unitVisuals = {}
 	self._unitOffsets = {}
 	self._unitFacing = {}
-	self._buildingPositionGolas = {}
 
 	if self._runServiceConnection then
 		self._runServiceConnection:Disconnect()
@@ -572,7 +427,7 @@ function BattleController:Start()
 			return
 		end
 
-		self._state.Buildings = {}
+		local buildingStates: { Simulation.BuildingState } = {}
 		for buildingId, buildingdata in buildings do
 			local building = Simulation.RegisterBuilding(
 				buildingId,
@@ -589,29 +444,24 @@ function BattleController:Start()
 			end
 
 			self._buildings[buildingId] = building
-			local buildPosion = self:GridCoordsToWorld(
-				buildingdata[CONFIG.KEYSTORE["Gridx"]],
-				buildingdata[CONFIG.KEYSTORE["Gridz"]],
-				self._buildings[buildingId].Dimensions.Width,
-				self._buildings[buildingId].Dimensions.Length
-			)
-			self:occupyCell(
-				buildPosion,
-				self._buildings[buildingId].Dimensions.Width,
-				self._buildings[buildingId].Dimensions.Length
-			)
-			self._buildingPositionGolas[buildingId] =
-				self:_getListOfFootPrintCells(building.Position, building.Dimensions.Width, building.Dimensions.Length)
+			table.insert(buildingStates, building)
+		end
+		self._state = Simulation.NewState(buildingStates)
+
+		-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
+		for _, building in buildingStates do
+			local size = building.Dimensions
+			local buildPosion =
+				self:GridCoordsToWorld(building.Position.GridX, building.Position.GridZ, size.Width, size.Length)
 			local buildingType = GameEnum:GetBuildingTypeById(building.BuildingEnum)
 			local model = self._BuildingController:_createBuilding(buildingType, buildPosion, building.BuildingLevel)
-			local footprint = self._BuildingController:_createFootPrints(
-				buildPosion,
-				building.Dimensions.Width * building.Dimensions.Length
-			)
+			if not model then
+				continue
+			end
+			local footprint = self._BuildingController:_createFootPrints(buildPosion, size.Width * size.Length)
 			footprint.Parent = model
 			model.Parent = self._BattleFolder
-			self._buildingModels[buildingId] = model
-			table.insert(self._state.Buildings, self._buildings[buildingId])
+			self._buildingModels[building.BuildingId] = model
 		end
 	end)
 

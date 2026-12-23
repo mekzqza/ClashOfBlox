@@ -1,6 +1,6 @@
 --!strict
 --[[
-	กติกาการรบ: ป้อมยิง, เงื่อนไขจบ, ดาว/เปอร์เซ็นต์
+	กติกาการรบ: ป้อมยิง, เงื่อนไขจบ, ดาว/เปอร์เซ็นต์, เล่นซ้ำได้ผลเดิม
 		lune run tests/Simulation.test.luau
 ]]
 
@@ -23,18 +23,22 @@ end
 local function goblin(id: string, x: number, z: number): any
 	local u = Simulation.RegisterUnit(id, GOBLIN, 1, { GridX = x, GridZ = z })
 	assert(u, "ไม่มี config ของ Goblin")
+	u.WalkSpeed = 0 -- ยืนนิ่ง: เทสกลุ่มนี้วัดระยะยิงจากตำแหน่งที่วาง
 	return u
 end
 
 local function newState(buildings: { any }, units: { any }, troopsLeft: number?): any
-	return { Tick = 0, Buildings = buildings, Units = units, Spells = {}, TroopsLeft = troopsLeft }
+	local state = Simulation.NewState(buildings)
+	state.Units = units
+	state.TroopsLeft = troopsLeft
+	return state
 end
 
--- เดิน n tick โดยไม่มี flow field (ทหารยืนนิ่ง) แล้วนับ event ตามชนิด
+-- เดิน n tick แล้วนับ event ตามชนิด
 local function run(state: any, ticks: number): { [number]: number }
 	local counts = {}
 	for _ = 1, ticks do
-		local _, events = Simulation.stepTick(state, {})
+		local _, events = Simulation.stepTick(state)
 		for _, event in events do
 			counts[event.Type] = (counts[event.Type] or 0) + 1
 		end
@@ -136,6 +140,123 @@ testkit.test("ฐานเปล่าไม่นับว่าชนะ", fun
 	testkit.eq(result.DestroyedPercent, 0)
 	testkit.eq(result.Stars, 0)
 end)
+
+testkit.test("หมดเวลาที่ tick 200 พอดี", function()
+	local state = newState({ building("m", MINE, 10, 10) }, {})
+	run(state, 199)
+	testkit.isNil(Simulation.GetEndReason(state))
+	run(state, 1)
+	testkit.eq(Simulation.GetEndReason(state), "TimeUp")
+end)
+
+-- ── เล่นซ้ำได้ผลเดิม ─────────────────────────────────────────────
+
+-- { tick, enum, x, z }: วาง "หลัง" tick นั้นจบ
+local DEPLOYS = {
+	{ 0, 1, 16, 21 }, -- ห่างจาก a กับ b เท่ากัน → ลำดับตึกเป็นคนเลือกเป้า
+	{ 0, 1, 16, 22 },
+	{ 7, 2, 5, 22 },
+	{ 7, 3, 30, 30 },
+	{ 40, 1, 16, 5 },
+}
+
+-- เล่นจนจบ แล้วคืนบันทึกของทุก tick (ตำแหน่ง/เลือด/เป้า/event ทั้งหมด)
+local function play(buildingOrder: { number }): (string, any)
+	local base = {
+		building("a", MINE, 10, 20),
+		building("b", MINE, 20, 20),
+		building("t", TURRET, 15, 12),
+		building("n", NEXUS, 24, 30),
+		building("tree", TREE, 15, 25),
+	}
+	local buildings = {}
+	for _, i in buildingOrder do
+		table.insert(buildings, base[i])
+	end
+
+	local state = Simulation.NewState(buildings)
+	local log, nextDeploy = {}, 1
+	local reason
+	repeat
+		while DEPLOYS[nextDeploy] and DEPLOYS[nextDeploy][1] == state.Tick do
+			local d = DEPLOYS[nextDeploy]
+			assert(Simulation.DeployUnit(state, d[2], 1, { GridX = d[3], GridZ = d[4] }))
+			nextDeploy += 1
+		end
+		state.TroopsLeft = #DEPLOYS - nextDeploy + 1
+		local _, events = Simulation.stepTick(state)
+		for _, u in state.Units do
+			table.insert(log, `{u.UnitId}:{u.Position.GridX},{u.Position.GridZ} hp{u.Hp} s{u.state} >{u.TargetId}`)
+		end
+		for _, e in events do
+			table.insert(log, `e{e.Type} {e.UnitId} {e.BuildingId} {e.TargetId}`)
+		end
+		reason = Simulation.GetEndReason(state)
+	until reason
+	return table.concat(log, "\n"), Simulation.GetResult(state, reason)
+end
+
+testkit.test(
+	"ลำดับตึกที่ได้รับมาไม่มีผลกับการรบ",
+	function()
+		local expected, result = play({ 1, 2, 3, 4, 5 })
+		testkit.ok(
+			result.DestroyedPercent > 0,
+			"ต้องมีตึกพัง ไม่งั้นเทสนี้ไม่ได้วัดอะไร"
+		)
+		for _, order in { { 1, 2, 3, 4, 5 }, { 5, 4, 3, 2, 1 }, { 2, 1, 4, 5, 3 }, { 3, 5, 2, 1, 4 } } do
+			testkit.ok(
+				play(order) == expected,
+				`ลำดับ {table.concat(order, ",")} ให้ผลต่าง`
+			)
+		end
+	end
+)
+
+testkit.test(
+	"ตึกพังแล้วช่องว่างทันที: วางได้ เดินผ่านได้",
+	function()
+		local mine = building("m", MINE, 10, 10)
+		mine.Hp = 10
+		local state = newState({ mine, building("n", NEXUS, 20, 10) }, {})
+		testkit.eq(Simulation.CanDeploy(state, 11, 11), false)
+		testkit.eq(Simulation.CanDeploy(state, 9, 11), true)
+		testkit.eq(Simulation.CanDeploy(state, 51, 0), false)
+		testkit.eq(Simulation.CanDeploy(state, 0, -1), false)
+
+		local unit = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 9, GridZ = 11 })
+		run(state, 1)
+		testkit.eq(mine.Hp, 0)
+		testkit.eq(Simulation.CanDeploy(state, 11, 11), true)
+		run(state, 4) -- WalkSpeed 5 = ก้าวทุก 2 tick
+		testkit.eq(unit.Position.GridX, 11, "เดินตัดผ่านซากตึก")
+		testkit.eq(unit.Position.GridZ, 11)
+	end
+)
+
+testkit.test(
+	"ทหารที่เดินอยู่แล้วเปลี่ยนไปใช้ทางใหม่เมื่อตึกพัง",
+	function()
+		local mine = building("m", MINE, 10, 10)
+		mine.Hp = 30
+		local state = newState({ mine, building("n", NEXUS, 20, 10) }, {})
+		Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 11, GridZ = 9 }) -- ตีตึกพังที่ tick 3
+		local walker = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 5, GridZ = 11 })
+		walker.TargetId = "n"
+		run(state, 2)
+		testkit.ok(
+			state.FlowFields.n,
+			"ต้องมีเส้นทางเดิมก่อนตึกพัง"
+		)
+		run(state, 10)
+		testkit.eq(mine.Hp, 0)
+		local pos = walker.Position -- ซากตึกคือช่อง 10-12; ทางเดิมอ้อมไปแถว 13
+		testkit.ok(
+			pos.GridX == 11 and pos.GridZ >= 10 and pos.GridZ <= 12,
+			`เดินอ้อมซากตึก: {pos.GridX},{pos.GridZ}`
+		)
+	end
+)
 
 -- ── ดาว / เปอร์เซ็นต์ ────────────────────────────────────────────
 
