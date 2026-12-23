@@ -12,9 +12,9 @@ export type UnitLevelData = {
 	MaxHp: number,
 
 	Damage: number,
-	WalkSpeed: number,
+	WalkSpeed: number, -- ช่องต่อวินาที
 	Range: number,
-	AttackCooldown: number,
+	AttackCooldown: number, -- tick ต่อการตี 1 ครั้ง (10 tick = 1 วินาที)
 }
 
 -- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
@@ -36,7 +36,7 @@ local Units = {
 			Damage = 10,
 			WalkSpeed = 5,
 			Range = 1,
-			AttackCooldown = 1,
+			AttackCooldown = 10,
 		},
 	},
 	["Barbarian"] = {
@@ -53,7 +53,7 @@ local Units = {
 			Damage = 20,
 			WalkSpeed = 2,
 			Range = 1,
-			AttackCooldown = 1.5,
+			AttackCooldown = 15,
 		},
 	},
 	["Zombie"] = {
@@ -70,7 +70,7 @@ local Units = {
 			Damage = 30,
 			WalkSpeed = 1,
 			Range = 1,
-			AttackCooldown = 2,
+			AttackCooldown = 20,
 		},
 	},
 }

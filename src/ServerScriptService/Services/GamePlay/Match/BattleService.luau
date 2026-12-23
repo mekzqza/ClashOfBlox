@@ -64,7 +64,7 @@ local function startTime(match: MatchData): number
 	return match.StartTime or math.max(os.clock(), match.NotBefore)
 end
 
--- tick มากสุดที่ client เล่นไปถึงได้จริง ณ ตอนนี้ (กันเร่งแมตช์ 20 วินาทีให้จบทันที)
+-- tick มากสุดที่ client เล่นไปถึงได้จริง ณ ตอนนี้ (กันเร่งแมตช์ทั้งนาทีให้จบทันที)
 -- ponytail: เช็คแค่ฝั่งเร็วเกิน; ฝั่งช้าแยกไม่ออกจากเครื่องที่ fps ต่ำ ถ้ามีคนหยุดเวลาคิดค่อยเพิ่มเส้นตาย
 local function latestTick(match: MatchData): number
 	local elapsed = os.clock() - startTime(match)
