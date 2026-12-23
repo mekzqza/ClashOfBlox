@@ -26,6 +26,7 @@ export type PlayerData = {
 	Experience: number,
 	BuilderHutSlot: number,
 	MapSkin: number,
+	Troops: { { UnitEnum: number, DoneAt: number } },
 }
 
 local PlayerDataService = {}
@@ -79,6 +80,7 @@ function PlayerDataService.new()
 		Experience = 0,
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
 		BuilderHutSlot = 2,
+		Troops = {},
 	} :: PlayerData
 	self._ProfileStore = nil
 	self._Profiles = {} :: { [number]: any }

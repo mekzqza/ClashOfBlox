@@ -13,6 +13,7 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Army = require(ReplicatedStorage.Shared.Army)
 
 local CONFIG = {
 	CELL_SIZE = 4, --stud
@@ -98,6 +99,7 @@ end
 function BattleController:SetDependencies(locator)
 	self._UnitController = locator:Get("UnitController")
 	self._BuildingController = locator:Get("BuildingController")
+	self._PlayerDataController = locator:Get("PlayerDataController")
 end
 
 function BattleController:GridCoordsToWorld(startX: number, startZ: number, sizeX: number, sizeZ: number): Vector3
@@ -519,6 +521,11 @@ function BattleController:Start()
 		if targetWindow == "Test_Raid" then
 			-- ปุ่มยังกดได้ตอนดูฐานอยู่ กดซ้ำแล้วฐานตัวเองจะถูกยกซ่อนสองรอบแต่ลงมารอบเดียว
 			if self._isFindingRaid then
+				return
+			end
+			-- ไม่มีทหาร: TroopTrainingVisualize เปิดหน้าฝึกให้แทน
+			local troops = self._PlayerDataController:Get("Troops") or {}
+			if not next(Army.CountReady(troops, workspace:GetServerTimeNow())) then
 				return
 			end
 			self._isFindingRaid = true

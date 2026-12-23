@@ -20,7 +20,8 @@ type DataKey = enum {
     Experience,
     BuildingCount,
     BuilderHutSlot,
-    MapSkin
+    MapSkin,
+    Troops
 }
 
 type CollectorData = struct {
@@ -32,6 +33,11 @@ type CollectorData = struct {
 type Collector = struct {
     CrystalCollector: CollectorData,
     AetherCollector: CollectorData,
+}
+
+type TrainedTroop = struct {
+    UnitEnum: u8,
+    DoneAt: u32,
 }
 
 event LoadSnapshot = {
@@ -48,6 +54,7 @@ event LoadSnapshot = {
         BuildingCount: u32,
         BuilderHutSlot: u8,
         MapSkin: u8,
+        Troops: TrainedTroop[],
     }
 }
 
@@ -67,6 +74,15 @@ type TroopEntry = struct {
     UnitEnum: u8,
     TroopCount: u16,
     TroopLevel: u8,
+}
+
+event TrainTroop = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        UnitEnum: u8,
+    }
 }
 
 event FoundRaid = {

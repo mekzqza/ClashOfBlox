@@ -36,7 +36,7 @@ export type MatchData = {
 	NotBefore: number, -- เริ่มก่อนเวลานี้ไม่ได้ = ตอนที่ raid ก่อนหน้าจบตามเวลาในเกม
 	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
 	EndTick: number?, -- nil = ยังรบอยู่
-	IsPractice: boolean, -- ซ้อมกับฐานตัวเอง ไม่มีรางวัล
+	IsPractice: boolean, -- ซ้อมกับฐานตัวเอง ไม่มีรางวัลและไม่เสียทหาร
 	Result: Simulation.Result?, -- ผลที่ server คิดเอง; nil = ยังคิดไม่เสร็จ
 }
 
@@ -55,6 +55,7 @@ function BattleService.new()
 
 	-- Dependencies
 	self._PlayerDataService = nil
+	self._TroopService = nil
 	return self
 end
 
@@ -134,6 +135,11 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		return
 	end
 
+	if not match.IsPractice and not self._TroopService:Use(player, unitEnum) then
+		warn(`[BattleService] {player.Name} no longer owns unit {unitEnum}`)
+		return
+	end
+
 	match.StartTime = startTime(match)
 	troop.TroopCount -= 1
 	table.insert(match.Deployments, {
@@ -167,6 +173,7 @@ function BattleService:EndRaid(player: Player, tick: number)
 
 	local endTick = math.clamp(tick, lastDeployTick(match), latestTick(match))
 	match.EndTick = endTick
+	self._TroopService:Sync(player)
 	self._raidFreeAt[player] = startTime(match) + endTick / Simulation.TICKS_PER_SECOND
 
 	local result = replay(match, endTick)
@@ -201,6 +208,7 @@ function BattleService:Init()
 		warn("[BattleService] ❌ ERROR: PlayerDataService not found in ServiceLocator")
 		return
 	end
+	self._TroopService = ServiceLocator:Get("TroopService")
 end
 
 function BattleService:Start()

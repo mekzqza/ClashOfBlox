@@ -33,6 +33,7 @@ local ResourceService = require(Economy.ResourceService).new()
 local Match = Gameplay:FindFirstChild("Match")
 local BattleService = require(Match.BattleService).new()
 local RaidService = require(Match.RaidService).new()
+local TroopService = require(Match.TroopService).new()
 
 local TIMEOUTS = {
 	ServiceInit = 15,
@@ -111,6 +112,7 @@ Promise
 		ServiceLocator:Register("BuildingService", BuildingService)
 		ServiceLocator:Register("BattleService", BattleService)
 		ServiceLocator:Register("RaidService", RaidService)
+		ServiceLocator:Register("TroopService", TroopService)
 
 		ServiceLocator:Register("ResourceService", ResourceService)
 	end)
@@ -139,6 +141,7 @@ Promise
 		return Promise.all({
 			initService(BattleService, "BattleService"),
 			initService(RaidService, "RaidService"),
+			initService(TroopService, "TroopService"),
 			initService(GridService, "GridService"),
 			initService(BuildingService, "BuildingService"),
 		}):timeout(TIMEOUTS.LayerInit)
@@ -169,6 +172,7 @@ Promise
 		return Promise.all({
 			startService(BattleService, "BattleService"),
 			startService(RaidService, "RaidService"),
+			startService(TroopService, "TroopService"),
 			startService(GridService, "GridService"),
 			startService(BuildingService, "BuildingService"),
 		}):timeout(TIMEOUTS.LayerStart)

@@ -5,6 +5,8 @@ local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local UnitConfig = {}
 
 export type UnitLevelData = {
+	TrainCost: number, -- ต่อตัว จ่ายเป็น Army.RESOURCE
+	TrainTime: number, -- วินาทีต่อตัว
 	UpgradeCost: number,
 	UpgradeTime: number,
 	MaxHp: number,
@@ -25,6 +27,8 @@ local Units = {
 		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		AnimationId = {},
 		[1] = {
+			TrainCost = 5,
+			TrainTime = 2,
 			UpgradeCost = 50,
 			UpgradeTime = 5,
 			MaxHp = 100,
@@ -40,6 +44,8 @@ local Units = {
 		--   ตอนนี้ใช้ id เดียวกับ Goblin ไปก่อน
 		AnimationId = {},
 		[1] = {
+			TrainCost = 10,
+			TrainTime = 4,
 			UpgradeCost = 100,
 			UpgradeTime = 10,
 			MaxHp = 200,
@@ -55,6 +61,8 @@ local Units = {
 			[2] = "rbxassetid://125749145", -- Moving
 		},
 		[1] = {
+			TrainCost = 15,
+			TrainTime = 6,
 			UpgradeCost = 150,
 			UpgradeTime = 15,
 			MaxHp = 300,

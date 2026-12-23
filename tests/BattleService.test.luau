@@ -16,6 +16,14 @@ local function setup(): any
 	h:mock("ReplicatedStorage.SystemsShared.EventBus", {})
 	local service = h:require("ServerScriptService.Services.GamePlay.Match.BattleService").new()
 	service.paid = { Crystals = 0, Aethers = 0 }
+	service.used, service.owned = 0, math.huge
+	service._TroopService = {
+		Use = function()
+			service.used += 1
+			return service.used <= service.owned
+		end,
+		Sync = function() end,
+	}
 	service._PlayerDataService = {
 		Increment = function(_, _, key: string, amount: number)
 			service.paid[key] += amount
@@ -115,6 +123,18 @@ testkit.test("ซ้อมได้ดาว แต่ไม่ได้รา�
 	service:EndRaid(PLAYER, 200)
 	testkit.eq(match.Result.Stars, 3)
 	testkit.eq(service.paid.Crystals, 0)
+	testkit.eq(service.used, 0, "ซ้อมไม่เสียทหาร")
+end)
+
+testkit.test("วางได้เฉพาะทหารที่ยังมีอยู่จริง", function()
+	local service = setup()
+	service.owned = 1
+	local match = startRaid(service)
+	service:DeployTroop(PLAYER, GOBLIN, 5, 5, 0)
+	service:DeployTroop(PLAYER, GOBLIN, 5, 5, 0)
+	testkit.eq(#match.Deployments, 1)
+	service:DeployTroop(PLAYER, 99, 5, 5, 0) -- ถูกปฏิเสธก่อน ต้องไม่ไปหักทหาร
+	testkit.eq(service.used, 2)
 end)
 
 testkit.test("แค่ดูฐานแล้วออก = ไม่มีการรบค้าง", function()
