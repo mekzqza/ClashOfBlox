@@ -100,7 +100,7 @@ function BuildingPanelVisualize:Start()
 			self:_select(nil)
 		end
 	end)
-	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function()
+	EventBus:On(Events.LOCAL_MODE_CHANGED, function()
 		self:_select(nil)
 	end)
 end

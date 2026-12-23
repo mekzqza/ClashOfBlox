@@ -22,6 +22,8 @@ export type PlayerData = {
 	Crystals: number,
 	Aethers: number,
 	Gems: number,
+	Name: string, -- ชื่อล่าสุด ให้คนอื่นเห็นแม้เจ้าของออฟไลน์
+	Trophies: number,
 	Level: number,
 	Experience: number, -- ที่สะสมได้ใน Level ปัจจุบัน
 	ObstacleAt: number,
@@ -77,6 +79,8 @@ function PlayerDataService.new()
 		Crystals = 500,
 		Aethers = 500,
 		Gems = 0,
+		Name = "",
+		Trophies = 0,
 		Level = 1,
 		Experience = 0,
 		ObstacleAt = 0, -- เวลาที่ต้นไม้/หินงอกล่าสุด; 0 = ยังไม่เคย จะได้มาครบชุดทันที
@@ -92,6 +96,7 @@ function PlayerDataService.new()
 		Crystals = { type = "number", min = 0, max = 99999999 },
 		Aethers = { type = "number", min = 0, max = 99999999 },
 		Gems = { type = "number", min = 0, max = 99999999 },
+		Trophies = { type = "number", min = 0, max = 99999999 },
 		Level = { type = "number", min = 1, max = 100 },
 		Experience = { type = "number", min = 0, max = 99999999 },
 	} :: { [string]: { type: string, min: number?, max: number? } }
@@ -154,7 +159,7 @@ function PlayerDataService:_loadPlayerProfile(player: Player)
 
 	self._LoadingPlayers[userId] = true
 
-	local profile = self._ProfileStore:LoadProfileAsync(profileKey, "ForceLoad")
+	local profile: any = self._ProfileStore:LoadProfileAsync(profileKey, "ForceLoad")
 
 	if not player or not player.Parent then
 		if profile then
@@ -186,6 +191,7 @@ function PlayerDataService:_loadPlayerProfile(player: Player)
 		end
 	end)
 
+	profile.Data.Name = player.Name
 	self._Profiles[userId] = profile
 	self._LoadingPlayers[userId] = nil
 
@@ -358,6 +364,7 @@ function PlayerDataService:ResetAllData(player: Player): boolean
 
 	local newData = self:_deepClone(self._DEFAULT_DATA)
 	newData._version = self._DATA_VERSION
+	newData.Name = player.Name
 
 	profile.Data = newData
 	-- ส่งใหม่ทั้งก้อน หน้าจอจึงวาดใหม่หมดเหมือนเพิ่งเข้าเกม

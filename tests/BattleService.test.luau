@@ -10,7 +10,8 @@ local Harness = require("./harness")
 
 local GOBLIN, BARBARIAN, MINE = 1, 2, 10
 local FULL_TIME = 1200 -- tick ของแมตช์เต็มเวลา
-local PLAYER: any = { Name = "tester" }
+local PLAYER: any = { Name = "tester", UserId = 1 }
+local TARGET: any = { StarBonus = 100, Win = 30, Lose = 15 }
 
 local function setup(): any
 	local h = Harness.new()
@@ -26,6 +27,9 @@ local function setup(): any
 		Sync = function() end,
 	}
 	service._ExperienceService = { Add = function() end }
+	service.save = { Trophies = 100 }
+	service._PlayerDataService = testkit.dataService(service.save)
+	service._TrophyService = { Submit = function() end }
 	service._ResourceService = {
 		Add = function(_, _, resource: string, amount: number): number
 			service.paid[resource] += amount
@@ -39,7 +43,7 @@ local function startRaid(service: any, isPractice: boolean?): any
 	service:RegisterMatch(PLAYER, { m = { 10, 10, MINE, 1, 0, 0 } }, {
 		{ UnitEnum = GOBLIN, TroopCount = 2, TroopLevel = 1 },
 		{ UnitEnum = BARBARIAN, TroopCount = 1, TroopLevel = 1 },
-	}, isPractice == true)
+	}, if isPractice then nil else TARGET)
 	return service._PlayerInmatch[PLAYER]
 end
 
@@ -104,6 +108,7 @@ testkit.test(
 		testkit.eq(service.paid.Aethers, 300)
 		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(service.paid.Crystals, 300, "จ่ายครั้งเดียวต่อ raid")
+		testkit.eq(service.save.Trophies, 130)
 
 		match = startRaid(service)
 		match.NotBefore = 0
@@ -113,6 +118,7 @@ testkit.test(
 		testkit.eq(match.Result.Stars, 0)
 		testkit.eq(match.Result.DestroyedPercent, 0)
 		testkit.eq(service.paid.Crystals, 300, "0 ดาว = ไม่ได้อะไร")
+		testkit.eq(service.save.Trophies, 115)
 	end
 )
 
@@ -125,6 +131,7 @@ testkit.test("ซ้อมได้ดาว แต่ไม่ได้รา�
 	testkit.eq(match.Result.Stars, 3)
 	testkit.eq(service.paid.Crystals, 0)
 	testkit.eq(service.used, 0, "ซ้อมไม่เสียทหาร")
+	testkit.eq(service.save.Trophies, 100)
 end)
 
 testkit.test("วางได้เฉพาะทหารที่ยังมีอยู่จริง", function()
@@ -153,7 +160,7 @@ testkit.test("ยิง raid รัวๆ ไม่ได้รางวัล�
 		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
 		service:EndRaid(PLAYER, FULL_TIME)
 		ticks += match.EndTick or 0
-		service:RegisterMatch(PLAYER, {}, {}, false)
+		service:RegisterMatch(PLAYER, {}, {}, TARGET)
 		service:EndRaid(PLAYER, 0) -- แวะดูฐานคั่น ต้องไม่ล้างคิวเวลา
 	end
 	testkit.ok(

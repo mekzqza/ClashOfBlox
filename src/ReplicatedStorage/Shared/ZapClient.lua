@@ -141,6 +141,9 @@ if not RunService:IsRunning() then
 		C2S_TROOP_ACTION = table.freeze({
 			Fire = noop
 		}),
+		C2S_REQUEST_LEADERBOARD = table.freeze({
+			Fire = noop
+		}),
 		C2S_REQUEST_FINDING_RAID = table.freeze({
 			Fire = noop
 		}),
@@ -286,10 +289,16 @@ local returns = {
 			buffer.writeu8(outgoing_buff, bool_2_pos_1, bool_2)
 		end,
 	},
-	C2S_REQUEST_FINDING_RAID = {
+	C2S_REQUEST_LEADERBOARD = {
 		Fire = function()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
+		end,
+	},
+	C2S_REQUEST_FINDING_RAID = {
+		Fire = function()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
 		end,
 	},
 	C2S_RAID_ENDED = {
@@ -297,7 +306,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 9)
 			alloc(2)
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
 		end,
@@ -340,7 +349,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
 			alloc(1)

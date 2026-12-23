@@ -32,12 +32,15 @@ local names = {
 	"C2S_DEPLOY_TROOP",
 	"C2S_RAID_ENDED",
 	"LOCAL_DEPLOY_UNIT",
+	"LOCAL_RAID_FOUND", -- ฐานคู่ต่อสู้มาแล้วและเรายังรออยู่; ข้อมูลเดียวกับ S2C_FOUND_RAID_TARGET
 	"LOCAL_RAID_ENDED",
+	"C2S_REQUEST_LEADERBOARD",
+	"S2C_LEADERBOARD", -- { Entries = { { UserId, Name, Trophies } } }
 
 	-- หน้าจอ
 	"S2C_NOTICE", -- { Text } ข้อความสั้นๆ บอกผู้เล่น เช่นเหตุผลที่ server ไม่ทำตามคำขอ
 	"LOCAL_TOGGLE_UI",
-	"LOCAL_MODE_CHANGED",
+	"LOCAL_MODE_CHANGED", -- "Raid" = ออกจากบ้านไปดูฐานคนอื่น, "OwnHome" = กลับบ้าน
 	"LOCAL_GROUND_TAP",
 }
 

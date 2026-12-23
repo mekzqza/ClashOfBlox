@@ -516,14 +516,12 @@ function BuildingController:Start()
 		self:_confirmMove()
 	end)
 
-	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function()
-		self:_stopPlacement()
-		self:HideAllBuilding()
-	end)
-
 	EventBus:On(Events.LOCAL_MODE_CHANGED, function(mode)
 		if mode == "OwnHome" then
 			self:ShowAllBuilding()
+		else
+			self:_stopPlacement()
+			self:HideAllBuilding()
 		end
 	end)
 

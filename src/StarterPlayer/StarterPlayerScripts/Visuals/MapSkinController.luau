@@ -110,6 +110,11 @@ function MapSkinController:Start()
 			draw()
 		end
 	end)
+	-- ฐานคนอื่นใช้ skin ของเขา
+	EventBus:On(Events.LOCAL_RAID_FOUND, function(data)
+		self:_setupMapSkin(GameEnum:GetMapSkinById(data.MapSkin))
+	end)
+	EventBus:On(Events.LOCAL_RAID_ENDED, draw)
 end
 
 return MapSkinController.new()

@@ -77,11 +77,10 @@ function BattleController.new()
 	self._unitFacing = {} :: { [string]: Vector3 }
 	self._runServiceConnection = nil :: RBXScriptConnection?
 
-	self._isFindingRaid = false
-	self._isRaidStarted = false
-	self._isRaiding = false
+	self._isAway = false -- ออกจากบ้านแล้ว: กำลังหา ดูฐาน หรือรบอยู่
+	self._raid = nil :: any -- ข้อมูลฐานที่ server ส่งมา; nil = ยังรออยู่
+	self._isRaiding = false -- วางทหารตัวแรกแล้ว
 	self._macthConnection = nil
-	self._matchStartTime = 0 :: number
 
 	self._isReady = false
 	self._onReadyCallback = nil :: ((BasePart) -> ())?
@@ -170,7 +169,30 @@ function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simul
 end
 
 function BattleController:CanDeploy(gridX: number, gridZ: number): boolean
-	return Simulation.CanDeploy(self._state, gridX, gridZ)
+	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ)
+end
+
+-- ── สิ่งที่หน้าจออ่านไปแสดง ──────────────────────────────────────
+function BattleController:IsAway(): boolean
+	return self._isAway
+end
+
+function BattleController:GetRaid(): any
+	return self._raid
+end
+
+-- nil = ยังไม่เริ่มสู้
+export type Progress = { SecondsLeft: number, Stars: number, DestroyedPercent: number }
+function BattleController:GetProgress(): Progress?
+	if not self._isRaiding then
+		return nil
+	end
+	local result = Simulation.GetResult(self._state, "GiveUp")
+	return {
+		SecondsLeft = (Simulation.MATCH_TICKS - self._state.Tick) / Simulation.TICKS_PER_SECOND,
+		Stars = result.Stars,
+		DestroyedPercent = result.DestroyedPercent,
+	}
 end
 
 EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.SimEvent)
@@ -246,8 +268,6 @@ EventHandler[Simulation.EVENT.Unit_Died] = function(self, event: Simulation.SimE
 end
 
 function BattleController:StartRiding()
-	EventBus:Emit(Events.LOCAL_MODE_CHANGED, "Raid")
-
 	self._isRaiding = true
 
 	self._runServiceConnection = RunService.Heartbeat:Connect(function(deltaTime: number)
@@ -361,14 +381,17 @@ function BattleController:MatchEnd(reason: Simulation.EndReason)
 	local result = if self._isRaiding then Simulation.GetResult(self._state, reason) else nil
 
 	EventBus:Emit(Events.C2S_RAID_ENDED, { Tick = self._state.Tick })
+	self:_clearBase()
+	self._isAway = false
+	EventBus:Emit(Events.LOCAL_RAID_ENDED, result)
+	EventBus:Emit(Events.LOCAL_MODE_CHANGED, "OwnHome")
+end
 
-	self._isFindingRaid = false
+-- เก็บฐานคู่ต่อสู้และทหารออกจากจอ
+function BattleController:_clearBase()
+	self._raid = nil
 	self._isRaiding = false
-	self._isRaidStarted = false
-
-	if self._macthConnection then
-		self._macthConnection = nil
-	end
+	self._macthConnection = nil
 	self._state = Simulation.NewState({})
 	self._buildings = {}
 	self._unitVisuals = {}
@@ -379,30 +402,65 @@ function BattleController:MatchEnd(reason: Simulation.EndReason)
 		self._runServiceConnection:Disconnect()
 		self._runServiceConnection = nil
 	end
-
-	-- ในอนาคตจะทำ unit polling
-	if self._unitModels then
-		for _, model in self._unitModels do
-			if model and model.Parent then
-				self._UnitController:RecycleUnit(model)
-			end
-		end
-		self._unitModels = {}
+	for _, model in self._unitModels do
+		self._UnitController:RecycleUnit(model)
 	end
-
-	if self._buildingModels then
-		for _, model in self._buildingModels do
-			if model and model.Parent then
-				model:Destroy()
-				warn("[BattleController] Destroying building model: " .. model.Name)
-			end
-		end
-		self._buildingModels = {}
+	self._unitModels = {}
+	for _, model in self._buildingModels do
+		model:Destroy()
 	end
+	self._buildingModels = {}
+end
 
-	self._matchStartTime = 0
-	EventBus:Emit(Events.LOCAL_RAID_ENDED, result)
-	EventBus:Emit(Events.LOCAL_MODE_CHANGED, "OwnHome")
+-- ออกจากบ้านไปหาคู่ต่อสู้ หรือเปลี่ยนคู่ถ้ายังไม่เริ่มสู้
+function BattleController:Next()
+	if self._isAway and not self._raid or self._isRaiding then
+		return -- กำลังหาอยู่ หรือเริ่มสู้ไปแล้ว
+	end
+	self:_clearBase()
+	if not self._isAway then
+		self._isAway = true
+		EventBus:Emit(Events.LOCAL_MODE_CHANGED, "Raid")
+	end
+	EventBus:Emit(Events.C2S_REQUEST_FINDING_RAID)
+end
+
+-- เอาฐานคู่ต่อสู้ขึ้นจอและเข้าการจำลอง
+function BattleController:_showBase(data: any)
+	self._raid = data
+	local buildings = data.Buildings
+
+	local buildingStates: { Simulation.BuildingState } = {}
+	for buildingId, buildingdata in buildings do
+		local building = Simulation.RegisterBuilding(
+			buildingId,
+			buildingdata[CONFIG.KEYSTORE["Gridx"]],
+			buildingdata[CONFIG.KEYSTORE["Gridz"]],
+			buildingdata[CONFIG.KEYSTORE["BuildingEnum"]],
+			buildingdata[CONFIG.KEYSTORE["BuildingLevel"]],
+			buildingdata[CONFIG.KEYSTORE["EndTime"]],
+			buildingdata[CONFIG.KEYSTORE["LastCollectedTime"]]
+		)
+		if not building then
+			warn("[BattleController] Failed to register building with ID: " .. buildingId)
+			continue
+		end
+
+		self._buildings[buildingId] = building
+		table.insert(buildingStates, building)
+	end
+	self._state = Simulation.NewState(buildingStates)
+
+	-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
+	for _, building in buildingStates do
+		local model = self._BuildingController:CreateModel(buildings[building.BuildingId])
+		if model then
+			model.Name = building.BuildingId
+			model.Parent = self._BattleFolder
+			self._buildingModels[building.BuildingId] = model
+		end
+	end
+	EventBus:Emit(Events.LOCAL_RAID_FOUND, data)
 end
 
 function BattleController:Init()
@@ -414,52 +472,8 @@ end
 
 function BattleController:Start()
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
-		if not data then
-			warn("[BattleController] No player data received (timeout)")
-			return
-		end
-
-		local Mapskin = data.MapSkin
-		if not Mapskin then
-			warn("[BattleController] No map skin data found for player")
-			return
-		end
-
-		local buildings = data.Buildings
-		if not buildings then
-			warn("[BattleController] No building data found for player")
-			return
-		end
-
-		local buildingStates: { Simulation.BuildingState } = {}
-		for buildingId, buildingdata in buildings do
-			local building = Simulation.RegisterBuilding(
-				buildingId,
-				buildingdata[CONFIG.KEYSTORE["Gridx"]],
-				buildingdata[CONFIG.KEYSTORE["Gridz"]],
-				buildingdata[CONFIG.KEYSTORE["BuildingEnum"]],
-				buildingdata[CONFIG.KEYSTORE["BuildingLevel"]],
-				buildingdata[CONFIG.KEYSTORE["EndTime"]],
-				buildingdata[CONFIG.KEYSTORE["LastCollectedTime"]]
-			)
-			if not building then
-				warn("[BattleController] Failed to register building with ID: " .. buildingId)
-				continue
-			end
-
-			self._buildings[buildingId] = building
-			table.insert(buildingStates, building)
-		end
-		self._state = Simulation.NewState(buildingStates)
-
-		-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
-		for _, building in buildingStates do
-			local model = self._BuildingController:CreateModel(buildings[building.BuildingId])
-			if model then
-				model.Name = building.BuildingId
-				model.Parent = self._BattleFolder
-				self._buildingModels[building.BuildingId] = model
-			end
+		if self._isAway and not self._raid then
+			self:_showBase(data)
 		end
 	end)
 
@@ -507,17 +521,14 @@ function BattleController:Start()
 
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
 		if targetWindow == "Test_Raid" then
-			-- ปุ่มยังกดได้ตอนดูฐานอยู่ กดซ้ำแล้วฐานตัวเองจะถูกยกซ่อนสองรอบแต่ลงมารอบเดียว
-			if self._isFindingRaid then
-				return
-			end
 			-- ไม่มีทหาร: TroopTrainingVisualize เปิดหน้าฝึกให้แทน
 			local troops = self._PlayerDataController:Get("Troops") or {}
 			if not next(Army.CountReady(troops, workspace:GetServerTimeNow())) then
 				return
 			end
-			self._isFindingRaid = true
-			EventBus:Emit(Events.C2S_REQUEST_FINDING_RAID)
+			if not self._isAway then
+				self:Next()
+			end
 		end
 	end)
 end

@@ -63,6 +63,12 @@ event C2S_TROOP_ACTION = {
     }
 }
 
+event C2S_REQUEST_LEADERBOARD = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+}
+
 event C2S_REQUEST_FINDING_RAID = {
     from: Client,
     type: Reliable,
