@@ -8,7 +8,9 @@ local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
+local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 
 local Events = require(ReplicatedStorage.Shared.Events)
@@ -31,6 +33,7 @@ export type MatchData = {
 	State: Simulation.State, -- ฐาน ณ ตอนที่ส่งให้ client เจ้าของย้ายตึกทีหลังไม่มีผล
 	Troops: { [number]: TroopEntry }, -- key = UnitEnum, TroopCount = ที่ยังไม่ได้วาง
 	Deployments: { Simulation.Deployment },
+	NotBefore: number, -- เริ่มก่อนเวลานี้ไม่ได้ = ตอนที่ raid ก่อนหน้าจบตามเวลาในเกม
 	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
 	EndTick: number?, -- nil = ยังรบอยู่
 	Result: Simulation.Result?, -- ผลที่ server คิดเอง; nil = ยังคิดไม่เสร็จ
@@ -47,14 +50,23 @@ BattleService.__index = BattleService
 function BattleService.new()
 	local self = setmetatable({}, BattleService)
 	self._PlayerInmatch = {} :: { [Player]: MatchData }
+	self._raidFreeAt = {} :: { [Player]: number }
+
+	-- Dependencies
+	self._PlayerDataService = nil
 	return self
+end
+
+-- ต่อคิวจาก raid ก่อนหน้า: EARLY_SECONDS จึงใช้ได้ครั้งเดียว ไม่ใช่ได้ฟรีทุก raid แล้วยิงรัวๆ เอารางวัล
+local function startTime(match: MatchData): number
+	return match.StartTime or math.max(os.clock(), match.NotBefore)
 end
 
 -- tick มากสุดที่ client เล่นไปถึงได้จริง ณ ตอนนี้ (กันเร่งแมตช์ 20 วินาทีให้จบทันที)
 -- ponytail: เช็คแค่ฝั่งเร็วเกิน; ฝั่งช้าแยกไม่ออกจากเครื่องที่ fps ต่ำ ถ้ามีคนหยุดเวลาคิดค่อยเพิ่มเส้นตาย
 local function latestTick(match: MatchData): number
-	local elapsed = if match.StartTime then os.clock() - match.StartTime else 0
-	return math.min(Simulation.MATCH_TICKS, (elapsed + CONFIG.EARLY_SECONDS) * Simulation.TICKS_PER_SECOND // 1)
+	local elapsed = os.clock() - startTime(match)
+	return math.clamp((elapsed + CONFIG.EARLY_SECONDS) * Simulation.TICKS_PER_SECOND // 1, 0, Simulation.MATCH_TICKS)
 end
 
 local function lastDeployTick(match: MatchData): number
@@ -89,7 +101,12 @@ function BattleService:RegisterMatch(player: Player, buildings: { BuildingEntry 
 	end
 	state.TroopsLeft = total
 
-	self._PlayerInmatch[player] = { State = state, Troops = troopsByEnum, Deployments = {} }
+	self._PlayerInmatch[player] = {
+		State = state,
+		Troops = troopsByEnum,
+		Deployments = {},
+		NotBefore = self._raidFreeAt[player] or 0,
+	}
 end
 
 -- ยังไม่เช็คว่าช่องว่างไหม: ช่องของตึกที่พังไปแล้ววางได้ ซึ่งจะรู้ก็ตอนเล่นซ้ำถึง tick นั้น
@@ -110,7 +127,7 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		return
 	end
 
-	match.StartTime = match.StartTime or os.clock()
+	match.StartTime = startTime(match)
 	troop.TroopCount -= 1
 	table.insert(match.Deployments, {
 		Tick = tick,
@@ -143,16 +160,36 @@ function BattleService:EndRaid(player: Player, tick: number)
 
 	local endTick = math.clamp(tick, lastDeployTick(match), latestTick(match))
 	match.EndTick = endTick
+	self._raidFreeAt[player] = startTime(match) + endTick / Simulation.TICKS_PER_SECOND
+
 	local result = replay(match, endTick)
 	match.Result = result
 	print(
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
 	)
-	-- @TODO ขั้นต่อไป: จ่ายรางวัลจาก result นี้ (replay ใช้หลายเฟรม ผู้เล่นอาจออกไปแล้ว)
+	self:_payLoot(player, result.Stars)
+end
+
+function BattleService:_payLoot(player: Player, stars: number)
+	if stars <= 0 then
+		return
+	end
+	for _, loot in RaidConfig.LOOT_PER_STAR do
+		-- replay ใช้หลายเฟรม ผู้เล่นอาจออกไปแล้ว
+		if not self._PlayerDataService:Increment(player, loot.Resource, loot.Amount * stars) then
+			warn(`[BattleService] could not pay {player.Name} raid loot: {loot.Amount * stars} {loot.Resource}`)
+		end
+	end
 end
 
 function BattleService:Init()
 	if not guard:MarkInitialized() then
+		return
+	end
+
+	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	if not self._PlayerDataService then
+		warn("[BattleService] ❌ ERROR: PlayerDataService not found in ServiceLocator")
 		return
 	end
 end
@@ -177,6 +214,7 @@ function BattleService:Start()
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		self._PlayerInmatch[player] = nil
+		self._raidFreeAt[player] = nil
 	end)
 end
 

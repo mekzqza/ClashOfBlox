@@ -14,7 +14,15 @@ local PLAYER: any = { Name = "tester" }
 local function setup(): any
 	local h = Harness.new()
 	h:mock("ReplicatedStorage.SystemsShared.EventBus", {})
-	return h:require("ServerScriptService.Services.GamePlay.Match.BattleService").new()
+	local service = h:require("ServerScriptService.Services.GamePlay.Match.BattleService").new()
+	service.paid = { Crystals = 0, Aethers = 0 }
+	service._PlayerDataService = {
+		Increment = function(_, _, key: string, amount: number)
+			service.paid[key] += amount
+			return true
+		end,
+	}
+	return service
 end
 
 local function startRaid(service: any): any
@@ -83,13 +91,19 @@ testkit.test(
 		service:EndRaid(PLAYER, 200)
 		testkit.eq(match.Result.Reason, "AllDestroyed")
 		testkit.eq(match.Result.Stars, 3)
+		testkit.eq(service.paid.Crystals, 300)
+		testkit.eq(service.paid.Aethers, 300)
+		service:EndRaid(PLAYER, 200)
+		testkit.eq(service.paid.Crystals, 300, "จ่ายครั้งเดียวต่อ raid")
 
 		match = startRaid(service)
+		match.NotBefore = 0
 		service:DeployTroop(PLAYER, GOBLIN, 11, 11, 0) -- บนตัวตึก: ข้าม
 		match.StartTime -= 20
 		service:EndRaid(PLAYER, 200)
 		testkit.eq(match.Result.Stars, 0)
 		testkit.eq(match.Result.DestroyedPercent, 0)
+		testkit.eq(service.paid.Crystals, 300, "0 ดาว = ไม่ได้อะไร")
 	end
 )
 
@@ -98,6 +112,23 @@ testkit.test("แค่ดูฐานแล้วออก = ไม่มีก
 	startRaid(service)
 	service:EndRaid(PLAYER, 0)
 	testkit.isNil(service._PlayerInmatch[PLAYER])
+end)
+
+testkit.test("ยิง raid รัวๆ ไม่ได้รางวัลเพิ่ม", function()
+	local service = setup()
+	local ticks = 0
+	for _ = 1, 20 do
+		local match = startRaid(service)
+		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
+		service:EndRaid(PLAYER, 200)
+		ticks += match.EndTick or 0
+		service:RegisterMatch(PLAYER, {}, {})
+		service:EndRaid(PLAYER, 0) -- แวะดูฐานคั่น ต้องไม่ล้างคิวเวลา
+	end
+	testkit.ok(
+		ticks <= 31,
+		`20 raid ในพริบตาเดียวได้เวลาเล่นรวม {ticks} tick`
+	)
 end)
 
 process.exit(testkit.run())

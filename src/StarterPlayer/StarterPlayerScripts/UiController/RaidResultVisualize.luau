@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 
 local CONFIG = {
@@ -31,6 +32,7 @@ function RaidResultVisualize.new()
 	self._stars = nil :: TextLabel?
 	self._percent = nil :: TextLabel?
 	self._reason = nil :: TextLabel?
+	self._loot = nil :: TextLabel?
 	return self
 end
 
@@ -57,7 +59,7 @@ function RaidResultVisualize:Init()
 	frame.Active = true -- กันคลิกทะลุไปโดนตึกข้างหลัง
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
-	frame.Size = UDim2.fromOffset(320, 250)
+	frame.Size = UDim2.fromOffset(320, 280)
 	frame.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	frame.Parent = gui
 
@@ -77,9 +79,11 @@ function RaidResultVisualize:Init()
 	self._stars.RichText = true
 	self._percent = createLabel(frame, 3, 26, 20)
 	self._reason = createLabel(frame, 4, 22, 16)
+	self._loot = createLabel(frame, 5, 24, 18)
+	self._loot.TextColor3 = Color3.fromHex(CONFIG.STAR_ON)
 
 	local button = Instance.new("TextButton")
-	button.LayoutOrder = 5
+	button.LayoutOrder = 6
 	button.Size = UDim2.fromOffset(160, 40)
 	button.BackgroundColor3 = Color3.fromRGB(76, 160, 80)
 	button.Font = Enum.Font.GothamBold
@@ -108,6 +112,14 @@ function RaidResultVisualize:Show(result: Simulation.Result)
 	self._stars.Text = `<font color="{CONFIG.STAR_ON}">{on}</font><font color="{CONFIG.STAR_OFF}">{off}</font>`
 	self._percent.Text = `{result.DestroyedPercent}% destroyed`
 	self._reason.Text = CONFIG.REASON_TEXT[result.Reason]
+
+	-- แค่แสดงผล เงินจริง server เป็นคนจ่าย
+	local loot = {}
+	for _, entry in RaidConfig.LOOT_PER_STAR do
+		table.insert(loot, `+{entry.Amount * result.Stars} {entry.Resource}`)
+	end
+	self._loot.Text = table.concat(loot, "   ")
+	self._loot.Visible = result.Stars > 0
 	self._gui.Enabled = true
 end
 
