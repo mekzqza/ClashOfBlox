@@ -136,7 +136,8 @@ function Simulation.RegisterBuilding(
 	endTime: number,
 	lastCollectedTime: number
 ): BuildingState?
-	local buildingData = BuildingConfig:GetBuildingDataByEnum(buildingEnum, buildingLevel)
+	-- กำลังสร้างครั้งแรก (level 0) แข็งแรงเท่า level 1; กำลังสร้างหรืออัปเกรด = ยิงไม่ได้
+	local buildingData = BuildingConfig:GetBuildingDataByEnum(buildingEnum, math.max(buildingLevel, 1))
 	if not buildingData then
 		warn("Building data not found for buildingEnum: " .. buildingEnum .. ", level: " .. buildingLevel)
 		return nil
@@ -166,7 +167,7 @@ function Simulation.RegisterBuilding(
 			Length = dimensions.Length,
 		},
 
-		Damage = buildingData.Damage or 0,
+		Damage = if (endTime or 0) == 0 then buildingData.Damage or 0 else 0,
 		Range = buildingData.FireRange or 0,
 		AttackCooldown = buildingData.AttackCooldown or 0,
 		CooldownLeft = 0,

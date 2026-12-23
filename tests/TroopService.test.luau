@@ -15,7 +15,7 @@ local function setup(aethers: number): (any, any)
 	local h = Harness.new()
 	h:mock("ReplicatedStorage.SystemsShared.EventBus", { Emit = function() end })
 	local service = h:require("ServerScriptService.Services.GamePlay.Match.TroopService").new()
-	local data: any = { Aethers = aethers, Troops = {} }
+	local data: any = { Aethers = aethers, Troops = {}, PlayerBuildings = { camp = { 0, 0, 7, 1, 0, 0 } } }
 	service._PlayerDataService = testkit.dataService(data)
 	return service, data
 end

@@ -3,13 +3,18 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local TownHallConfig = require(ReplicatedStorage.Shared.TownHallConfig)
+local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Events = require(ReplicatedStorage.Shared.Events)
 
 local CONFIG = {
 	START_LEVEL = 1,
 	CANNOT_AFFORD_COLOR = Color3.fromRGB(255, 80, 80),
+	PLACEHOLDER_SIZE = Vector3.new(8, 5, 8), -- รูปในการ์ดของตึกที่ยังไม่มีโมเดล
 }
 
 local ShopVisualize = {}
@@ -21,7 +26,7 @@ function ShopVisualize.new()
 	self._StructureModel = nil
 
 	--Cache
-	self._costLabels = {} :: { [string]: { label: TextLabel, color: Color3 } }
+	self._cards = {} :: { [string]: { cost: TextLabel, color: Color3, name: TextLabel } }
 	self._CardConn = {} :: { [string]: { MainButton: RBXScriptConnection, DetailBtn: RBXScriptConnection } }
 
 	-- Ui
@@ -63,20 +68,35 @@ local function setupBuildingViewport(viewPort: ViewportFrame, modelTemplate: Mod
 	camera.CFrame = CFrame.lookAt(boundsCF.Position + offset, boundsCF.Position)
 end
 
-function ShopVisualize:_canAfford(buildingType: string): boolean
+-- nil = ซื้อได้, ไม่งั้นคืนเหตุผล (server ตรวจซ้ำอีกครั้งตอนวางจริง)
+function ShopVisualize:_whyNot(buildingType: string): string?
+	local buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
+	local count = BaseStats.Count(buildings, buildingType)
+	local nexusNeeded = TownHallConfig.NexusNeeded(buildingType, count + 1, CONFIG.START_LEVEL)
+	if not nexusNeeded then
+		return "You can't build more of these"
+	elseif nexusNeeded > BaseStats.LevelOf(buildings, "Nexus") then
+		return `You need a level {nexusNeeded} Nexus first`
+	end
 	local cost = BuildingConfig:GetUpgradeCost(GameEnum:GetBuildingTypeIdByName(buildingType), CONFIG.START_LEVEL)
-	return cost ~= nil and (self._PlayerDataController:Get(cost.Resource) or 0) >= cost.Amount
+	if not cost or (self._PlayerDataController:Get(cost.Resource) or 0) < cost.Amount then
+		return `Not enough {if cost then cost.Resource else "money"}`
+	end
+	return nil
 end
 
--- ราคาที่จ่ายไม่ไหวเป็นสีแดง
-function ShopVisualize:_refreshCosts()
-	for buildingType, cost in self._costLabels do
-		cost.label.TextColor3 = if self:_canAfford(buildingType) then cost.color else CONFIG.CANNOT_AFFORD_COLOR
+-- ซื้อไม่ได้ราคาเป็นสีแดง; หลังชื่อคือจำนวนที่มี/ที่มีได้
+function ShopVisualize:_refreshCards()
+	local buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
+	local nexusLevel = BaseStats.LevelOf(buildings, "Nexus")
+	for buildingType, card in self._cards do
+		card.cost.TextColor3 = if self:_whyNot(buildingType) then CONFIG.CANNOT_AFFORD_COLOR else card.color
+		local count, max = BaseStats.Count(buildings, buildingType), TownHallConfig.MaxCount(buildingType, nexusLevel)
+		card.name.Text = `{buildingType} {count}/{max}`
 	end
 end
 
--- ไม่มีโมเดลใน Studio ก็ยังซื้อได้ แค่ไม่มีรูปตัวอย่าง
-function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model?)
+function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model)
 	local mainBtn = frameName:FindFirstChild("MainButton")
 	if not mainBtn then
 		warn(`[ShopVisualize] Cannot find MainButton ViewportFrame in {frameName.Name}`)
@@ -103,35 +123,28 @@ function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model
 	local Cost = costFrame:FindFirstChild("Cost") :: TextLabel
 	local currencryImmage = costFrame:FindFirstChild("Currencry") :: ImageLabel
 
-	if modelTemplate then
-		setupBuildingViewport(viewPort, modelTemplate)
-	end
+	setupBuildingViewport(viewPort, modelTemplate)
 
 	local nameContrainer = frameName:FindFirstChild("NameContainer")
 	local buildingName = nameContrainer:FindFirstChild("BuildingName") :: textLabel
 	local DetailBtn = nameContrainer:FindFirstChild("DetailBtn")
 
-	time.Text = tostring(buildingData.UpgradeTime) .. "s"
-	Cost.Text = tostring(buildingData.UpgradeCost)
-	buildingName.Text = frameName.Name
-	self._costLabels[frameName.Name] = { label = Cost, color = Cost.TextColor3 }
+	time.Text = Ui.time(buildingData.UpgradeTime)
+	Cost.Text = Ui.number(buildingData.UpgradeCost)
+	self._cards[frameName.Name] = { cost = Cost, color = Cost.TextColor3, name = buildingName }
 
 	self._CardConn[frameName.Name] = {
 		MainButton = mainBtn.MouseButton1Click:Connect(function()
-			if not self:_canAfford(frameName.Name) then
+			local reason = self:_whyNot(frameName.Name)
+			if reason then
+				Ui.toast(reason)
 				return
 			end
-
-			EventBus:Emit(Events.LOCAL_TEST_BUILDING, frameName.Name)
-
-			--@TODO ปิดหน้าต่าง Shop หลังจากกดซื้อ
 			self._MainFrame.Visible = false
-
-			warn("Emitted event to test building: " .. frameName.Name)
+			EventBus:Emit(Events.LOCAL_TEST_BUILDING, frameName.Name)
 		end),
 		DetailBtn = DetailBtn.MouseButton1Click:Connect(function()
-			--@TODO logic Shop model Description
-			warn("Detail button clicked for " .. frameName.Name)
+			Ui.toast(buildingData.Description or frameName.Name)
 		end),
 	}
 end
@@ -140,6 +153,7 @@ function ShopVisualize:_getModelByName(frameName: string, level: number)
 	local lv = level or CONFIG.START_LEVEL
 	local modelFloder = self._StructureModel:FindFirstChild(frameName)
 	return modelFloder and modelFloder:FindFirstChild(tostring(lv))
+		or Placeholder.create(frameName, CONFIG.PLACEHOLDER_SIZE)
 end
 
 function ShopVisualize:_updateResourceDisplay(key: string, value: number)
@@ -176,7 +190,25 @@ function ShopVisualize:Init()
 	end
 end
 
+-- ตึกที่ซื้อได้แต่ยังไม่มีการ์ดใน Studio ได้การ์ดที่ถอดแบบจากใบแรก
+function ShopVisualize:_addMissingCards()
+	local template = self._BuildingContrainer:FindFirstChildWhichIsA("Frame")
+	local buildingEnum = 1
+	while template and GameEnum:GetBuildingTypeById(buildingEnum) ~= "Unknown" do
+		local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
+		local isForSale = TownHallConfig.NexusNeeded(buildingType, 1, CONFIG.START_LEVEL) and buildingType ~= "Nexus"
+		if isForSale and not self._BuildingContrainer:FindFirstChild(buildingType) then
+			local card = template:Clone()
+			card.Name = buildingType
+			card.LayoutOrder = 100 + buildingEnum
+			card.Parent = self._BuildingContrainer
+		end
+		buildingEnum += 1
+	end
+end
+
 function ShopVisualize:Start()
+	self:_addMissingCards()
 	for _, frame in ipairs(self._BuildingContrainer:GetChildren()) do
 		if frame:IsA("Frame") then
 			self:_setupBuildingCard(frame, self:_getModelByName(frame.Name, CONFIG.START_LEVEL))
@@ -201,7 +233,7 @@ function ShopVisualize:Start()
 		elseif data.Key == "Gems" then
 			self:_updateResourceDisplay("Gems", data.Value)
 		end
-		self:_refreshCosts()
+		self:_refreshCards()
 	end)
 end
 

@@ -1,6 +1,6 @@
 --!strict
 --[[
-    ตึกของผู้เล่น: วาง ย้าย ก่อสร้างเสร็จ
+    ตึกของผู้เล่น: วาง ย้าย อัปเกรด ก่อสร้างเสร็จ
     server เป็นคนตัดสินทุกอย่างแล้วเขียนลงเซฟ PlayerDataService ส่งส่วนที่เปลี่ยนไปให้ client วาดตาม
 ]]
 local Players = game:GetService("Players")
@@ -11,6 +11,8 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local TownHallConfig = require(ReplicatedStorage.Shared.TownHallConfig)
 
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("BuildingService")
@@ -23,6 +25,7 @@ function BuildingService.new()
 	local self = setmetatable({}, BuildingService)
 	self._PlayerDataService = nil
 	self._GridService = nil
+	self._ResourceService = nil
 	return self
 end
 
@@ -68,33 +71,81 @@ function BuildingService:_canOccupy(
 	return true
 end
 
+-- กติการ่วมของการสร้างและอัปเกรด: Nexus, ช่าง, เงิน (หักเป็นขั้นสุดท้าย หลังผ่านทุกเงื่อนไขแล้ว)
+-- count = จำนวนตึกชนิดนี้ที่จะมี; คืนเวลาที่จะเสร็จ, nil = ไม่ได้ และบอกผู้เล่นแล้ว
+function BuildingService:_startWork(player: Player, buildingEnum: number, count: number, level: number): number?
+	local buildings = self:_buildings(player)
+	local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level)
+	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level)
+	local nexusNeeded = TownHallConfig.NexusNeeded(GameEnum:GetBuildingTypeById(buildingEnum), count, level)
+	if not data or not cost or not nexusNeeded then
+		self:_refuse(player, "That's the limit")
+		return nil
+	end
+	if nexusNeeded > BaseStats.LevelOf(buildings, "Nexus") then
+		self:_refuse(player, `You need a level {nexusNeeded} Nexus first`)
+		return nil
+	end
+	if BaseStats.BusyBuilders(buildings) >= BaseStats.Builders(buildings) then
+		self:_refuse(player, "All builders are busy")
+		return nil
+	end
+	if not self._PlayerDataService:Spend(player, cost.Resource, cost.Amount) then
+		return nil
+	end
+	return os.time() + data.UpgradeTime
+end
+
 function BuildingService:Place(player: Player, gridx: number, gridz: number, buildingEnum: number)
 	self:FinishDue(player)
-	local save: any = self._PlayerDataService:GetAll(player)
-	local levelData = BuildingConfig:GetBuildingDataByEnum(buildingEnum, 1)
-	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, 1)
-	if not save or not levelData or not cost or BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
-		warn(`[BuildingService] {player.Name} asked for building {buildingEnum}, which is not for sale`)
-		return
-	end
-
 	if not self:_canOccupy(player, gridx, gridz, buildingEnum) then
 		self:_refuse(player, "You can't build there")
 		return
 	end
-	if BaseStats.BusyBuilders(self:_buildings(player)) >= save.BuilderHutSlot then
-		self:_refuse(player, "All builders are busy")
-		return
-	end
-	-- หักเงินเป็นขั้นสุดท้าย หลังผ่านทุกเงื่อนไขแล้ว
-	if not self._PlayerDataService:Spend(player, cost.Resource, cost.Amount) then
+	local count = BaseStats.Count(self:_buildings(player), GameEnum:GetBuildingTypeById(buildingEnum))
+	local endTime = self:_startWork(player, buildingEnum, count + 1, 1)
+	if not endTime then
 		return
 	end
 
 	-- BuildingCount เดินหน้าอย่างเดียว id จึงไม่ซ้ำแม้ตึกเก่าถูกเอาออก
-	local number = save.BuildingCount + 1
+	local number = (self._PlayerDataService:Get(player, "BuildingCount") :: any) + 1
 	self._PlayerDataService:Set(player, "BuildingCount", number)
-	self:_save(player, `n{number}`, { gridx, gridz, buildingEnum, 0, os.time() + levelData.UpgradeTime, 0 })
+	self:_save(player, `n{number}`, { gridx, gridz, buildingEnum, 0, endTime, 0 })
+end
+
+-- ระหว่างอัปเกรดตึกยังเป็น level เดิม แต่ป้อมไม่ยิงและเหมืองไม่ผลิต
+function BuildingService:Upgrade(player: Player, buildingId: string)
+	self:FinishDue(player)
+	local record: BaseStats.Record? = self:_buildings(player)[buildingId]
+	if not record or record[FIELD.EndTime] ~= 0 then
+		return
+	end
+	local endTime = self:_startWork(player, record[FIELD.BuildingEnum], 1, record[FIELD.BuildingLevel] + 1)
+	if not endTime then
+		return
+	end
+
+	local mine = BaseStats.Mine(record, os.time())
+	if mine then
+		self._ResourceService:Collect(player, mine.CollectorType) -- ของที่ค้างอยู่จะได้ไม่หาย
+	end
+	local upgrading: BaseStats.Record = table.clone(self:_buildings(player)[buildingId] :: any)
+	upgrading[FIELD.EndTime] = endTime
+	self:_save(player, buildingId, upgrading)
+end
+
+function BuildingService:FinishNow(player: Player, buildingId: string)
+	local record: BaseStats.Record? = self:_buildings(player)[buildingId]
+	if not record or record[FIELD.EndTime] == 0 then
+		return
+	end
+	local now = os.time()
+	if self._PlayerDataService:Spend(player, "Gems", BaseStats.FinishPrice(record[FIELD.EndTime] - now)) then
+		local due = table.clone(record)
+		due[FIELD.EndTime] = now
+		self:_save(player, buildingId, BaseStats.Finish(due, now))
+	end
 end
 
 function BuildingService:Move(player: Player, buildingId: string, gridx: number, gridz: number)
@@ -117,16 +168,13 @@ end
 function BuildingService:FinishDue(player: Player)
 	local now = os.time()
 	for buildingId, record in self:_buildings(player) :: BaseStats.Buildings do
-		local endTime = record[FIELD.EndTime]
-		if endTime ~= 0 and now >= endTime then
-			local finished = table.clone(record)
-			finished[FIELD.BuildingLevel] = record[FIELD.BuildingLevel] + 1
-			finished[FIELD.EndTime] = 0
-			finished[FIELD.LastCollectedTime] = endTime -- เริ่มผลิตตั้งแต่วินาทีที่เสร็จ
+		local finished = BaseStats.Finish(record, now)
+		if finished then
 			self:_save(player, buildingId, finished)
-		elseif endTime == 0 and record[FIELD.LastCollectedTime] == 0 then
-			-- ตึกตั้งต้นของผู้เล่นใหม่: เริ่มนับการผลิตตั้งแต่เข้าเกมครั้งแรก
+		elseif (record[FIELD.EndTime] or 0) == 0 and (record[FIELD.LastCollectedTime] or 0) == 0 then
+			-- ตึกตั้งต้นของผู้เล่นใหม่ (หรือเซฟเก่าที่ยังไม่มีสองช่องนี้): เริ่มนับการผลิตตั้งแต่ตอนนี้
 			local started = table.clone(record)
+			started[FIELD.EndTime] = 0
 			started[FIELD.LastCollectedTime] = now
 			self:_save(player, buildingId, started)
 		end
@@ -140,6 +188,7 @@ function BuildingService:Init()
 
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
 	self._GridService = ServiceLocator:Get("GridService")
+	self._ResourceService = ServiceLocator:Get("ResourceService")
 end
 
 function BuildingService:Start()
@@ -153,6 +202,14 @@ function BuildingService:Start()
 
 	EventBus:On(Events.C2S_UPDATE_BUILDING_POSITION, function(data)
 		self:Move(data.Player, data.BuildingId, data.Gridx, data.Gridz)
+	end)
+
+	EventBus:On(Events.C2S_BUILDING_ACTION, function(data)
+		if data.Action == "Upgrade" then
+			self:Upgrade(data.Player, data.BuildingId)
+		elseif data.Action == "FinishNow" then
+			self:FinishNow(data.Player, data.BuildingId)
+		end
 	end)
 
 	task.spawn(function()

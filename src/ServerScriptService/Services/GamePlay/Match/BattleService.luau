@@ -77,7 +77,7 @@ function BattleService:RegisterMatch(
 )
 	local buildingStates: { Simulation.BuildingState } = {}
 	for buildingId, record in buildings do
-		-- nil = ตึกที่ยังสร้างไม่เสร็จ ฝั่ง client ก็ข้ามเหมือนกัน
+		-- nil = ไม่มีใน BuildingConfig ฝั่ง client ก็ข้ามเหมือนกัน
 		local building =
 			Simulation.RegisterBuilding(buildingId, record[1], record[2], record[3], record[4], record[5], record[6])
 		if building then
