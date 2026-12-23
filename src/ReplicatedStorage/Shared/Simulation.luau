@@ -491,7 +491,8 @@ end
 -- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (deployments ต้องเรียงตาม Tick)
 -- ผู้เรียกตั้ง state.TroopsLeft = จำนวนทหารทั้งกองทัพมาก่อน
 -- ถึง endTick แล้วยังไม่จบเอง = ผู้เล่นกดยอมแพ้ตรงนั้น
-function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number): Result
+-- afterTick ให้ server พักระหว่าง tick ได้ (sim เองไม่ yield)
+function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number, afterTick: (() -> ())?): Result
 	local nextDeploy = 1
 	while true do
 		while nextDeploy <= #deployments and deployments[nextDeploy].Tick <= state.Tick do
@@ -513,6 +514,9 @@ function Simulation.runMathc(state: State, deployments: { Deployment }, endTick:
 		local reason: EndReason? = Simulation.GetEndReason(state)
 		if reason then
 			return Simulation.GetResult(state, reason)
+		end
+		if afterTick then
+			afterTick()
 		end
 	end
 end
