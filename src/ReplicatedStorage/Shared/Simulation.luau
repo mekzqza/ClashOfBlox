@@ -488,12 +488,33 @@ function Simulation.GetResult(state: State, reason: EndReason): Result
 	return { Reason = reason, DestroyedPercent = percent, Stars = stars }
 end
 
--- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (nil = รายการวางทหารผิดกติกา)
+-- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (deployments ต้องเรียงตาม Tick)
 -- ผู้เรียกตั้ง state.TroopsLeft = จำนวนทหารทั้งกองทัพมาก่อน
 -- ถึง endTick แล้วยังไม่จบเอง = ผู้เล่นกดยอมแพ้ตรงนั้น
-function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number): Result?
-	-- TODO(human)
-	return nil
+function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number): Result
+	local nextDeploy = 1
+	while true do
+		while nextDeploy <= #deployments and deployments[nextDeploy].Tick <= state.Tick do
+			local deploy = deployments[nextDeploy]
+			nextDeploy += 1
+			-- วางผิดช่อง = เสียทหารตัวนั้นไปเฉยๆ ไม่ล้มทั้งแมตช์
+			if Simulation.CanDeploy(state, deploy.Position.GridX, deploy.Position.GridZ) then
+				Simulation.DeployUnit(state, deploy.UnitEnum, deploy.UnitLevel, deploy.Position)
+			end
+			if state.TroopsLeft then
+				state.TroopsLeft -= 1
+			end
+		end
+
+		if state.Tick >= endTick then
+			return Simulation.GetResult(state, "GiveUp")
+		end
+		Simulation.stepTick(state)
+		local reason: EndReason? = Simulation.GetEndReason(state)
+		if reason then
+			return Simulation.GetResult(state, reason)
+		end
+	end
 end
 
 return Simulation
