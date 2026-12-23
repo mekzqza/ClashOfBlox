@@ -11,6 +11,13 @@ local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("RaidService")
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 
+-- @TODO ใช้กองทัพจริงของผู้เล่นเมื่อมีระบบฝึกทหาร ตอนนี้ทุกคนได้ชุดเดียวกัน
+local TEST_ARMY = {
+	{ UnitEnum = 1, TroopCount = 10, TroopLevel = 1 },
+	{ UnitEnum = 2, TroopCount = 5, TroopLevel = 1 },
+	{ UnitEnum = 3, TroopCount = 20, TroopLevel = 1 },
+}
+
 local function MapTOArray(tbl: { [string]: any }): { [number]: any }
 	local arr = {}
 	for key, value in pairs(tbl) do
@@ -49,6 +56,7 @@ function RaidService:FoundTarget(player: Player)
 			Player = player,
 			Buildings = buildings,
 			MapSkin = mapSkin,
+			Troops = TEST_ARMY,
 		})
 	end)
 end

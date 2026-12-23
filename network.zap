@@ -63,6 +63,12 @@ event PlayerRequestPalceBulidings = {
     }
 }
 
+type TroopEntry = struct {
+    UnitEnum: u8,
+    TroopCount: u16,
+    TroopLevel: u8,
+}
+
 event FoundRaid = {
     from: Server,
     type: Reliable,
@@ -70,7 +76,28 @@ event FoundRaid = {
     data: struct {
         MapSkin: u8,
         Buildings: BuildingEntry[],
+        Troops: TroopEntry[],
+    }
+}
 
+event DeployTroop = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        UnitEnum: u8,
+        Gridx: u8,
+        Gridz: u8,
+        Tick: u16,
+    }
+}
+
+event RaidEnded = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Tick: u16,
     }
 }
 

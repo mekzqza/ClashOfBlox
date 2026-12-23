@@ -160,15 +160,19 @@ local DEPLOYS = {
 	{ 40, 1, 16, 5 },
 }
 
--- เล่นจนจบ แล้วคืนบันทึกของทุก tick (ตำแหน่ง/เลือด/เป้า/event ทั้งหมด)
-local function play(buildingOrder: { number }): (string, any)
-	local base = {
+local function newBase(): { any }
+	return {
 		building("a", MINE, 10, 20),
 		building("b", MINE, 20, 20),
 		building("t", TURRET, 15, 12),
 		building("n", NEXUS, 24, 30),
 		building("tree", TREE, 15, 25),
 	}
+end
+
+-- เล่นจนจบ แล้วคืนบันทึกของทุก tick (ตำแหน่ง/เลือด/เป้า/event ทั้งหมด)
+local function play(buildingOrder: { number }): (string, any, any)
+	local base = newBase()
 	local buildings = {}
 	for _, i in buildingOrder do
 		table.insert(buildings, base[i])
@@ -193,7 +197,32 @@ local function play(buildingOrder: { number }): (string, any)
 		end
 		reason = Simulation.GetEndReason(state)
 	until reason
-	return table.concat(log, "\n"), Simulation.GetResult(state, reason)
+	return table.concat(log, "\n"), Simulation.GetResult(state, reason), state
+end
+
+-- เล่นซ้ำจากรายการวางทหารอย่างเดียว แบบที่ server ทำ
+local function replay(deploys: { { number } }, endTick: number, army: number): (any, any)
+	local list = {}
+	for _, d in deploys do
+		table.insert(list, { Tick = d[1], UnitEnum = d[2], UnitLevel = 1, Position = { GridX = d[3], GridZ = d[4] } })
+	end
+	local state = Simulation.NewState(newBase())
+	state.TroopsLeft = army
+	return Simulation.runMathc(state, list, endTick), state
+end
+
+local function sameFight(state: any, expected: any)
+	testkit.eq(state.Tick, expected.Tick)
+	testkit.eq(#state.Units, #expected.Units)
+	for i, unit in state.Units do
+		local other = expected.Units[i]
+		testkit.eq(unit.Hp, other.Hp, unit.UnitId)
+		testkit.eq(unit.Position.GridX, other.Position.GridX, unit.UnitId)
+		testkit.eq(unit.Position.GridZ, other.Position.GridZ, unit.UnitId)
+	end
+	for i, b in state.Buildings do
+		testkit.eq(b.Hp, expected.Buildings[i].Hp, b.BuildingId)
+	end
 end
 
 testkit.test(
@@ -212,6 +241,48 @@ testkit.test(
 		end
 	end
 )
+
+testkit.test("runMathc ได้ผลเดียวกับที่ผู้เล่นเห็น", function()
+	local _, expected, live = play({ 1, 2, 3, 4, 5 })
+	local result, state = replay(DEPLOYS, live.Tick, #DEPLOYS)
+	sameFight(state, live)
+	testkit.eq(result.Reason, expected.Reason)
+	testkit.eq(result.Stars, expected.Stars)
+	testkit.eq(result.DestroyedPercent, expected.DestroyedPercent)
+end)
+
+testkit.test(
+	"runMathc ข้ามทหารที่วางผิดช่อง แต่ทหารตัวนั้นหายไปจากกองทัพ",
+	function()
+		local _, _, live = play({ 1, 2, 3, 4, 5 })
+		local cheated = {
+			{ 0, 1, 11, 21 }, -- บนตึก a
+			DEPLOYS[1],
+			DEPLOYS[2],
+			DEPLOYS[3],
+			{ 7, 1, 51, 0 }, -- นอกสนาม
+			DEPLOYS[4],
+			DEPLOYS[5],
+		}
+		local _, state = replay(cheated, live.Tick, #cheated)
+		sameFight(state, live)
+		testkit.eq(state.TroopsLeft, 0)
+	end
+)
+
+testkit.test("runMathc หยุดที่ endTick = ยอมแพ้", function()
+	local result, state = replay(DEPLOYS, 20, #DEPLOYS)
+	testkit.eq(result.Reason, "GiveUp")
+	testkit.eq(state.Tick, 20)
+	testkit.eq(#state.Units, 4, "ตัวที่วางตอน tick 40 ยังไม่ถูกวาง")
+	testkit.eq(replay({ DEPLOYS[1] }, 0, 1).Reason, "GiveUp", "ยอมแพ้ก่อน tick แรก")
+end)
+
+testkit.test("runMathc จบเองได้แม้ endTick เกินจริง", function()
+	local result, state = replay({ DEPLOYS[5] }, 9999, 2)
+	testkit.eq(result.Reason, "TimeUp")
+	testkit.eq(state.Tick, Simulation.MATCH_TICKS)
+end)
 
 testkit.test(
 	"ตึกพังแล้วช่องว่างทันที: วางได้ เดินผ่านได้",

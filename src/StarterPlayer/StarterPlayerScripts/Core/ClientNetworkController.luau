@@ -92,7 +92,21 @@ local function BuildingSystem()
 		EventBus:Emit(Events.LOCAL_FOUND_RAID_TARGET, {
 			Buildings = ArrayTOMap(data.Buildings),
 			MapSkin = data.MapSkin,
+			Troops = data.Troops,
 		})
+	end)
+
+	EventBus:On(Events.C2S_DEPLOY_TROOP, function(data)
+		ZapClient.DeployTroop.Fire({
+			UnitEnum = data.UnitEnum,
+			Gridx = data.Gridx,
+			Gridz = data.Gridz,
+			Tick = data.Tick,
+		})
+	end)
+
+	EventBus:On(Events.C2S_RAID_ENDED, function(data)
+		ZapClient.RaidEnded.Fire({ Tick = data.Tick })
 	end)
 
 	ZapClient.PlayersCreateBuilding.On(function(data)

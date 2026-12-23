@@ -119,7 +119,8 @@ Simulation.EVENT = {
 	Building_Attack = 4, -- BuildingId ยิงใส่ UnitId
 }
 
-Simulation.MATCH_TICKS = 200 -- 20 วินาที ที่ 10 tick/วินาที
+Simulation.TICKS_PER_SECOND = 10
+Simulation.MATCH_TICKS = 200 -- 20 วินาที
 
 -- ขอบสนามที่ unit เดินได้ (ช่อง)
 local BOUNDS: Pathfinding.Bounds = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 }
@@ -487,11 +488,33 @@ function Simulation.GetResult(state: State, reason: EndReason): Result
 	return { Reason = reason, DestroyedPercent = percent, Stars = stars }
 end
 
--- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (nil = รายการวางทหารผิดกติกา)
+-- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (deployments ต้องเรียงตาม Tick)
 -- ผู้เรียกตั้ง state.TroopsLeft = จำนวนทหารทั้งกองทัพมาก่อน
-function Simulation.runMathc(state: State, deployments: { Deployment }): Result?
-	-- TODO(human)
-	return nil
+-- ถึง endTick แล้วยังไม่จบเอง = ผู้เล่นกดยอมแพ้ตรงนั้น
+function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number): Result
+	local nextDeploy = 1
+	while true do
+		while nextDeploy <= #deployments and deployments[nextDeploy].Tick <= state.Tick do
+			local deploy = deployments[nextDeploy]
+			nextDeploy += 1
+			-- วางผิดช่อง = เสียทหารตัวนั้นไปเฉยๆ ไม่ล้มทั้งแมตช์
+			if Simulation.CanDeploy(state, deploy.Position.GridX, deploy.Position.GridZ) then
+				Simulation.DeployUnit(state, deploy.UnitEnum, deploy.UnitLevel, deploy.Position)
+			end
+			if state.TroopsLeft then
+				state.TroopsLeft -= 1
+			end
+		end
+
+		if state.Tick >= endTick then
+			return Simulation.GetResult(state, "GiveUp")
+		end
+		Simulation.stepTick(state)
+		local reason: EndReason? = Simulation.GetEndReason(state)
+		if reason then
+			return Simulation.GetResult(state, reason)
+		end
+	end
 end
 
 return Simulation

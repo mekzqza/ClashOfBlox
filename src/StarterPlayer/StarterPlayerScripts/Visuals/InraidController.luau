@@ -24,13 +24,6 @@ local CONFIG = {
 	MAX_DEPLOY_OFFSET = 1.5,
 }
 
---@TODO : Remove this test data and replace it with actual data from the server when the raid starts
-local TEST_UNIT = {
-	{ UnitEnum = 1, TroopCount = 10, TroopLevel = 1 },
-	{ UnitEnum = 2, TroopCount = 5, TroopLevel = 1 },
-	{ UnitEnum = 3, TroopCount = 20, TroopLevel = 1 },
-}
-
 local InraidController = {}
 InraidController.__index = InraidController
 function InraidController.new()
@@ -166,7 +159,7 @@ function InraidController:Start()
 		self._mainFrame.Visible = false
 	end)
 
-	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function()
+	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function(data: { Troops: { TroopCardField } })
 		-- if mode ~= "Raid" then
 		-- 	self._mainFrame.Visible = false
 		-- 	self._inraid = false
@@ -180,7 +173,7 @@ function InraidController:Start()
 
 		self._mainFrame.Visible = true
 		self._inraid = true
-		for _, unit in ipairs(TEST_UNIT) do
+		for _, unit in data.Troops do
 			self:RegisterUnitCard(unit)
 		end
 	end)

@@ -1,123 +1,141 @@
 --!strict
 --[[
-    --Auto Register Building and Unit for Simulation and Run Server mainThead
+    บันทึกการรบฝั่ง server: ฐานตอนที่เจอ + ทหารที่วางทีละตัว
+    client บอกแค่ "วางตัวไหน ช่องไหน tick ไหน" ไม่ได้ส่งผลการรบมา → server เล่นซ้ำเพื่อหาผลเองได้
 ]]
 
+local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
-local Pathfinding = require(ReplicatedStorage.Shared.Pathfinding)
-local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
-local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local guard = IdempotentGuard.new("BattleService")
 
+export type TroopEntry = { UnitEnum: number, TroopCount: number, TroopLevel: number }
+
+export type BuildingEntry = {
+	BuildingId: string,
+	Gridx: number,
+	Gridz: number,
+	BuildingEnum: number,
+	BuildingLevel: number,
+	EndTime: number,
+	LastCollectedTime: number,
+}
+
 export type MatchData = {
-	Victem: Player,
-	State: Simulation.State,
-	ValidCells: { { [string]: true } },
-	OccupiedCells: { { [string]: true } },
-	Seed: number,
+	State: Simulation.State, -- ฐาน ณ ตอนที่ส่งให้ client เจ้าของย้ายตึกทีหลังไม่มีผล
+	Troops: { [number]: TroopEntry }, -- key = UnitEnum, TroopCount = ที่ยังไม่ได้วาง
+	Deployments: { Simulation.Deployment },
+	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
+	EndTick: number?, -- nil = ยังรบอยู่
 }
 
 local CONFIG = {
-	KEYSTORE = {
-		["Gridx"] = 1,
-		["Gridz"] = 2,
-		["BuildingEnum"] = 3,
-		["BuildingLevel"] = 4,
-		["EndTime"] = 5,
-		["LastCollectedTime"] = 6,
-	},
-	GRID_DISTANCE_INSTUD = 1000,
-	SEED = 12345,
+	-- เน็ตกระตุกตอนวางตัวแรกทำให้ตัวถัดๆ ไปดูเหมือนมาก่อนเวลา ปรับขึ้นถ้าผู้เล่นปกติโดนปฏิเสธ
+	EARLY_SECONDS = 3,
 }
 
 local BattleService = {}
 BattleService.__index = BattleService
 function BattleService.new()
 	local self = setmetatable({}, BattleService)
-
-	--
 	self._PlayerInmatch = {} :: { [Player]: MatchData }
-
-	-- Dependencies
-	self._PlayerDataService = nil
 	return self
 end
 
--- @TODO เป็น Event ตอนวาง troop แต่ละตัว init Unit ณ ตำแหน่งนั้นๆ
--- function BattleService:_RigisterUnitState(attacker: Player, unitId: string, unitype: number, unitLevel: number,position: Vector3)
--- 	local initUnitState = {} :: Simulation.UnitState
--- end
-
-function BattleService:_RigisterStateBuilding(player: Player): Simulation.BuildingState
-	local initBuildingState = {}
-	local playerData = self._PlayerDataService:WaitForData(player)
-	local Buildings = playerData.Buildings
-	if not Buildings then
-		warn("[BattleService] PlayerDataService:WaitForData() - Buildings not found for player:", player.Name)
-		return initBuildingState
-	end
-
-	for id, building in pairs(Buildings) do
-		local buildingData = BuildingConfig:GetBuildingDataByEnum(
-			building[CONFIG.KEYSTORE.BuildingEnum],
-			building[CONFIG.KEYSTORE.BuildingLevel]
-		)
-		if not buildingData then
-			warn(
-				"[BattleService] BuildingConfig:GetBuildingDataByEnum() - Building data not found for enum:",
-				building[CONFIG.KEYSTORE.BuildingEnum],
-				"level:",
-				building[CONFIG.KEYSTORE.BuildingLevel]
-			)
-			continue
-		end
-
-		--[[
-		    @ TODO 1
-			ระว่างที่เก็บ GridX และ GridZ จะให้เก็บ cells ที่สามารถเดินได้
-            @ TODO 2
-            -- ทำตอนพิ่มกำแพงเก็บ cells ที่สามารถเดินได้
-			]]
-		local buildingState = {
-			BuildingId = id,
-			MaxHp = buildingData.MaxHp,
-			Hp = buildingData.MaxHp,
-			Position = {
-				GridX = building[CONFIG.KEYSTORE.Gridx],
-				GridZ = building[CONFIG.KEYSTORE.Gridz],
-			},
-		}
-		table.insert(initBuildingState, buildingState)
-	end
-
-	return initBuildingState
+-- tick มากสุดที่ client เล่นไปถึงได้จริง ณ ตอนนี้ (กันเร่งแมตช์ 20 วินาทีให้จบทันที)
+-- ponytail: เช็คแค่ฝั่งเร็วเกิน; ฝั่งช้าแยกไม่ออกจากเครื่องที่ fps ต่ำ ถ้ามีคนหยุดเวลาคิดค่อยเพิ่มเส้นตาย
+local function latestTick(match: MatchData): number
+	local elapsed = if match.StartTime then os.clock() - match.StartTime else 0
+	return math.min(Simulation.MATCH_TICKS, (elapsed + CONFIG.EARLY_SECONDS) * Simulation.TICKS_PER_SECOND // 1)
 end
 
-function BattleService:RegisterMatch(Attacker: Player, Victem: Player): Simulation.State
-	local newState = {} :: Simulation.State
-	local initBuildingState = self:_RigisterStateBuilding(Victem)
-	newState.Buildings = initBuildingState
-	newState.Units = {}
-	newState.Spells = {}
-	return newState
+local function lastDeployTick(match: MatchData): number
+	local last = match.Deployments[#match.Deployments]
+	return if last then last.Tick else 0
+end
+
+function BattleService:RegisterMatch(player: Player, buildings: { BuildingEntry }, troops: { TroopEntry })
+	local buildingStates: { Simulation.BuildingState } = {}
+	for _, entry in buildings do
+		-- nil = ตึกที่ยังสร้างไม่เสร็จ ฝั่ง client ก็ข้ามเหมือนกัน
+		local building = Simulation.RegisterBuilding(
+			entry.BuildingId,
+			entry.Gridx,
+			entry.Gridz,
+			entry.BuildingEnum,
+			entry.BuildingLevel,
+			entry.EndTime,
+			entry.LastCollectedTime
+		)
+		if building then
+			table.insert(buildingStates, building)
+		end
+	end
+
+	local state = Simulation.NewState(buildingStates)
+	local troopsByEnum: { [number]: TroopEntry } = {}
+	local total = 0
+	for _, troop in troops do
+		troopsByEnum[troop.UnitEnum] = table.clone(troop)
+		total += troop.TroopCount
+	end
+	state.TroopsLeft = total
+
+	self._PlayerInmatch[player] = { State = state, Troops = troopsByEnum, Deployments = {} }
+end
+
+-- ยังไม่เช็คว่าช่องว่างไหม: ช่องของตึกที่พังไปแล้ววางได้ ซึ่งจะรู้ก็ตอนเล่นซ้ำถึง tick นั้น
+function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: number, gridz: number, tick: number)
+	local match: MatchData? = self._PlayerInmatch[player]
+	if not match or match.EndTick then
+		warn(`[BattleService] {player.Name} deployed a troop outside a raid`)
+		return
+	end
+
+	local troop = match.Troops[unitEnum]
+	if not troop or troop.TroopCount <= 0 then
+		warn(`[BattleService] {player.Name} has no unit {unitEnum} left to deploy`)
+		return
+	end
+	if tick < lastDeployTick(match) or tick > latestTick(match) then
+		warn(`[BattleService] {player.Name} deployed at impossible tick {tick}`)
+		return
+	end
+
+	match.StartTime = match.StartTime or os.clock()
+	troop.TroopCount -= 1
+	table.insert(match.Deployments, {
+		Tick = tick,
+		UnitEnum = unitEnum,
+		UnitLevel = troop.TroopLevel,
+		Position = { GridX = gridx, GridZ = gridz },
+	})
+end
+
+function BattleService:EndRaid(player: Player, tick: number)
+	local match: MatchData? = self._PlayerInmatch[player]
+	if not match or match.EndTick then
+		return
+	end
+	if #match.Deployments == 0 then
+		self._PlayerInmatch[player] = nil -- แค่ดูฐานแล้วออก
+		return
+	end
+
+	local endTick = math.clamp(tick, lastDeployTick(match), latestTick(match))
+	match.EndTick = endTick
+	print(`[BattleService] {player.Name} raid ended at tick {endTick} with {#match.Deployments} troops deployed`)
+	-- @TODO ขั้นต่อไป: เล่นซ้ำด้วย Simulation.runMathc แล้วจ่ายรางวัลจากผลที่ server คิดเอง
 end
 
 function BattleService:Init()
 	if not guard:MarkInitialized() then
-		return
-	end
-
-	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
-	if not self._PlayerDataService then
-		warn("[BattleService] PlayerDataService not found. Make sure it is registered in ServiceLocator.")
 		return
 	end
 end
@@ -127,8 +145,21 @@ function BattleService:Start()
 		return
 	end
 
-	EventBus:On(Events.LOCAL_PLAYER_RAID_START, function(Attacker: Player, Victem: Player)
-		self._PlayerInmatch[Attacker] = self:RegisterMatch(Attacker, Victem)
+	-- ใช้ข้อมูลก้อนเดียวกับที่ส่งให้ client → สองฝั่งเริ่มจากฐานเดียวกันแน่นอน
+	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
+		self:RegisterMatch(data.Player, data.Buildings, data.Troops)
+	end)
+
+	EventBus:On(Events.LOCAL_PLAYER_DEPLOY_TROOP, function(data)
+		self:DeployTroop(data.Player, data.UnitEnum, data.Gridx, data.Gridz, data.Tick)
+	end)
+
+	EventBus:On(Events.LOCAL_PLAYER_RAID_END, function(data)
+		self:EndRaid(data.Player, data.Tick)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		self._PlayerInmatch[player] = nil
 	end)
 end
 
