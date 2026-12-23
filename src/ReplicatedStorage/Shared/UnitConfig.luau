@@ -16,17 +16,14 @@ export type UnitLevelData = {
 }
 
 -- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
-export type AnimationId = {
-	number: string,
-}
+export type AnimationId = { [number]: string }
 
 export type UnitData = { [string]: { UnitLevelData }, AnimationId: AnimationId }
 
 local Units = {
 	["Goblin"] = {
-		AnimationId = {
-			[2] = "rbxassetid://125749145", -- Moving
-		},
+		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
+		AnimationId = {},
 		[1] = {
 			UpgradeCost = 50,
 			UpgradeTime = 5,
@@ -39,9 +36,9 @@ local Units = {
 		},
 	},
 	["Barbarian"] = {
-		AnimationId = {
-			[2] = "rbxassetid://125749145", -- Moving
-		},
+		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
+		--   ตอนนี้ใช้ id เดียวกับ Goblin ไปก่อน
+		AnimationId = {},
 		[1] = {
 			UpgradeCost = 100,
 			UpgradeTime = 10,
@@ -86,10 +83,10 @@ function UnitConfig:GetUnitLevelDataByEnum(unitId: number, level: number): UnitL
 	return nil
 end
 
-function UnitConfig:GetAnimationId(unitType: string, state: number): string?
+function UnitConfig:GetAnimationId(unitType: string): AnimationId?
 	local unitData = Units[unitType]
 	if unitData and unitData.AnimationId then
-		return unitData.AnimationId[state]
+		return unitData.AnimationId
 	end
 	return nil
 end

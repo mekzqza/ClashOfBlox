@@ -134,7 +134,10 @@ function CameraController:BlindInput()
 			return
 		end
 
-		if (input.Position - self._dragStart).Magnitude < CONFIG.DRAG_SENSITIVITY then
+		-- ปุ่มคีย์บอร์ดก็ยิง InputEnded (Position = 0,0,0) ถ้าไม่กรองจะนับเป็น tap แล้ววางทหารทิ้ง
+		local isTap = input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		if isTap and (input.Position - self._dragStart).Magnitude < CONFIG.DRAG_SENSITIVITY then
 			local hit = self:_ScreenToGround(input.Position)
 			if hit then
 				EventBus:Emit(Events.LOCAL_GROUND_TAP, hit)

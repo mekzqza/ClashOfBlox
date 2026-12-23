@@ -378,7 +378,7 @@ Promise
 
 		-- Print Guard summary
 		if IdempotentGuard and IdempotentGuard.printSummary then
-			IdempotentGuard.printSummary(bootGuard)
+			IdempotentGuard.printSummary()
 		end
 	end)
 	:catch(function(err)

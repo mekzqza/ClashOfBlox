@@ -52,31 +52,34 @@ function UnitController:LoadAnimatioTracks(model: Model)
 	self._tracks[model] = tracks
 end
 
-function UnitController:PlayAnimation(model: Model, state: number)
-	local currentState = self._currentAnimationState[model]
-	if currentState == state then
-		return -- อยู่ท่านี้อยู่แล้ว ปล่อยให้เล่นต่อ อย่ารีสตาร์ท
-	end
-
+-- คืน track ที่กำลังเล่นอยู่ ให้ผู้เรียกอ่าน .Length ได้ (เช่นรอท่าตายจบก่อน recycle)
+-- คืน nil เมื่อ model ไม่มี track หรือไม่มีท่าของ state นั้น
+function UnitController:PlayAnimation(model: Model, state: number): AnimationTrack?
 	local tracks = self._tracks[model]
 	if not tracks then
 		warn("[UnitController] No animation tracks found for model: " .. model.Name)
-		return
+		return nil
 	end
 
 	local trackToPlay = tracks[state]
 	if not trackToPlay then
-		warn("[UnitController] No animation track for state: " .. state .. " in model: " .. model.Name)
-		return
+		warn(`[UnitController] No animation track for state: {state} in model: {model.Name}`)
+		return nil
 	end
 
-	local currTrack = if currentState then tracks[currentState] else nil
-	if currTrack then
-		currTrack:Stop(0.1)
+	-- อยู่ท่านี้อยู่แล้วก็ข้ามไป อย่ารีสตาร์ท แต่ยังคืน track ตัวเดิมให้ผู้เรียก
+	local currentState = self._currentAnimationState[model]
+	if currentState ~= state then
+		local currTrack = if currentState then tracks[currentState] else nil
+		if currTrack then
+			currTrack:Stop(0.1)
+		end
+
+		trackToPlay:Play(0.1)
+		self._currentAnimationState[model] = state
 	end
 
-	trackToPlay:Play(0.1)
-	self._currentAnimationState[model] = state
+	return trackToPlay
 end
 
 -- @TODO Unitpolling
@@ -93,15 +96,15 @@ function UnitController:GetUnit(unitType: string, unitLevel: number): Model?
 	if not model then
 		local createModel = self:CreateUnit(unitType, unitLevel)
 		if not createModel then
-			warn("[UnitController] Failed to create unit of type: " .. unitType .. " and level: " .. unitLevel)
+			warn(`[UnitController] Failed to create unit of type: {unitType} and level: {unitLevel}`)
 			return nil
 		end
 		return createModel
 	end
 	model:SetAttribute("UnitType", unitType)
 	model:SetAttribute("UnitLevel", unitLevel)
-	-- @TODO [ANIM] ทางนี้คือ unit ที่ใช้ซ้ำจาก pool — track ยังอยู่ครบ (LoadAnimatioTracks กันซ้ำอยู่แล้ว)
-	--   แต่ยังไม่มีใครสั่ง PlayAnimation ให้ ต้องให้ BattleController สั่งท่าเริ่มต้นตอน spawn
+	-- unit ที่ใช้ซ้ำจาก pool track ยังอยู่ครบ ไม่ต้องโหลดใหม่
+	-- ท่าเริ่มต้นให้ BattleController สั่งเองตอน SpawnUnit (มันรู้ state จาก simulation)
 	return model
 end
 
@@ -144,7 +147,7 @@ function UnitController:CreateUnit(unitType: string, unitLevel: number): Model?
 	end
 	local unitModel = unitFolder:FindFirstChild(tostring(unitLevel))
 	if not unitModel then
-		warn("[UnitController] Unit level not found: " .. unitLevel .. " for type: " .. unitType)
+		warn(`[UnitController] Unit level not found: {unitLevel} for type: {unitType}`)
 		return nil
 	end
 
