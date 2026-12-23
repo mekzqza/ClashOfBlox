@@ -1,6 +1,6 @@
 --!strict
 --[[
-	กติกาฝั่ง server ตอนวาง/ย้ายตึก: เงิน, ช่องว่าง, ช่างก่อสร้าง, เสร็จเมื่อครบเวลา
+	กติกาฝั่ง server ของตึก: เงิน, ช่องว่าง, ช่าง, Nexus, อัปเกรด, เสร็จเมื่อครบเวลา
 		lune run tests/BuildingService.test.luau
 ]]
 
@@ -12,7 +12,8 @@ local TURRET, MINE, TREE = 2, 10, 4 -- Turret กับ Mine ขนาด 3x3; T
 local PLAYER: any = { Name = "tester" }
 local ZONE_CELLS = 44
 
-local function setup(crystals: number, aethers: number): (any, any, { string })
+-- ฐานมี Nexus กับกระท่อมช่างหนึ่งหลัง (ช่าง 2 คน) อยู่มุมไกล
+local function setup(crystals: number, aethers: number, nexusLevel: number?): (any, any, { string })
 	local notices: { string } = {}
 	local h = Harness.new()
 	h:mock("ReplicatedStorage.SystemsShared.EventBus", {
@@ -22,12 +23,22 @@ local function setup(crystals: number, aethers: number): (any, any, { string })
 	})
 	local service = h:require("ServerScriptService.Services.GamePlay.Defrens.BuildingService").new()
 
-	local data: any =
-		{ Crystals = crystals, Aethers = aethers, BuildingCount = 0, BuilderHutSlot = 2, PlayerBuildings = {} }
+	local data: any = {
+		Crystals = crystals,
+		Aethers = aethers,
+		Gems = 0,
+		BuildingCount = 0,
+		PlayerBuildings = { nexus = { 40, 40, 1, nexusLevel or 5, 0, 1 }, hut = { 38, 38, 5, 1, 0, 1 } },
+	}
 	service._PlayerDataService = testkit.dataService(data)
 	service._GridService = {
 		IsInZone = function(_, _, x: number, z: number, sizeX: number, sizeZ: number)
 			return x + sizeX <= ZONE_CELLS and z + sizeZ <= ZONE_CELLS
+		end,
+	}
+	service._ResourceService = {
+		Collect = function(_, _, collectorType: string)
+			data.collected = collectorType
 		end,
 	}
 	return service, data, notices
@@ -100,6 +111,79 @@ testkit.test(
 		testkit.eq(data.PlayerBuildings.n1[1], 10, "ย้ายทับตึกอื่น")
 		testkit.eq(#notices, 1)
 		testkit.eq(data.BuildingCount, 2)
+	end
+)
+
+testkit.test("Nexus จำกัดจำนวนและ level ของตึก", function()
+	local service, data, notices = setup(10000, 0, 1)
+	service:Place(PLAYER, 0, 0, TURRET)
+	service:Place(PLAYER, 5, 0, TURRET)
+	testkit.eq(data.BuildingCount, 1, "Nexus 1 มีป้อมได้หลังเดียว")
+	testkit.eq(notices[1], "You need a level 2 Nexus first")
+	service:Place(PLAYER, 10, 0, 1)
+	testkit.eq(notices[2], "That's the limit", "Nexus มีได้หลังเดียว")
+
+	data.PlayerBuildings.n1 = { 0, 0, TURRET, 2, 0, 1 }
+	service:Upgrade(PLAYER, "n1")
+	testkit.eq(data.PlayerBuildings.n1[5], 0, "ป้อม level 3 ต้องมี Nexus 2")
+	data.PlayerBuildings.nexus[4] = 2
+	service:Upgrade(PLAYER, "n1")
+	testkit.ok(data.PlayerBuildings.n1[5] > os.time())
+	data.PlayerBuildings.n1 = { 0, 0, TURRET, 5, 0, 1 }
+	service:Upgrade(PLAYER, "n1")
+	testkit.eq(data.PlayerBuildings.n1[5], 0, "ไม่มี level 6")
+end)
+
+testkit.test(
+	"อัปเกรด: จ่ายราคา level ถัดไปครั้งเดียว ได้ level เมื่อครบเวลา",
+	function()
+		local service, data = setup(0, 1000)
+		data.PlayerBuildings.mine = { 0, 0, MINE, 1, 0, 1 }
+		service:Upgrade(PLAYER, "mine")
+		service:Upgrade(PLAYER, "mine")
+		service:Upgrade(PLAYER, "ไม่มีจริง")
+		testkit.eq(data.Aethers, 1000 - 380)
+		testkit.eq(
+			data.collected,
+			"CrystalCollector",
+			"ของในเหมืองต้องไม่หาย"
+		)
+		testkit.eq(data.PlayerBuildings.mine[4], 1)
+
+		local endTime = data.PlayerBuildings.mine[5]
+		testkit.ok(math.abs(endTime - os.time() - 40) <= 1)
+		data.PlayerBuildings.mine[5] = os.time() - 1
+		service:FinishDue(PLAYER)
+		testkit.eq(data.PlayerBuildings.mine[4], 2)
+	end
+)
+
+testkit.test(
+	"เซฟเก่าที่ตึกมีแค่สี่ช่องใช้ต่อได้",
+	function()
+		local service, data = setup(150, 0)
+		data.PlayerBuildings.old = { 0, 0, MINE, 1 }
+		service:FinishDue(PLAYER)
+		testkit.eq(#data.PlayerBuildings.old, 6)
+		service:Place(PLAYER, 10, 10, TURRET)
+		testkit.eq(data.BuildingCount, 1, "ช่างต้องยังว่าง")
+	end
+)
+
+testkit.test(
+	"จ่าย Gems ให้เสร็จทันที: นาทีละ 1 ไม่พอก็ไม่ได้",
+	function()
+		local service, data = setup(0, 0)
+		data.PlayerBuildings.nexus = { 40, 40, 1, 1, os.time() + 119, 1 }
+		data.Gems = 1
+		service:FinishNow(PLAYER, "nexus")
+		testkit.eq(data.PlayerBuildings.nexus[4], 1)
+		data.Gems = 5
+		service:FinishNow(PLAYER, "nexus")
+		testkit.eq(data.PlayerBuildings.nexus[4], 2)
+		testkit.eq(data.Gems, 3)
+		service:FinishNow(PLAYER, "nexus")
+		testkit.eq(data.Gems, 3, "ไม่มีงานให้เร่งแล้ว")
 	end
 )
 

@@ -10,6 +10,7 @@ local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 
 local Army = require(ReplicatedStorage.Shared.Army)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
@@ -30,7 +31,7 @@ function TroopService:Train(player: Player, unitEnum: number)
 		warn(`[TroopService] {player.Name} cannot train unit {unitEnum}`)
 		return
 	end
-	if #troops >= Army.MAX_TROOPS then
+	if #troops >= BaseStats.ArmySpace(self._PlayerDataService:Get(player, "PlayerBuildings")) then
 		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = "Your army is full" })
 		return
 	end

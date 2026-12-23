@@ -386,4 +386,18 @@ testkit.test(
 	end
 )
 
+testkit.test(
+	"ป้อมที่กำลังสร้างหรืออัปเกรดยืนอยู่แต่ไม่ยิง",
+	function()
+		local ready = Simulation.RegisterBuilding("a", 0, 0, TURRET, 2, 0, 0)
+		local upgrading = Simulation.RegisterBuilding("b", 0, 0, TURRET, 2, 2e9, 0)
+		local new = Simulation.RegisterBuilding("c", 0, 0, TURRET, 0, 2e9, 0)
+		testkit.eq(ready.Damage, 60)
+		testkit.eq(upgrading.Damage, 0)
+		testkit.eq(upgrading.Hp, ready.Hp)
+		testkit.eq(new.Damage, 0)
+		testkit.eq(new.Hp, 400)
+	end
+)
+
 process.exit(testkit.run())

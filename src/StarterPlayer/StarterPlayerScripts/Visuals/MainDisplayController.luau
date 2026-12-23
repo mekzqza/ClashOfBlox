@@ -137,7 +137,7 @@ function MainDisplayController:_refresh()
 	self:_updateResourceDisplay("Gems", data.Gems, nil :: any)
 	self:_updateLevelDisplay(data.Level)
 	self:_updateExperience(data.Experience)
-	self:UpdateBuilderHutSlots(BaseStats.BusyBuilders(data.PlayerBuildings), data.BuilderHutSlot)
+	self:UpdateBuilderHutSlots(BaseStats.BusyBuilders(data.PlayerBuildings), BaseStats.Builders(data.PlayerBuildings))
 end
 
 function MainDisplayController:Start()

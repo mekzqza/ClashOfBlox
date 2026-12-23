@@ -24,7 +24,6 @@ export type PlayerData = {
 	Gems: number,
 	Level: number,
 	Experience: number,
-	BuilderHutSlot: number,
 	MapSkin: number,
 	Troops: { { UnitEnum: number, DoneAt: number } },
 }
@@ -79,7 +78,6 @@ function PlayerDataService.new()
 		Level = 1,
 		Experience = 0,
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
-		BuilderHutSlot = 2,
 		Troops = {},
 	} :: PlayerData
 	self._ProfileStore = nil
@@ -92,7 +90,6 @@ function PlayerDataService.new()
 		Gems = { type = "number", min = 0, max = 99999999 },
 		Level = { type = "number", min = 1, max = 100 },
 		Experience = { type = "number", min = 0, max = 99999999 },
-		BuilderHutSlot = { type = "number", min = 1, max = 5 },
 	} :: { [string]: { type: string, min: number?, max: number? } }
 	return self
 end
@@ -359,7 +356,8 @@ function PlayerDataService:ResetAllData(player: Player): boolean
 	newData._version = self._DATA_VERSION
 
 	profile.Data = newData
-
+	-- ส่งใหม่ทั้งก้อน หน้าจอจึงวาดใหม่หมดเหมือนเพิ่งเข้าเกม
+	EventBus:Emit(Events.S2C_PLAYER_DATA_FIRST_LOAD, { Player = player, Data = self:GetPublic(player) })
 	return true
 end
 

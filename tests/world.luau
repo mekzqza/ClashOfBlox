@@ -420,7 +420,10 @@ local function makePlayerGui(shopCards: { string })
 	make("TextLabel", "PlayerName", bar)
 	make("Frame", "Fill", bar)
 	make("TextLabel", "Value", make("Frame", "Frame", make("Frame", "BuilderHutSlotFrame", main)))
-	local info = make("Frame", "BuildingInfo", make("Frame", "MainInfoFrame", display, { Visible = false }))
+	-- AbsolutePosition: Roblox คำนวณให้ Lune ไม่
+	local infoFrame =
+		make("Frame", "MainInfoFrame", display, { Visible = false, AbsolutePosition = roblox.Vector2.new(400, 600) })
+	local info = make("Frame", "BuildingInfo", infoFrame)
 	make("TextLabel", "BuildingLevel", info)
 	make("TextLabel", "BuildingName", info)
 

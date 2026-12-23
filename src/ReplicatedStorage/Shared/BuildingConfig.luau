@@ -4,9 +4,12 @@ local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 
 --[[
     @ Building Config Eack Level
-    - UpgradeCost: Cost to upgrade to the next level
-    - UpgradeTime: Time in seconds to upgrade to the next level
+    - UpgradeCost: ราคาของการขึ้นมา level นี้ (level 1 = สร้างใหม่)
+    - UpgradeTime: วินาทีที่ใช้สร้างหรืออัปเกรดมา level นี้
     - MaxHp: Maximum health points of the building at this level
+
+    เขียนแค่ level 1 พอ: level 2-5 คิดจาก level ก่อนหน้า × GROWTH (ดูท้ายตาราง)
+    อยากกำหนดเองก็เขียน [2] = { UpgradeCost = 1000 } ทับเฉพาะค่าที่ต้องการได้
 ]]
 
 local BuildingConfig = {}
@@ -26,11 +29,13 @@ export type BuildingLevelData = {
 	Description: string?,
 	ProductionRate: number?,
 	Capacity: number?,
+	ArmySpace: number?, -- จำนวนทหารที่อยู่ได้
 }
 
 export type BuildingData = { [string]: { Width: number, Length: number, Category: Category?,ResourceType:string?,
     CollectorType:string?,
     UpgradeResourceType: number?,
+    Growth: { [string]: number }?, -- ทับ GROWTH เฉพาะตึกนี้
     [number]: BuildingLevelData } }
 
 
@@ -56,7 +61,14 @@ local Buildings: BuildingData = {
 			MaxHp = 400,
 
 			Capacity = 2000,
-		}
+			Description = "The heart of your base. Each level unlocks more buildings.",
+		},
+		-- ช่วงห่างของเกมทั้งเกมขึ้นกับสี่บรรทัดนี้
+		[2] = { UpgradeCost = 1000, UpgradeTime = 120 } :: any,
+		[3] = { UpgradeCost = 4000, UpgradeTime = 600 } :: any,
+		[4] = { UpgradeCost = 15000, UpgradeTime = 2400 } :: any,
+		[5] = { UpgradeCost = 40000, UpgradeTime = 7200 } :: any,
+		Growth = { MaxHp = 1.5 },
 	},
 
 	["ArcaneTurret"] = {
@@ -71,6 +83,7 @@ local Buildings: BuildingData = {
             FireRange = 5,
             Damage = 50,
             AttackCooldown = 10,
+            Description = "Shoots the nearest enemy.",
         }
 	},
 
@@ -79,6 +92,7 @@ local Buildings: BuildingData = {
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Crystals,
 		CollectorType = "AetherCollector",
+		Growth = { Capacity = 3 },
 		[1] = {
 			UpgradeCost = 150,
 			UpgradeTime = 10,
@@ -86,7 +100,7 @@ local Buildings: BuildingData = {
 
 			ProductionRate = 1,
 			Capacity = 100,
-
+			Description = "Makes Aethers. Click it to collect them.",
 		},
 	},
 
@@ -95,6 +109,7 @@ local Buildings: BuildingData = {
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Aethers,
 		CollectorType = "CrystalCollector",
+		Growth = { Capacity = 3 },
 		[1] = {
 			UpgradeCost = 150,
 			UpgradeTime = 10,
@@ -102,6 +117,7 @@ local Buildings: BuildingData = {
 
 			ProductionRate = 1,
 			Capacity = 100,
+			Description = "Makes Crystals. Click it to collect them.",
 		},
 	},
 
@@ -116,6 +132,7 @@ local Buildings: BuildingData = {
             MaxHp = 400,
 
             Capacity = 2000,
+            Description = "Lets you keep more Aethers.",
         }
 	},
 
@@ -130,6 +147,7 @@ local Buildings: BuildingData = {
             MaxHp = 400,
 
             Capacity = 2000,
+            Description = "Lets you keep more Crystals.",
 		}
 	},
 
@@ -156,7 +174,7 @@ local Buildings: BuildingData = {
             UpgradeTime = 10,
             MaxHp = 400,
 
-            Description = "A barrack that can be used to train troops.",
+            Description = "Unlocks new troops, and lets them reach higher levels.",
         }
 
 	},
@@ -169,7 +187,8 @@ local Buildings: BuildingData = {
             UpgradeTime = 10,
             MaxHp = 400,
 
-            Description = "A campfire that can be used to train troops.",
+            ArmySpace = 35,
+            Description = "Where your army lives. Each level has room for more troops.",
         }
 
 	},
@@ -182,7 +201,7 @@ local Buildings: BuildingData = {
             UpgradeTime = 10,
             MaxHp = 400,
 
-            Description = "A building hall that serves as the main hub for the base.",
+            Description = "Home of one builder. More builders work on more buildings at once.",
         }
 	},
 	["Stump"] = {
@@ -254,6 +273,43 @@ local Buildings: BuildingData = {
 
 }
 
+local MAX_LEVEL = 5
+local GROWTH: { [string]: number } = {
+	UpgradeCost = 2.5,
+	UpgradeTime = 4,
+	MaxHp = 1.25,
+	Damage = 1.2,
+	ProductionRate = 1.5,
+	Capacity = 2.2,
+	ArmySpace = 1.2,
+}
+
+-- ปัดให้เหลือเลขนำสองหลัก: 938 → 940, 2345 → 2300
+-- ไม่ใช้ math.log10: ผลอาจต่างกันในแต่ละเครื่อง แล้ว HP ของ client กับ server จะไม่เท่ากัน
+local function roundNicely(value: number): number
+	local unit = 1
+	while value >= unit * 100 do
+		unit *= 10
+	end
+	return math.round(value / unit) * unit
+end
+
+for _, building: any in Buildings do
+	if building.Category ~= "Obstacle" then
+		for level = 2, MAX_LEVEL do
+			local data: any = table.clone(building[level - 1])
+			for key, factor in GROWTH do
+				if data[key] then
+					data[key] = roundNicely(data[key] * (building.Growth and building.Growth[key] or factor))
+				end
+			end
+			for key, value in building[level] or {} do
+				data[key] = value
+			end
+			building[level] = data
+		end
+	end
+end
 
 function BuildingConfig:GetBuildingDimensions(buildingType: string): Dimensions?
 	local building = Buildings[buildingType]
@@ -317,22 +373,6 @@ function BuildingConfig:GetUpgradeCost(buildingEnum: number, level: number): { R
         Resource = ResourceNameByType[building.UpgradeResourceType or UpgradeResourceType.Crystals],
         Amount = levelData.UpgradeCost,
     }
-end
-
-function BuildingConfig:GetBuildingMaxDataByEnum(buildingEnum:number)
-    local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
-    if not buildingType then
-        return nil
-    end
-    local building = Buildings[buildingType]
-    if not building then
-        return nil
-    end
-    local maxLevel = 0
-    for level in building do
-        maxLevel = math.max(maxLevel, level)
-    end
-    return BuildingConfig:GetBuildingData(buildingType, maxLevel)
 end
 
 return BuildingConfig

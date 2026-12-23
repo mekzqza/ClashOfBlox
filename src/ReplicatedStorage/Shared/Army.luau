@@ -1,7 +1,7 @@
 --!strict
--- กติกากองทัพที่ server กับ client ต้องเห็นตรงกัน (ราคาและเวลาฝึกอยู่ใน UnitConfig)
+-- กติกากองทัพที่ server กับ client ต้องเห็นตรงกัน
+-- (ราคาและเวลาฝึกอยู่ใน UnitConfig, จำนวนสูงสุดรวมตัวที่กำลังฝึกคือ BaseStats.ArmySpace)
 local Army = {
-	MAX_TROOPS = 35, -- รวมตัวที่กำลังฝึกอยู่
 	RESOURCE = "Aethers",
 	TROOP_LEVEL = 1, -- @TODO ใช้ level จริงเมื่อมีระบบอัพเกรดทหาร
 }

@@ -22,13 +22,69 @@ BaseStats.FIELD = {
 	LastCollectedTime = 6,
 }
 local ENUM, LEVEL, END_TIME = BaseStats.FIELD.BuildingEnum, BaseStats.FIELD.BuildingLevel, BaseStats.FIELD.EndTime
+local LAST_COLLECTED = BaseStats.FIELD.LastCollectedTime
 
--- ตึกไหนเพิ่มความจุของทรัพยากรอะไร
-local STORES: { [string]: { string } } = {
-	Nexus = { "Crystals", "Aethers" },
-	CrystalVault = { "Crystals" },
-	AetherWell = { "Aethers" },
-}
+local SECONDS_PER_GEM = 60
+
+-- ── ตึกชนิดหนึ่งในฐาน ────────────────────────────────────────────
+function BaseStats.Count(buildings: Buildings, buildingType: string): number
+	local count = 0
+	for _, record in buildings do
+		if GameEnum:GetBuildingTypeById(record[ENUM]) == buildingType then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- level สูงสุดของตึกชนิดนี้; 0 = ยังไม่มีหลังที่สร้างเสร็จ
+function BaseStats.LevelOf(buildings: Buildings, buildingType: string): number
+	local level = 0
+	for _, record in buildings do
+		if GameEnum:GetBuildingTypeById(record[ENUM]) == buildingType then
+			level = math.max(level, record[LEVEL])
+		end
+	end
+	return level
+end
+
+-- ผลรวมของค่าหนึ่งใน BuildingConfig จากตึกชนิดนี้ทุกหลังที่สร้างเสร็จแล้ว
+local function sum(buildings: Buildings, buildingType: string, key: string): number
+	local total = 0
+	for _, record in buildings do
+		local data = BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL])
+		if data and GameEnum:GetBuildingTypeById(record[ENUM]) == buildingType then
+			total += data[key] or 0
+		end
+	end
+	return total
+end
+
+function BaseStats.ArmySpace(buildings: Buildings): number
+	return sum(buildings, "HeroCamp", "ArmySpace")
+end
+
+-- ความจุคลังรวม แยกตามทรัพยากร (คลังที่กำลังอัปเกรดยังเก็บของได้)
+function BaseStats.Storage(buildings: Buildings): { [string]: number }
+	local nexus = sum(buildings, "Nexus", "Capacity")
+	return {
+		Crystals = nexus + sum(buildings, "CrystalVault", "Capacity"),
+		Aethers = nexus + sum(buildings, "AetherWell", "Capacity"),
+	}
+end
+
+-- ── งานก่อสร้าง ──────────────────────────────────────────────────
+
+-- ช่างประจำ Nexus หนึ่งคน + กระท่อมละหนึ่งคน
+function BaseStats.Builders(buildings: Buildings): number
+	local builders = 1
+	for _, record in buildings do
+		if record[LEVEL] > 0 and GameEnum:GetBuildingTypeById(record[ENUM]) == "ArtificerHut" then
+			builders += 1
+		end
+	end
+	return builders
+end
 
 function BaseStats.BusyBuilders(buildings: Buildings): number
 	local busy = 0
@@ -40,20 +96,25 @@ function BaseStats.BusyBuilders(buildings: Buildings): number
 	return busy
 end
 
--- ความจุคลังรวม แยกตามทรัพยากร (คลังที่กำลังอัปเกรดยังเก็บของได้)
-function BaseStats.Storage(buildings: Buildings): { [string]: number }
-	local storage: { [string]: number } = { Crystals = 0, Aethers = 0 }
-	for _, record in buildings do
-		local resources = STORES[GameEnum:GetBuildingTypeById(record[ENUM])]
-		local data = if resources then BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL]) else nil
-		if resources and data then
-			for _, resource in resources do
-				storage[resource] += data.Capacity or 0
-			end
-		end
+-- งานที่ครบเวลาแล้วคืน record ใหม่; nil = ไม่มีอะไรเปลี่ยน
+function BaseStats.Finish(record: Record, now: number): Record?
+	local endTime = record[END_TIME] or 0
+	if endTime == 0 or now < endTime then
+		return nil
 	end
-	return storage
+	local finished = table.clone(record)
+	finished[LEVEL] = record[LEVEL] + 1
+	finished[END_TIME] = 0
+	finished[LAST_COLLECTED] = endTime -- เริ่มผลิตตั้งแต่วินาทีที่เสร็จ
+	return finished
 end
+
+-- ราคา (Gems) ที่จ่ายเพื่อให้งานเสร็จทันที
+function BaseStats.FinishPrice(secondsLeft: number): number
+	return math.max(1, math.ceil(secondsLeft / SECONDS_PER_GEM))
+end
+
+-- ── เหมือง ───────────────────────────────────────────────────────
 
 -- เหมืองที่กำลังผลิต: มีของรอเก็บเท่าไหร่; nil = ไม่ใช่เหมือง หรือกำลังสร้าง/อัปเกรดอยู่
 export type Mine = { CollectorType: string, Amount: number, Capacity: number, ProductionRate: number }
@@ -66,7 +127,7 @@ function BaseStats.Mine(record: Record, now: number): Mine?
 	local capacity = data.Capacity or 0
 	return {
 		CollectorType = collectorType,
-		Amount = math.clamp((now - record[BaseStats.FIELD.LastCollectedTime]) * data.ProductionRate, 0, capacity) // 1,
+		Amount = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity) // 1,
 		Capacity = capacity,
 		ProductionRate = data.ProductionRate,
 	}

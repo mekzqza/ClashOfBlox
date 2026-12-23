@@ -11,6 +11,7 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local Player = Players.LocalPlayer
 
@@ -22,7 +23,9 @@ local CONFIG = {
 	UPGRADE_BUILDING_TEMPLATE = "UpgradingBuilding",
 	MOVE_INDICATOR_TEMPLATE = "MoveIndicator",
 
+	CELL_SIZE = 4,
 	HEIGHT = 0.5,
+	GROW_PER_LEVEL = 0.05, -- level ที่ยังไม่มีโมเดลของตัวเอง ใช้ของ level ก่อนหน้าขยายขึ้นทีละเท่านี้
 	DEFAULT_FOOTPRINT_COLOR = Color3.fromRGB(117, 161, 37),
 	GRID_KEY = {
 		[1] = "1*1Grid",
@@ -98,11 +101,7 @@ end
 
 function BuildingController:_template(folderName: string, name: string): Instance?
 	local folder = self._BuildingTemplate:FindFirstChild(folderName, true)
-	local template = folder and folder:FindFirstChild(name, true)
-	if not template then
-		warn(`[BuildingController] {folderName}/{name} not found in Assets.Structure`)
-	end
-	return template
+	return folder and folder:FindFirstChild(name, true)
 end
 
 -- นั่งร้าน หรือลูกศรรอบตึก เลือกตามจำนวนช่อง
@@ -116,27 +115,51 @@ function BuildingController:_createGridModel(templateName: string, position: Vec
 	return model
 end
 
-function BuildingController:_createFootPrints(position: Vector3, cells: number): BasePart?
-	local template = self:_template(CONFIG.FOOTPRINTS_TEMPLATE, CONFIG.GRID_KEY[cells])
-	if not template then
-		return nil
+function BuildingController:_createFootPrints(position: Vector3, size: BuildingConfig.Dimensions): BasePart
+	local template = self:_template(CONFIG.FOOTPRINTS_TEMPLATE, CONFIG.GRID_KEY[size.Length * size.Width])
+	local footPrint: BasePart
+	if template then
+		footPrint = template:Clone() :: BasePart
+	else
+		footPrint = Instance.new("Part")
+		footPrint.Anchored = true
+		footPrint.CanCollide = false
+		footPrint.Size = Vector3.new(size.Length * CONFIG.CELL_SIZE, 0.2, size.Width * CONFIG.CELL_SIZE)
+		footPrint.Color = CONFIG.DEFAULT_FOOTPRINT_COLOR
 	end
-	local footPrint = template:Clone() :: BasePart
 	footPrint.CFrame = CFrame.new(position.X, position.Y + footPrint.Size.Y / 2 + CONFIG.HEIGHT, position.Z)
 	return footPrint
 end
 
-function BuildingController:_createBuilding(buildingType: string, position: Vector3, buildingLevel: number): Model?
-	local template = self:_template(buildingType, tostring(buildingLevel))
-	if not template or not template:IsA("Model") or not template.PrimaryPart then
-		return nil
+-- โมเดลของ level นี้ ถ้ายังไม่ได้ทำใช้ของ level ที่ต่ำกว่า; ไม่มีเลย = กล่องติดชื่อ
+function BuildingController:_createBuilding(
+	buildingType: string,
+	position: Vector3,
+	buildingLevel: number,
+	size: BuildingConfig.Dimensions
+): Model
+	local model: any = nil
+	local rotation = nil
+	for level: number = buildingLevel, 1, -1 do
+		local template: any = self:_template(buildingType, tostring(level))
+		if template and template:IsA("Model") and template.PrimaryPart then
+			model = template:Clone()
+			rotation = template:GetPivot().Rotation
+			model:ScaleTo(template:GetScale() * (1 + (buildingLevel - level) * CONFIG.GROW_PER_LEVEL))
+			break
+		end
 	end
-	local model = template:Clone()
-	standOn(model, position, template:GetPivot().Rotation)
-	return model
+	local building: Model = model
+		or Placeholder.create(
+			buildingType,
+			Vector3.new(size.Length * CONFIG.CELL_SIZE * 0.7, 4 + buildingLevel, size.Width * CONFIG.CELL_SIZE * 0.7)
+		)
+	building.Name = tostring(buildingLevel)
+	standOn(building, position, rotation)
+	return building
 end
 
--- ตึกครบชุด: ลายพื้น + ตัวตึก + นั่งร้านถ้ากำลังสร้าง ชิ้นที่ไม่มีใน Assets ถูกข้ามไป
+-- ตึกครบชุด: ลายพื้น + ตัวตึก + นั่งร้านถ้ากำลังสร้าง
 -- ใช้วาดฐานคู่ต่อสู้ตอน raid ด้วย
 function BuildingController:CreateModel(record: BaseStats.Record): Model?
 	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
@@ -147,21 +170,18 @@ function BuildingController:CreateModel(record: BaseStats.Record): Model?
 	local cells = size.Length * size.Width
 	local position =
 		self._GridController:GridCoordsToWorld(record[FIELD.Gridx], record[FIELD.Gridz], size.Length, size.Width)
-	local footPrint: BasePart? = self:_createFootPrints(position, cells)
-	if not footPrint then
-		return nil
-	end
 
+	local footPrint: BasePart = self:_createFootPrints(position, size)
 	local model = Instance.new("Model")
 	footPrint.Parent = model
 	model.PrimaryPart = footPrint
 	local building: Model? = if level > 0
-		then self:_createBuilding(GameEnum:GetBuildingTypeById(buildingEnum), position, level)
+		then self:_createBuilding(GameEnum:GetBuildingTypeById(buildingEnum), position, level, size)
 		else self:_createGridModel(CONFIG.CREATE_BUILDING_TEMPLATE, position, cells)
 	if building then
 		building.Parent = model
 	end
-	if record[FIELD.EndTime] ~= 0 then
+	if (record[FIELD.EndTime] or 0) ~= 0 then
 		local scaffold: Model? = self:_createGridModel(CONFIG.UPGRADE_BUILDING_TEMPLATE, position, cells)
 		if scaffold then
 			scaffold.Parent = model
@@ -291,12 +311,16 @@ end
 
 -- สีลายพื้น: เขียว = วางได้, แดง = วางไม่ได้, nil = สีปกติ
 local function paintFootPrint(model: Model, canPlace: boolean?)
-	local texture = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Texture") :: Texture?
+	local footPrint = model.PrimaryPart :: BasePart
+	local color = if canPlace == nil
+		then CONFIG.DEFAULT_FOOTPRINT_COLOR
+		elseif canPlace then Color3.new(0, 1, 0)
+		else Color3.new(1, 0, 0)
+	local texture = footPrint:FindFirstChild("Texture") :: Texture?
 	if texture then
-		texture.Color3 = if canPlace == nil
-			then CONFIG.DEFAULT_FOOTPRINT_COLOR
-			elseif canPlace then Color3.new(0, 1, 0)
-			else Color3.new(1, 0, 0)
+		texture.Color3 = color
+	else
+		footPrint.Color = color
 	end
 end
 

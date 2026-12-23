@@ -137,6 +137,9 @@ Ui.menuButton(1, "Army", window.Toggle)
 - `BuildingService` is the only writer of buildings: it checks a request, saves the record through `PlayerDataService`, and finishes constructions when their time is up.
 - `BuildingController:Apply(id, record)` is the only way a building appears, moves, changes or disappears on screen. It runs when the save changes, so a refused move snaps back by itself.
 - Building dimensions and stats live in `ReplicatedStorage/Shared/BuildingConfig.luau`. Building type IDs are in `GameEnum.luau`.
+- Write only level 1 of a building: levels 2 to 5 are computed from the level before it (`GROWTH`). To set a value yourself, add `[3] = { UpgradeCost = 4000 }`.
+- `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
+- A level without its own model in `Assets.Structure` uses the one below it, slightly bigger. A building without any model becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
 
 ## Key Conventions
 

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Army = require(ReplicatedStorage.Shared.Army)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
@@ -26,9 +27,13 @@ function TroopTrainingVisualize:_troops(): { Army.Troop }
 	return self._PlayerDataController:Get("Troops") or {}
 end
 
+function TroopTrainingVisualize:_space(): number
+	return BaseStats.ArmySpace(self._PlayerDataController:Get("PlayerBuildings") or {})
+end
+
 function TroopTrainingVisualize:_status(): string
 	local troops: { Army.Troop } = self:_troops()
-	local text = `{#troops}/{Army.MAX_TROOPS} troops`
+	local text = `{#troops}/{self:_space()} troops`
 	if #troops == 0 then
 		return "You need troops to raid"
 	end
@@ -60,7 +65,7 @@ function TroopTrainingVisualize:_rows(): { Ui.Row }
 			Buttons = {
 				{
 					Text = `{unitData.TrainCost} {Army.RESOURCE}`,
-					Enabled = balance >= unitData.TrainCost and #troops < Army.MAX_TROOPS,
+					Enabled = balance >= unitData.TrainCost and #troops < self:_space(),
 					OnClick = function()
 						EventBus:Emit(Events.C2S_TRAIN_TROOP, { UnitEnum = id })
 					end,
@@ -87,7 +92,7 @@ function TroopTrainingVisualize:Start()
 	end)
 	self._window = window
 	Ui.menuButton(1, function()
-		return `Army {self:_readyTotal()}/{Army.MAX_TROOPS}`
+		return `Army {self:_readyTotal()}/{self:_space()}`
 	end, window.Toggle)
 
 	-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าฝึกแทน

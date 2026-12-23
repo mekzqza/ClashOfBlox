@@ -213,7 +213,7 @@ local function drawRow(view: RowView, row: Row)
 	for index = #buttons, 1, -1 do
 		local button = view.Buttons[index] or createRowButton(view, index)
 		local data = buttons[index]
-		local width = math.clamp(utf8.len(data.Text) :: number * 9 + 22, 60, 190)
+		local width = math.clamp(utf8.len(data.Text) :: number * 8 + 22, 60, 260)
 		button.Text = data.Text
 		button.Name = data.Text
 		button.Size = UDim2.fromOffset(width, 32)
@@ -358,9 +358,34 @@ function Ui.window(title: string, getRows: () -> { Row }): Window
 	return window
 end
 
+-- สิ่งที่วาดใหม่ทุกวินาทีและทุกครั้งที่ข้อมูลเปลี่ยน นอกจากหน้าต่างที่เปิดอยู่
+local redraws: { () -> () } = {}
+
+-- แถวเดียวล่างจอ; getRow คืน nil = ซ่อน; คืน frame ไว้ให้ย้ายตำแหน่งเองได้
+function Ui.bar(name: string, getRow: () -> Row?): Frame
+	local gui = Ui.screen(name, 6)
+	gui.Enabled = false
+	local frame: Frame = Ui.new("Frame", gui, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -16),
+		Size = UDim2.fromOffset(WINDOW_SIZE.X, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	})
+	Ui.fitToScreen(frame)
+	local view = createRow(frame, 1)
+	table.insert(redraws, function()
+		local row = getRow()
+		gui.Enabled = row ~= nil
+		if row then
+			drawRow(view, row)
+		end
+	end)
+	return frame
+end
+
 -- ── เมนูข้างจอ ───────────────────────────────────────────────────
 local menu: ScreenGui? = nil
-local menuTexts: { [TextButton]: () -> string } = {}
 
 -- text เป็นฟังก์ชันได้ ถ้าข้อความบนปุ่มต้องเปลี่ยนตามข้อมูล
 function Ui.menuButton(order: number, text: string | (() -> string), onClick: () -> ()): TextButton
@@ -390,18 +415,18 @@ function Ui.menuButton(order: number, text: string | (() -> string), onClick: ()
 	})
 	button.Activated:Connect(onClick)
 	if type(text) == "function" then
-		menuTexts[button] = text
+		table.insert(redraws, function()
+			button.Text = text()
+		end)
 	end
 	return button
 end
 
 -- ── วาดใหม่เมื่อข้อมูลหรือเวลาเปลี่ยน ────────────────────────────
-local function refresh()
-	-- แยกเธรด: ปุ่มหนึ่ง error ต้องไม่ทำให้ที่เหลือหยุดอัปเดต
-	for button, getText in menuTexts do
-		task.spawn(function()
-			button.Text = getText()
-		end)
+function Ui.refresh()
+	-- แยกเธรด: ชิ้นหนึ่ง error ต้องไม่ทำให้ที่เหลือหยุดอัปเดต
+	for _, redraw in redraws do
+		task.spawn(redraw)
 	end
 	if openWindow then
 		task.spawn(openWindow.Refresh)
@@ -414,7 +439,7 @@ EventBus:On(Events.LOCAL_DATA_CHANGED, function()
 		isRefreshQueued = true
 		task.defer(function()
 			isRefreshQueued = false
-			refresh()
+			Ui.refresh()
 		end)
 	end
 end)
@@ -422,7 +447,7 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(1)
-		refresh()
+		Ui.refresh()
 	end
 end)
 

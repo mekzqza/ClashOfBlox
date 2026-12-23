@@ -1,65 +1,36 @@
 --!strict
-
-export type BuildingLimit = {
-	Max: number,
-	MaxLevel: number,
-}
-
-export type TownHallConfigType = { [number]: { [string]: BuildingLimit } }
-
+-- Nexus แต่ละ level ให้สร้างอะไรได้กี่หลัง และอัปเกรดได้ถึง level ไหน ไม่มีในตาราง = สร้างไม่ได้
 local TownHallConfig = {}
 
-local TownHallLevels: TownHallConfigType = {
-	[1] = {
-		["Buildinghut"] = { Max = 1, MaxLevel = 2 },
-		["Cannon"] = { Max = 1, MaxLevel = 2 },
+-- { จำนวนสูงสุด, level สูงสุด } เมื่อ Nexus อยู่ที่ level       1         2         3         4         5
+local LIMITS: { [string]: { { number } } } = {
+	Nexus = { { 1, 5 }, { 1, 5 }, { 1, 5 }, { 1, 5 }, { 1, 5 } },
+	ArtificerHut = { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 1 }, { 4, 1 } },
+	HeroCamp = { { 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 } },
+	SummonAltar = { { 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 } },
 
-		["CrystalVault"] = { Max = 1, MaxLevel = 2 },
-		["CrystalMine"] = { Max = 1, MaxLevel = 2 },
-		["AetherWell"] = { Max = 1, MaxLevel = 2 },
-		["AetherSiphon"] = { Max = 1, MaxLevel = 2 },
+	CrystalMine = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 5 } },
+	AetherSiphon = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 5 } },
+	CrystalVault = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 3, 5 }, { 4, 5 } },
+	AetherWell = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 3, 5 }, { 4, 5 } },
 
-		["Campfire"] = { Max = 1, MaxLevel = 1 },
-		["Barrack"] = { Max = 1, MaxLevel = 1 },
-	},
-	[2] = {
-		["Buildinghut"] = { Max = 1, MaxLevel = 3 },
-		["Cannon"] = { Max = 2, MaxLevel = 3 },
-		["ArcherTower"] = { Max = 1, MaxLevel = 2 },
-
-		["CrystalVault"] = { Max = 2, MaxLevel = 3 },
-		["CrystalMine"] = { Max = 2, MaxLevel = 3 },
-		["AetherWell"] = { Max = 2, MaxLevel = 3 },
-		["AetherSiphon"] = { Max = 2, MaxLevel = 3 },
-
-		["Campfire"] = { Max = 1, MaxLevel = 1 },
-		["Barrack"] = { Max = 1, MaxLevel = 1 },
-	},
-	[3] = {
-		["Buildinghut"] = { Max = 1, MaxLevel = 4 },
-		["Cannon"] = { Max = 3, MaxLevel = 4 },
-		["Wall"] = { Max = 10, MaxLevel = 3 },
-
-		["CrystalVault"] = { Max = 3, MaxLevel = 4 },
-		["CrystalMine"] = { Max = 3, MaxLevel = 4 },
-		["AetherWell"] = { Max = 3, MaxLevel = 4 },
-		["AetherSiphon"] = { Max = 3, MaxLevel = 4 },
-
-		["Campfire"] = { Max = 1, MaxLevel = 1 },
-		["Barrack"] = { Max = 1, MaxLevel = 1 },
-	},
+	ArcaneTurret = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 5 } },
 }
 
-function TownHallConfig.GetConfig(level: number)
-	return TownHallLevels[level]
+-- Nexus level ต่ำสุดที่มีตึกชนิดนี้ได้ count หลัง และไปถึง level นี้ได้; nil = ไม่มีทางได้
+function TownHallConfig.NexusNeeded(buildingType: string, count: number, level: number): number?
+	local limits: { { number } } = LIMITS[buildingType] or {}
+	for nexusLevel, limit in limits do
+		if count <= limit[1] and level <= limit[2] then
+			return nexusLevel
+		end
+	end
+	return nil
 end
 
-function TownHallConfig:GetConfigBuilding(buildingType: string, level: number): BuildingLimit
-	if not TownHallLevels[level][buildingType] then
-		warn(`[TownHallConfig] ❌ No config for buildingType: {buildingType} at TownHall level: {level}`)
-		return { Max = 0, MaxLevel = 0 }
-	end
-	return TownHallLevels[level][buildingType] or { Max = 0, MaxLevel = 0 }
+function TownHallConfig.MaxCount(buildingType: string, nexusLevel: number): number
+	local limits = LIMITS[buildingType]
+	return if limits then limits[math.clamp(nexusLevel, 1, #limits)][1] else 0
 end
 
 return TownHallConfig
