@@ -5,7 +5,7 @@ local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 
 --[[
     @ Building Config Eack Level
-    - UpgradeCost: ราคาของการขึ้นมา level นี้ (level 1 = สร้างใหม่)
+    - UpgradeCost: ราคาของการขึ้นมา level นี้ (level 1 = สร้างใหม่; Obstacle = ราคาที่จ่ายเพื่อเอาออก)
     - UpgradeTime: วินาทีที่ใช้สร้างหรืออัปเกรดมา level นี้
     - MaxHp: Maximum health points of the building at this level
 
@@ -154,11 +154,12 @@ local Buildings: BuildingData = {
 
 	["Tree"] = {
 		Category = "Obstacle",
+		UpgradeResourceType = UpgradeResourceType.Aethers,
 		Width = 2,
 		Length = 2,
 
 		[1] = {
-		    UpgradeCost = 0,
+		    UpgradeCost = 75,
             UpgradeTime = 0,
             MaxHp = 100,
 
@@ -207,11 +208,12 @@ local Buildings: BuildingData = {
 	},
 	["Stump"] = {
 	    Category = "Obstacle",
+		UpgradeResourceType = UpgradeResourceType.Aethers,
 	    Width = 2,
         Length = 2,
 
         [1] = {
-            UpgradeCost = 0,
+            UpgradeCost = 50,
             UpgradeTime = 0,
             MaxHp = 100,
 
@@ -220,11 +222,12 @@ local Buildings: BuildingData = {
 	},
 	["Crystal"] = {
 	    Category = "Obstacle",
+		UpgradeResourceType = UpgradeResourceType.Crystals,
 	    Width = 2,
         Length = 2,
 
         [1] = {
-            UpgradeCost = 0,
+            UpgradeCost = 100,
             UpgradeTime = 0,
             MaxHp = 100,
 
@@ -233,11 +236,12 @@ local Buildings: BuildingData = {
 	},
 	["RockStone"] = {
 	    Category = "Obstacle",
+		UpgradeResourceType = UpgradeResourceType.Crystals,
 	    Width = 2,
         Length = 2,
 
         [1] = {
-            UpgradeCost = 0,
+            UpgradeCost = 75,
             UpgradeTime = 0,
             MaxHp = 100,
 
@@ -246,11 +250,12 @@ local Buildings: BuildingData = {
 	},
 	["Mushroom"] ={
 	    Category = "Obstacle",
+		UpgradeResourceType = UpgradeResourceType.Aethers,
 	    Width = 1,
         Length = 1,
 
         [1] = {
-            UpgradeCost = 0,
+            UpgradeCost = 25,
             UpgradeTime = 0,
             MaxHp = 100,
 
@@ -259,11 +264,12 @@ local Buildings: BuildingData = {
     },
     ["Log"] = {
         Category = "Obstacle",
+		UpgradeResourceType = UpgradeResourceType.Aethers,
         Width = 3,
         Length = 3,
 
         [1] = {
-            UpgradeCost = 0,
+            UpgradeCost = 100,
             UpgradeTime = 0,
             MaxHp = 100,
 
@@ -353,7 +359,6 @@ function BuildingConfig:GetUpgradeCost(buildingEnum: number, level: number): { R
         return nil
     end
     return {
-        -- สิ่งกีดขวางไม่ระบุชนิดเพราะฟรี
         Resource = ResourceNameByType[building.UpgradeResourceType or UpgradeResourceType.Crystals],
         Amount = levelData.UpgradeCost,
     }

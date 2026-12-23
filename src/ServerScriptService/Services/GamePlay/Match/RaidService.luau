@@ -11,6 +11,7 @@ local Promise = require(ReplicatedStorage.Packages.Promise)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("RaidService")
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
@@ -134,10 +135,12 @@ function RaidService:FoundTarget(player: Player)
 			if not target or not player.Parent then
 				return -- ออกไประหว่างหา
 			end
-			-- เจ้าของอาจไม่ได้เข้าเกมมานาน งานที่ครบเวลาแล้วถือว่าเสร็จ
-			local buildings: BaseStats.Buildings = target.PlayerBuildings
-			for buildingId, record in buildings do
-				buildings[buildingId] = BaseStats.Finish(record, os.time()) or record
+			local buildings: BaseStats.Buildings = {}
+			for buildingId, record in target.PlayerBuildings :: BaseStats.Buildings do
+				-- ต้นไม้กับหินไม่ขวางทางและตีไม่ได้; งานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
+				if BuildingConfig:GetCategoryByEnum(record[BaseStats.FIELD.BuildingEnum]) ~= "Obstacle" then
+					buildings[buildingId] = BaseStats.Finish(record, os.time()) or record
+				end
 			end
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,

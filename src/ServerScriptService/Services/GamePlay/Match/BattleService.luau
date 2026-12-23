@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 
@@ -49,6 +50,7 @@ function BattleService.new()
 	-- Dependencies
 	self._ResourceService = nil
 	self._TroopService = nil
+	self._ExperienceService = nil
 	return self
 end
 
@@ -169,6 +171,7 @@ function BattleService:EndRaid(player: Player, tick: number)
 	)
 	if not match.IsPractice then
 		self:_payLoot(player, result.Stars)
+		self._ExperienceService:Add(player, result.Stars * PlayerLevel.XP_PER_STAR)
 	end
 end
 
@@ -193,6 +196,7 @@ function BattleService:Init()
 
 	self._ResourceService = ServiceLocator:Get("ResourceService")
 	self._TroopService = ServiceLocator:Get("TroopService")
+	self._ExperienceService = ServiceLocator:Get("ExperienceService")
 end
 
 function BattleService:Start()

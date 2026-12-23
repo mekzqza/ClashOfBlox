@@ -6,6 +6,7 @@ local Player = Players.LocalPlayer
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local MainDisplayController = {}
@@ -77,13 +78,13 @@ function MainDisplayController:_updateLevelDisplay(level: number)
 	levelText.Text = tostring(level)
 end
 
-function MainDisplayController:_updateExperience(experience: number)
+function MainDisplayController:_updateExperience(experience: number, level: number)
 	local fillExperience = self._LevelFillBar:FindFirstChild("Fill", true)
 	if not fillExperience or not fillExperience:IsA("Frame") then
 		warn("[MainDisplayController] Cannot find Fill frame in LevelFillBar")
 		return
 	end
-	local fillAmount = math.clamp(experience / 1000, 0, 1)
+	local fillAmount = math.clamp(experience / PlayerLevel.XpNeeded(level), 0, 1)
 	fillExperience.AnchorPoint = Vector2.new(0, 0)
 	fillExperience.Position = UDim2.new(0, 0, 0, 0)
 	fillExperience.Size = UDim2.new(fillAmount, 0, 1, 0)
@@ -136,7 +137,7 @@ function MainDisplayController:_refresh()
 	self:_updateResourceDisplay("Aethers", data.Aethers, storage.Aethers)
 	self:_updateResourceDisplay("Gems", data.Gems, nil :: any)
 	self:_updateLevelDisplay(data.Level)
-	self:_updateExperience(data.Experience)
+	self:_updateExperience(data.Experience, data.Level)
 	self:UpdateBuilderHutSlots(BaseStats.BusyBuilders(data.PlayerBuildings), BaseStats.Builders(data.PlayerBuildings))
 end
 

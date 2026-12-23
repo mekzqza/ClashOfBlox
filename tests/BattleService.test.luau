@@ -25,6 +25,7 @@ local function setup(): any
 		end,
 		Sync = function() end,
 	}
+	service._ExperienceService = { Add = function() end }
 	service._ResourceService = {
 		Add = function(_, _, resource: string, amount: number): number
 			service.paid[resource] += amount

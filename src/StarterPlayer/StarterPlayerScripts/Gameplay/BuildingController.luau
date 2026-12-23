@@ -389,6 +389,9 @@ function BuildingController:MoveBuilding(buildingId: string)
 		warn(`[BuildingController] {buildingId} cannot be moved`)
 		return
 	end
+	if BuildingConfig:GetCategoryByEnum(building.BuildingEnum) == "Obstacle" then
+		return
+	end
 	self._session = {
 		BuildingId = buildingId,
 		BuildingEnum = building.BuildingEnum,
@@ -500,7 +503,9 @@ function BuildingController:Start()
 			return
 		end
 		self:MoveBuilding(buildingId)
-		self:_createMoveIndicator(buildingId)
+		if self._session then
+			self:_createMoveIndicator(buildingId)
+		end
 	end)
 
 	EventBus:On(Events.LOCAL_MOVE_BUILDING_UPDATE, function(position: Vector3)

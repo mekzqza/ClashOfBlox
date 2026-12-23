@@ -44,6 +44,20 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 
 	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
 	local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
+	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
+		local price = BuildingConfig:GetUpgradeCost(buildingEnum, 1) :: any
+		return {
+			Text = `{GameEnum.Display(buildingType)}\nClear it for XP and maybe some Gems`,
+			Buttons = {
+				{
+					Text = `Clear: {price.Amount} {price.Resource}`,
+					Enabled = (self._PlayerDataController:Get(price.Resource) or 0) >= price.Amount,
+					OnClick = ask(buildingId, "Clear"),
+				},
+			},
+		}
+	end
+
 	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level + 1)
 	local nexusNeeded = TownHallConfig.NexusNeeded(buildingType, 1, level + 1)
 	local nexusLevel = BaseStats.LevelOf(self._PlayerDataController:Get("PlayerBuildings") :: any, "Nexus")
