@@ -24,7 +24,7 @@ local CONFIG = {
 		["EndTime"] = 5,
 		["LastCollectedTime"] = 6,
 	},
-	INTERVAL = 0.1, -- วินาทีต่อ tick
+	INTERVAL = 1 / Simulation.TICKS_PER_SECOND, -- วินาทีต่อ tick
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
 
 	-- เส้นกระสุนป้อม
@@ -148,6 +148,12 @@ function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simul
 		return
 	end
 	local unitId = unit.UnitId
+	EventBus:Emit(Events.C2S_DEPLOY_TROOP, {
+		UnitEnum = unitEnum,
+		Gridx = position.GridX,
+		Gridz = position.GridZ,
+		Tick = self._state.Tick,
+	})
 
 	local unitModel = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unitEnum), unitLevel)
 	if not unitModel then
@@ -357,6 +363,8 @@ end
 function BattleController:MatchEnd(reason: Simulation.EndReason)
 	-- ต้องคิดผลก่อนล้าง state; ยังไม่ได้วางทหารสักตัว = ไม่มีผลให้โชว์
 	local result = if self._isRaiding then Simulation.GetResult(self._state, reason) else nil
+
+	EventBus:Emit(Events.C2S_RAID_ENDED, { Tick = self._state.Tick })
 
 	self._isFindingRaid = false
 	self._isRaiding = false

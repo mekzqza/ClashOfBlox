@@ -137,6 +137,9 @@ if not RunService:IsRunning() then
 		UpdateBuildingPosition = table.freeze({
 			SetCallback = noop
 		}),
+		RaidEnded = table.freeze({
+			SetCallback = noop
+		}),
 		PlayersCreateBuilding = table.freeze({
 			Fire = noop,
 			FireAll = noop,
@@ -173,6 +176,9 @@ if not RunService:IsRunning() then
 			FireExcept = noop,
 			FireList = noop,
 			FireSet = noop
+		}),
+		DeployTroop = table.freeze({
+			SetCallback = noop
 		}),
 		ConstructionComplete = table.freeze({
 			SetCallback = noop
@@ -226,11 +232,6 @@ export type BuildingEntry = ({
 	["EndTime"]: (number),
 	["LastCollectedTime"]: (number),
 })
-export type CollectorData = ({
-	["Timestamp"]: (number),
-	["ProductionRate"]: (number),
-	["Capacity"]: (number),
-})
 export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin")
 export type Collector = ({
 	["CrystalCollector"]: ({
@@ -243,6 +244,16 @@ export type Collector = ({
 		["ProductionRate"]: (number),
 		["Capacity"]: (number),
 	}),
+})
+export type CollectorData = ({
+	["Timestamp"]: (number),
+	["ProductionRate"]: (number),
+	["Capacity"]: (number),
+})
+export type TroopEntry = ({
+	["UnitEnum"]: (number),
+	["TroopCount"]: (number),
+	["TroopLevel"]: (number),
 })
 
 local function SendEvents()
@@ -263,7 +274,7 @@ end
 
 RunService.Heartbeat:Connect(SendEvents)
 
-local reliable_events = table.create(6)
+local reliable_events = table.create(8)
 reliable.OnServerEvent:Connect(function(player, buff, inst)
 	incoming_buff = buff
 	incoming_inst = inst
@@ -272,7 +283,7 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 	local len = buffer.len(buff)
 	while incoming_read < len do
 		local id = buffer.readu8(buff, read(1))
-		if id == 5 then -- UpdateBuildingPosition
+		if id == 7 then -- UpdateBuildingPosition
 			local value
 			value = {  }
 			local len_1 = buffer.readu16(incoming_buff, read(2))
@@ -281,13 +292,20 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			value["Gridx"] = buffer.readu16(incoming_buff, read(2))
 			value["Gridz"] = buffer.readu16(incoming_buff, read(2))
 			value["Position"] = Vector3.new(buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)))
-			if reliable_events[5] then
-				task.spawn(reliable_events[5], player, value)
+			if reliable_events[7] then
+				task.spawn(reliable_events[7], player, value)
 			end
-		elseif id == 1 then -- PlayerRquestRaid
+		elseif id == 2 then -- RaidEnded
 			local value
-			if reliable_events[1] then
-				task.spawn(reliable_events[1], player, value)
+			value = {  }
+			value["Tick"] = buffer.readu16(incoming_buff, read(2))
+			if reliable_events[2] then
+				task.spawn(reliable_events[2], player, value)
+			end
+		elseif id == 3 then -- PlayerRquestRaid
+			local value
+			if reliable_events[3] then
+				task.spawn(reliable_events[3], player, value)
 			end
 		elseif id == 0 then -- PlayerRequestPalceBulidings
 			local value
@@ -299,28 +317,38 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[0] then
 				task.spawn(reliable_events[0], player, value)
 			end
-		elseif id == 3 then -- PlayerClickCollector
+		elseif id == 5 then -- PlayerClickCollector
 			local value
 			value = {  }
 			local len_2 = buffer.readu16(incoming_buff, read(2))
 			value["CollectorType"] = buffer.readstring(incoming_buff, read(len_2), len_2)
 			assert(utf8.len(value["CollectorType"]) ~= nil, "value is not valid utf-8")
-			if reliable_events[3] then
-				task.spawn(reliable_events[3], player, value)
+			if reliable_events[5] then
+				task.spawn(reliable_events[5], player, value)
 			end
-		elseif id == 4 then -- ConstructionComplete
+		elseif id == 1 then -- DeployTroop
+			local value
+			value = {  }
+			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
+			value["Gridx"] = buffer.readu8(incoming_buff, read(1))
+			value["Gridz"] = buffer.readu8(incoming_buff, read(1))
+			value["Tick"] = buffer.readu16(incoming_buff, read(2))
+			if reliable_events[1] then
+				task.spawn(reliable_events[1], player, value)
+			end
+		elseif id == 6 then -- ConstructionComplete
 			local value
 			value = {  }
 			local len_3 = buffer.readu16(incoming_buff, read(2))
 			value["BuildingId"] = buffer.readstring(incoming_buff, read(len_3), len_3)
 			assert(utf8.len(value["BuildingId"]) ~= nil, "value is not valid utf-8")
+			if reliable_events[6] then
+				task.spawn(reliable_events[6], player, value)
+			end
+		elseif id == 4 then -- ClientReady
+			local value
 			if reliable_events[4] then
 				task.spawn(reliable_events[4], player, value)
-			end
-		elseif id == 2 then -- ClientReady
-			local value
-			if reliable_events[2] then
-				task.spawn(reliable_events[2], player, value)
 			end
 		else
 			error("Unknown event id")
@@ -339,9 +367,19 @@ local returns = {
 			["Gridz"]: (number),
 			["Position"]: (Vector3),
 		})) -> ()): () -> ()
-			reliable_events[5] = Callback
+			reliable_events[7] = Callback
 			return function()
-				reliable_events[5] = nil
+				reliable_events[7] = nil
+			end
+		end,
+	},
+	RaidEnded = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["Tick"]: (number),
+		})) -> ()): () -> ()
+			reliable_events[2] = Callback
+			return function()
+				reliable_events[2] = nil
 			end
 		end,
 	},
@@ -464,9 +502,9 @@ local returns = {
 	},
 	PlayerRquestRaid = {
 		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
-			reliable_events[1] = Callback
+			reliable_events[3] = Callback
 			return function()
-				reliable_events[1] = nil
+				reliable_events[3] = nil
 			end
 		end,
 	},
@@ -694,9 +732,9 @@ local returns = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["CollectorType"]: (string),
 		})) -> ()): () -> ()
-			reliable_events[3] = Callback
+			reliable_events[5] = Callback
 			return function()
-				reliable_events[3] = nil
+				reliable_events[5] = nil
 			end
 		end,
 	},
@@ -1064,6 +1102,11 @@ local returns = {
 				["EndTime"]: (number),
 				["LastCollectedTime"]: (number),
 			}) }),
+			["Troops"]: ({ ({
+				["UnitEnum"]: (number),
+				["TroopCount"]: (number),
+				["TroopLevel"]: (number),
+			}) }),
 		}))
 			load_player(Player)
 			alloc(1)
@@ -1094,6 +1137,18 @@ local returns = {
 				alloc(4)
 				buffer.writeu32(outgoing_buff, outgoing_apos, val_6["LastCollectedTime"])
 			end
+			local len_16 = #Value["Troops"]
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_16)
+			for i_7 = 1, len_16 do
+				local val_7 = Value["Troops"][i_7]
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["UnitEnum"])
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_7["TroopCount"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["TroopLevel"])
+			end
 			player_map[Player] = save()
 		end,
 		FireAll = function(Value: ({
@@ -1107,55 +1162,10 @@ local returns = {
 				["EndTime"]: (number),
 				["LastCollectedTime"]: (number),
 			}) }),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_16 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_16)
-			for i_7 = 1, len_16 do
-				local val_7 = Value["Buildings"][i_7]
-				local len_17 = #val_7["BuildingId"]
-				assert(utf8.len(val_7["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_17)
-				alloc(len_17)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_7["BuildingId"], len_17)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_7["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_7["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_7["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_7["LastCollectedTime"])
-			end
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireExcept = function(Except: Player, Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
+			["Troops"]: ({ ({
+				["UnitEnum"]: (number),
+				["TroopCount"]: (number),
+				["TroopLevel"]: (number),
 			}) }),
 		}))
 			load_empty()
@@ -1163,17 +1173,17 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_18 = #Value["Buildings"]
+			local len_17 = #Value["Buildings"]
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_18)
-			for i_8 = 1, len_18 do
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_17)
+			for i_8 = 1, len_17 do
 				local val_8 = Value["Buildings"][i_8]
-				local len_19 = #val_8["BuildingId"]
+				local len_18 = #val_8["BuildingId"]
 				assert(utf8.len(val_8["BuildingId"]) ~= nil, "value is not valid utf-8")
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_19)
-				alloc(len_19)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_8["BuildingId"], len_19)
+				buffer.writeu16(outgoing_buff, outgoing_apos, len_18)
+				alloc(len_18)
+				buffer.writestring(outgoing_buff, outgoing_apos, val_8["BuildingId"], len_18)
 				alloc(2)
 				buffer.writeu16(outgoing_buff, outgoing_apos, val_8["Gridx"])
 				alloc(2)
@@ -1187,6 +1197,85 @@ local returns = {
 				alloc(4)
 				buffer.writeu32(outgoing_buff, outgoing_apos, val_8["LastCollectedTime"])
 			end
+			local len_19 = #Value["Troops"]
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_19)
+			for i_9 = 1, len_19 do
+				local val_9 = Value["Troops"][i_9]
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["UnitEnum"])
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_9["TroopCount"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["TroopLevel"])
+			end
+			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
+			for _, player in Players:GetPlayers() do
+				load_player(player)
+				alloc(used)
+				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+				player_map[player] = save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: ({
+			["MapSkin"]: (number),
+			["Buildings"]: ({ ({
+				["BuildingId"]: (string),
+				["Gridx"]: (number),
+				["Gridz"]: (number),
+				["BuildingEnum"]: (number),
+				["BuildingLevel"]: (number),
+				["EndTime"]: (number),
+				["LastCollectedTime"]: (number),
+			}) }),
+			["Troops"]: ({ ({
+				["UnitEnum"]: (number),
+				["TroopCount"]: (number),
+				["TroopLevel"]: (number),
+			}) }),
+		}))
+			load_empty()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
+			local len_20 = #Value["Buildings"]
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_20)
+			for i_10 = 1, len_20 do
+				local val_10 = Value["Buildings"][i_10]
+				local len_21 = #val_10["BuildingId"]
+				assert(utf8.len(val_10["BuildingId"]) ~= nil, "value is not valid utf-8")
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, len_21)
+				alloc(len_21)
+				buffer.writestring(outgoing_buff, outgoing_apos, val_10["BuildingId"], len_21)
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_10["Gridx"])
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_10["Gridz"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_10["BuildingEnum"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_10["BuildingLevel"])
+				alloc(4)
+				buffer.writeu32(outgoing_buff, outgoing_apos, val_10["EndTime"])
+				alloc(4)
+				buffer.writeu32(outgoing_buff, outgoing_apos, val_10["LastCollectedTime"])
+			end
+			local len_22 = #Value["Troops"]
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_22)
+			for i_11 = 1, len_22 do
+				local val_11 = Value["Troops"][i_11]
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_11["UnitEnum"])
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_11["TroopCount"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_11["TroopLevel"])
+			end
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in Players:GetPlayers() do
 				if player ~= Except then
@@ -1209,35 +1298,52 @@ local returns = {
 				["EndTime"]: (number),
 				["LastCollectedTime"]: (number),
 			}) }),
+			["Troops"]: ({ ({
+				["UnitEnum"]: (number),
+				["TroopCount"]: (number),
+				["TroopLevel"]: (number),
+			}) }),
 		}))
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_20 = #Value["Buildings"]
+			local len_23 = #Value["Buildings"]
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_20)
-			for i_9 = 1, len_20 do
-				local val_9 = Value["Buildings"][i_9]
-				local len_21 = #val_9["BuildingId"]
-				assert(utf8.len(val_9["BuildingId"]) ~= nil, "value is not valid utf-8")
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_23)
+			for i_12 = 1, len_23 do
+				local val_12 = Value["Buildings"][i_12]
+				local len_24 = #val_12["BuildingId"]
+				assert(utf8.len(val_12["BuildingId"]) ~= nil, "value is not valid utf-8")
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_21)
-				alloc(len_21)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_9["BuildingId"], len_21)
+				buffer.writeu16(outgoing_buff, outgoing_apos, len_24)
+				alloc(len_24)
+				buffer.writestring(outgoing_buff, outgoing_apos, val_12["BuildingId"], len_24)
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_9["Gridx"])
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_12["Gridx"])
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_9["Gridz"])
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_12["Gridz"])
 				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["BuildingEnum"])
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_12["BuildingEnum"])
 				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["BuildingLevel"])
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_12["BuildingLevel"])
 				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_9["EndTime"])
+				buffer.writeu32(outgoing_buff, outgoing_apos, val_12["EndTime"])
 				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_9["LastCollectedTime"])
+				buffer.writeu32(outgoing_buff, outgoing_apos, val_12["LastCollectedTime"])
+			end
+			local len_25 = #Value["Troops"]
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_25)
+			for i_13 = 1, len_25 do
+				local val_13 = Value["Troops"][i_13]
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_13["UnitEnum"])
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_13["TroopCount"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_13["TroopLevel"])
 			end
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in List do
@@ -1259,35 +1365,52 @@ local returns = {
 				["EndTime"]: (number),
 				["LastCollectedTime"]: (number),
 			}) }),
+			["Troops"]: ({ ({
+				["UnitEnum"]: (number),
+				["TroopCount"]: (number),
+				["TroopLevel"]: (number),
+			}) }),
 		}))
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_22 = #Value["Buildings"]
+			local len_26 = #Value["Buildings"]
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_22)
-			for i_10 = 1, len_22 do
-				local val_10 = Value["Buildings"][i_10]
-				local len_23 = #val_10["BuildingId"]
-				assert(utf8.len(val_10["BuildingId"]) ~= nil, "value is not valid utf-8")
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_26)
+			for i_14 = 1, len_26 do
+				local val_14 = Value["Buildings"][i_14]
+				local len_27 = #val_14["BuildingId"]
+				assert(utf8.len(val_14["BuildingId"]) ~= nil, "value is not valid utf-8")
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_23)
-				alloc(len_23)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_10["BuildingId"], len_23)
+				buffer.writeu16(outgoing_buff, outgoing_apos, len_27)
+				alloc(len_27)
+				buffer.writestring(outgoing_buff, outgoing_apos, val_14["BuildingId"], len_27)
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_10["Gridx"])
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_14["Gridx"])
 				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_10["Gridz"])
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_14["Gridz"])
 				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_10["BuildingEnum"])
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_14["BuildingEnum"])
 				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_10["BuildingLevel"])
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_14["BuildingLevel"])
 				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_10["EndTime"])
+				buffer.writeu32(outgoing_buff, outgoing_apos, val_14["EndTime"])
 				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_10["LastCollectedTime"])
+				buffer.writeu32(outgoing_buff, outgoing_apos, val_14["LastCollectedTime"])
+			end
+			local len_28 = #Value["Troops"]
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_28)
+			for i_15 = 1, len_28 do
+				local val_15 = Value["Troops"][i_15]
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_15["UnitEnum"])
+				alloc(2)
+				buffer.writeu16(outgoing_buff, outgoing_apos, val_15["TroopCount"])
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, val_15["TroopLevel"])
 			end
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for player in Set do
@@ -1299,21 +1422,34 @@ local returns = {
 			end
 		end,
 	},
+	DeployTroop = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["UnitEnum"]: (number),
+			["Gridx"]: (number),
+			["Gridz"]: (number),
+			["Tick"]: (number),
+		})) -> ()): () -> ()
+			reliable_events[1] = Callback
+			return function()
+				reliable_events[1] = nil
+			end
+		end,
+	},
 	ConstructionComplete = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["BuildingId"]: (string),
 		})) -> ()): () -> ()
-			reliable_events[4] = Callback
+			reliable_events[6] = Callback
 			return function()
-				reliable_events[4] = nil
+				reliable_events[6] = nil
 			end
 		end,
 	},
 	ClientReady = {
 		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
-			reliable_events[2] = Callback
+			reliable_events[4] = Callback
 			return function()
-				reliable_events[2] = nil
+				reliable_events[4] = nil
 			end
 		end,
 	},
@@ -1324,12 +1460,12 @@ local returns = {
 			load_player(Player)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_24 = #Value["FolderName"]
+			local len_29 = #Value["FolderName"]
 			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_24)
-			alloc(len_24)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_24)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_29)
+			alloc(len_29)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_29)
 			player_map[Player] = save()
 		end,
 		FireAll = function(Value: ({
@@ -1338,12 +1474,12 @@ local returns = {
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_25 = #Value["FolderName"]
+			local len_30 = #Value["FolderName"]
 			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_25)
-			alloc(len_25)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_25)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_30)
+			alloc(len_30)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_30)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in Players:GetPlayers() do
 				load_player(player)
@@ -1359,12 +1495,12 @@ local returns = {
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_26 = #Value["FolderName"]
+			local len_31 = #Value["FolderName"]
 			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_26)
-			alloc(len_26)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_26)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_31)
+			alloc(len_31)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_31)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in Players:GetPlayers() do
 				if player ~= Except then
@@ -1382,12 +1518,12 @@ local returns = {
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_27 = #Value["FolderName"]
+			local len_32 = #Value["FolderName"]
 			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_27)
-			alloc(len_27)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_27)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_32)
+			alloc(len_32)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_32)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in List do
 				load_player(player)
@@ -1403,12 +1539,12 @@ local returns = {
 			load_empty()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_28 = #Value["FolderName"]
+			local len_33 = #Value["FolderName"]
 			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_28)
-			alloc(len_28)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_28)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_33)
+			alloc(len_33)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_33)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for player in Set do
 				load_player(player)

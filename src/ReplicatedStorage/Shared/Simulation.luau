@@ -119,7 +119,8 @@ Simulation.EVENT = {
 	Building_Attack = 4, -- BuildingId ยิงใส่ UnitId
 }
 
-Simulation.MATCH_TICKS = 200 -- 20 วินาที ที่ 10 tick/วินาที
+Simulation.TICKS_PER_SECOND = 10
+Simulation.MATCH_TICKS = 200 -- 20 วินาที
 
 -- ขอบสนามที่ unit เดินได้ (ช่อง)
 local BOUNDS: Pathfinding.Bounds = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 }
@@ -489,7 +490,8 @@ end
 
 -- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (nil = รายการวางทหารผิดกติกา)
 -- ผู้เรียกตั้ง state.TroopsLeft = จำนวนทหารทั้งกองทัพมาก่อน
-function Simulation.runMathc(state: State, deployments: { Deployment }): Result?
+-- ถึง endTick แล้วยังไม่จบเอง = ผู้เล่นกดยอมแพ้ตรงนั้น
+function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number): Result?
 	-- TODO(human)
 	return nil
 end

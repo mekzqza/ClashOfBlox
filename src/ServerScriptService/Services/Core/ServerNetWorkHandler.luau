@@ -24,7 +24,22 @@ local function DataLayer()
 		ZapServer.FoundRaid.Fire(data.Player, {
 			Buildings = data.Buildings,
 			MapSkin = data.MapSkin,
+			Troops = data.Troops,
 		})
+	end)
+
+	ZapServer.DeployTroop.SetCallback(function(player, data)
+		EventBus:Emit(Events.LOCAL_PLAYER_DEPLOY_TROOP, {
+			Player = player,
+			UnitEnum = data.UnitEnum,
+			Gridx = data.Gridx,
+			Gridz = data.Gridz,
+			Tick = data.Tick,
+		})
+	end)
+
+	ZapServer.RaidEnded.SetCallback(function(player, data)
+		EventBus:Emit(Events.LOCAL_PLAYER_RAID_END, { Player = player, Tick = data.Tick })
 	end)
 
 	EventBus:On(Events.S2C_PLAYER_DATA_FIRST_LOAD, function(data)
