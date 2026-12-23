@@ -36,6 +36,7 @@ export type MatchData = {
 	NotBefore: number, -- เริ่มก่อนเวลานี้ไม่ได้ = ตอนที่ raid ก่อนหน้าจบตามเวลาในเกม
 	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
 	EndTick: number?, -- nil = ยังรบอยู่
+	IsPractice: boolean, -- ซ้อมกับฐานตัวเอง ไม่มีรางวัล
 	Result: Simulation.Result?, -- ผลที่ server คิดเอง; nil = ยังคิดไม่เสร็จ
 }
 
@@ -74,7 +75,12 @@ local function lastDeployTick(match: MatchData): number
 	return if last then last.Tick else 0
 end
 
-function BattleService:RegisterMatch(player: Player, buildings: { BuildingEntry }, troops: { TroopEntry })
+function BattleService:RegisterMatch(
+	player: Player,
+	buildings: { BuildingEntry },
+	troops: { TroopEntry },
+	isPractice: boolean
+)
 	local buildingStates: { Simulation.BuildingState } = {}
 	for _, entry in buildings do
 		-- nil = ตึกที่ยังสร้างไม่เสร็จ ฝั่ง client ก็ข้ามเหมือนกัน
@@ -106,6 +112,7 @@ function BattleService:RegisterMatch(player: Player, buildings: { BuildingEntry 
 		Troops = troopsByEnum,
 		Deployments = {},
 		NotBefore = self._raidFreeAt[player] or 0,
+		IsPractice = isPractice,
 	}
 end
 
@@ -167,7 +174,9 @@ function BattleService:EndRaid(player: Player, tick: number)
 	print(
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
 	)
-	self:_payLoot(player, result.Stars)
+	if not match.IsPractice then
+		self:_payLoot(player, result.Stars)
+	end
 end
 
 function BattleService:_payLoot(player: Player, stars: number)
@@ -201,7 +210,7 @@ function BattleService:Start()
 
 	-- ใช้ข้อมูลก้อนเดียวกับที่ส่งให้ client → สองฝั่งเริ่มจากฐานเดียวกันแน่นอน
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
-		self:RegisterMatch(data.Player, data.Buildings, data.Troops)
+		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.IsPractice)
 	end)
 
 	EventBus:On(Events.LOCAL_PLAYER_DEPLOY_TROOP, function(data)

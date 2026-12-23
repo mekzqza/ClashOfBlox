@@ -33,6 +33,7 @@ function RaidResultVisualize.new()
 	self._percent = nil :: TextLabel?
 	self._reason = nil :: TextLabel?
 	self._loot = nil :: TextLabel?
+	self._isPractice = false
 	return self
 end
 
@@ -118,8 +119,8 @@ function RaidResultVisualize:Show(result: Simulation.Result)
 	for _, entry in RaidConfig.LOOT_PER_STAR do
 		table.insert(loot, `+{entry.Amount * result.Stars} {entry.Resource}`)
 	end
-	self._loot.Text = table.concat(loot, "   ")
-	self._loot.Visible = result.Stars > 0
+	self._loot.Text = if self._isPractice then "Practice raid, no loot" else table.concat(loot, "   ")
+	self._loot.Visible = self._isPractice or result.Stars > 0
 	self._gui.Enabled = true
 end
 
@@ -131,7 +132,8 @@ function RaidResultVisualize:Start()
 		end
 	end)
 
-	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function()
+	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function(data: { IsPractice: boolean })
+		self._isPractice = data.IsPractice
 		self._gui.Enabled = false
 	end)
 end

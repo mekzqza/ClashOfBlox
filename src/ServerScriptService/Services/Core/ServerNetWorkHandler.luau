@@ -25,6 +25,7 @@ local function DataLayer()
 			Buildings = data.Buildings,
 			MapSkin = data.MapSkin,
 			Troops = data.Troops,
+			IsPractice = data.IsPractice,
 		})
 	end)
 

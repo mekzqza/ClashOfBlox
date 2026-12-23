@@ -187,7 +187,6 @@ export type BuildingEntry = ({
 	["EndTime"]: (number),
 	["LastCollectedTime"]: (number),
 })
-export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin")
 export type Collector = ({
 	["CrystalCollector"]: ({
 		["Timestamp"]: (number),
@@ -200,15 +199,16 @@ export type Collector = ({
 		["Capacity"]: (number),
 	}),
 })
-export type CollectorData = ({
-	["Timestamp"]: (number),
-	["ProductionRate"]: (number),
-	["Capacity"]: (number),
-})
 export type TroopEntry = ({
 	["UnitEnum"]: (number),
 	["TroopCount"]: (number),
 	["TroopLevel"]: (number),
+})
+export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin")
+export type CollectorData = ({
+	["Timestamp"]: (number),
+	["ProductionRate"]: (number),
+	["Capacity"]: (number),
 })
 
 local function SendEvents()
@@ -333,6 +333,7 @@ reliable.OnClientEvent:Connect(function(buff, inst)
 			end
 		elseif id == 1 then -- FoundRaid
 			local value
+			local bool_2 = buffer.readu8(incoming_buff, read(1))
 			value = {  }
 			value["MapSkin"] = buffer.readu8(incoming_buff, read(1))
 			local len_3 = buffer.readu16(incoming_buff, read(2))
@@ -361,6 +362,7 @@ reliable.OnClientEvent:Connect(function(buff, inst)
 				val_3["TroopLevel"] = buffer.readu8(incoming_buff, read(1))
 				value["Troops"][i_3] = val_3
 			end
+			value["IsPractice"] = bit32.btest(bool_2, 0b0000000000000001)
 			if reliable_events[1] then
 				task.spawn(reliable_events[1], value)
 			else
@@ -550,6 +552,7 @@ local returns = {
 				["TroopCount"]: (number),
 				["TroopLevel"]: (number),
 			}) }),
+			["IsPractice"]: (boolean),
 		})) -> ()): () -> ()
 			reliable_events[1] = Callback
 			for _, value in reliable_event_queue[1] do
