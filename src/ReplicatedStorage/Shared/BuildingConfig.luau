@@ -12,6 +12,7 @@ local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local BuildingConfig = {}
 export type Category = |"Army" |"Resources"| "Defrens"| "Trap"| "Obstacle"
 export type ResourceType = "Crystals" | "Aethers"
+export type Dimensions = { Width: number, Length: number }
 
 export type BuildingLevelData = {
 	UpgradeCost: number,
@@ -254,7 +255,7 @@ local Buildings: BuildingData = {
 }
 
 
-function BuildingConfig:GetBuildingDimensions(buildingType: string): { Width: number, Length: number }?
+function BuildingConfig:GetBuildingDimensions(buildingType: string): Dimensions?
 	local building = Buildings[buildingType]
 	if not building then
 		return nil
@@ -266,7 +267,7 @@ function BuildingConfig:GetBuildingDimensions(buildingType: string): { Width: nu
 	}
 end
 
-function BuildingConfig:GetBuildingDimensionByEnum(buildingEnum): { Width: number, Length: number }?
+function BuildingConfig:GetBuildingDimensionByEnum(buildingEnum: number): Dimensions?
     local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
     if not buildingType then
         return nil

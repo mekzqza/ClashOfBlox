@@ -33,8 +33,6 @@ local CONFIG = {
 	SHOT_TIME = 0.1, -- วินาที
 	SHOT_THICKNESS = 0.3, --stud
 	SHOT_COLOR = Color3.fromRGB(120, 200, 255),
-
-	CREATE_BUILDING_TEMPLATE = "CreatingBuilding",
 }
 
 -- หันหน้าจาก position ไปหา target โดยตัดแกน Y ออก (ไม่ก้ม/เงยตอนพื้นต่างระดับ)
@@ -460,18 +458,12 @@ function BattleController:Start()
 
 		-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
 		for _, building in buildingStates do
-			local size = building.Dimensions
-			local buildPosion =
-				self:GridCoordsToWorld(building.Position.GridX, building.Position.GridZ, size.Width, size.Length)
-			local buildingType = GameEnum:GetBuildingTypeById(building.BuildingEnum)
-			local model = self._BuildingController:_createBuilding(buildingType, buildPosion, building.BuildingLevel)
-			if not model then
-				continue
+			local model = self._BuildingController:CreateModel(buildings[building.BuildingId])
+			if model then
+				model.Name = building.BuildingId
+				model.Parent = self._BattleFolder
+				self._buildingModels[building.BuildingId] = model
 			end
-			local footprint = self._BuildingController:_createFootPrints(buildPosion, size.Width * size.Length)
-			footprint.Parent = model
-			model.Parent = self._BattleFolder
-			self._buildingModels[building.BuildingId] = model
 		end
 	end)
 

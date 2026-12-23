@@ -26,20 +26,15 @@ end
 function TroopService:Train(player: Player, unitEnum: number)
 	local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, Army.TROOP_LEVEL)
 	local troops = self._PlayerDataService:Get(player, "Troops") :: { Army.Troop }?
-	local balance = self._PlayerDataService:Get(player, Army.RESOURCE) :: number
 	if not unitData or not troops then
 		warn(`[TroopService] {player.Name} cannot train unit {unitEnum}`)
 		return
 	end
 	if #troops >= Army.MAX_TROOPS then
-		warn(`[TroopService] {player.Name}'s army is full`)
+		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = "Your army is full" })
 		return
 	end
-	if balance < unitData.TrainCost then
-		warn(`[TroopService] {player.Name} cannot afford unit {unitEnum}`)
-		return
-	end
-	if not self._PlayerDataService:Increment(player, Army.RESOURCE, -unitData.TrainCost) then
+	if not self._PlayerDataService:Spend(player, Army.RESOURCE, unitData.TrainCost) then
 		return
 	end
 

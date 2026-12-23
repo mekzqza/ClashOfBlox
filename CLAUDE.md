@@ -111,12 +111,31 @@ local guard = IdempotentGuard.new("ServiceName", true)
 - Use `PlayerDataService:Set(player, "Coins", value)` — this fires `Events.LOCAL_PLAYER_DATA_CHANGED` automatically.
 - Dot-notation keys (`"PlayerBuildings.id"`) work for nested access but **bypass validation rules** (rules only apply to root keys).
 - `_version` is an internal field — never call `Increment` on it.
+- `Set` / `Increment` also send the changed field to its owner, nested keys included (`Set(player, "PlayerBuildings.n5", nil)` = the building is gone). Fields that start with `_` stay on the server.
+- `Spend(player, "Crystals", 100)` takes the money and returns `true`, or tells the player "Not enough Crystals" and returns `false`.
+- To refuse a request, emit `S2C_NOTICE { Player, Text }`: the player sees the text for 3 seconds.
+
+On the client, `PlayerDataController` holds a read-only copy and emits `LOCAL_DATA_CHANGED { Key, Value }` for every field that changes, first load included. Draw from that one event; never change the copy yourself or guess what the server will answer.
+
+`ReplicatedStorage/Shared/BaseStats.luau` computes everything that follows from the buildings (storage size, busy builders, what a mine holds). Both sides call it, so do not store those numbers anywhere.
+
+### UI in code
+
+`ReplicatedStorage/Utils/Ui.luau` (client only) draws windows, side-menu buttons and short messages without Studio templates. A window is one function that returns its rows; it is called again every second and on every data change:
+
+```lua
+local window = Ui.window("Army", function()
+	return { { Text = "Goblin: 3", Buttons = { { Text = "Train", OnClick = train } } } }
+end)
+Ui.menuButton(1, "Army", window.Toggle)
+```
 
 ### Grid & Building Systems
 
 - Grid cell size = **4 studs**. All positions snap to grid with a 0.5 stud offset.
 - `GridService` tracks valid/occupied cells per zone. Each player owns one zone (assigned on join).
-- `BuildingService` handles placement requests, reads footprint from `BuildingConfig.luau`, checks grid occupancy, then persists via `PlayerDataService`.
+- `BuildingService` is the only writer of buildings: it checks a request, saves the record through `PlayerDataService`, and finishes constructions when their time is up.
+- `BuildingController:Apply(id, record)` is the only way a building appears, moves, changes or disappears on screen. It runs when the save changes, so a refused move snaps back by itself.
 - Building dimensions and stats live in `ReplicatedStorage/Shared/BuildingConfig.luau`. Building type IDs are in `GameEnum.luau`.
 
 ## Key Conventions

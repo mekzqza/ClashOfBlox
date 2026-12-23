@@ -34,15 +34,6 @@ event C2S_UPDATE_BUILDING_POSITION = {
     }
 }
 
-event C2S_BUILDING_CONSTRUCTION_COMPLETE = {
-    from: Client,
-    type: Reliable,
-    call: SingleAsync,
-    data: struct {
-        BuildingId: string.utf8,
-    }
-}
-
 event C2S_PLAYER_CLICK_COLLECTOR = {
     from: Client,
     type: Reliable,

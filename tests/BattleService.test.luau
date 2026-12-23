@@ -25,10 +25,10 @@ local function setup(): any
 		end,
 		Sync = function() end,
 	}
-	service._PlayerDataService = {
-		Increment = function(_, _, key: string, amount: number)
-			service.paid[key] += amount
-			return true
+	service._ResourceService = {
+		Add = function(_, _, resource: string, amount: number): number
+			service.paid[resource] += amount
+			return amount
 		end,
 	}
 	return service

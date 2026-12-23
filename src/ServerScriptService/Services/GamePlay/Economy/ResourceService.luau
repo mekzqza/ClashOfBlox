@@ -1,194 +1,79 @@
 --!strict
-local Players = game:GetService("Players")
+--[[
+    เก็บทรัพยากรจากเหมือง และเพิ่มทรัพยากรโดยไม่ให้เกินความจุคลัง
+    ไม่มีข้อมูลของตัวเอง: คิดจากตึกในเซฟทุกครั้ง
+]]
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
-local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
-local Packages = ReplicatedStorage:WaitForChild("Packages")
-local Promise = require(Packages.Promise)
 local guard = IdempotentGuard.new("ResourceService", true)
 
-export type CollectorsType = "CrystalCollector" | "AetherCollector"
-
-export type Collectors = {
-	Gridx: number,
-	Gridz: number,
-	BuildingEnum: number,
-	BuildingLevel: number,
-	EndTime: number,
-	Timestamp: number,
-
-	ProductionRate: number, -- pull from BuildingConfig
-	BuildingId: string,
-	Capacity: number,
+local FIELD = BaseStats.FIELD
+local RESOURCE_OF: { [string]: string } = {
+	CrystalCollector = "Crystals",
+	AetherCollector = "Aethers",
 }
-
-local LAST_COLLECTED_TIME = 6 -- ลำดับใน PlayerBuildings
 
 local ResourceService = {}
 ResourceService.__index = ResourceService
 function ResourceService.new()
 	local self = setmetatable({}, ResourceService)
 	self._PlayerDataService = nil
-	self._PlayersCollectors = {} :: { [Player]: { [CollectorsType]: { [string]: Collectors } } }
-	self._PlayerResourceStorage = {} :: { [Player]: { [string]: number } }
-	self._registeredPlayers = {} :: { [number]: boolean }
-	self._registrationCallbacks = {} :: { [number]: { (boolean) -> () } }
-	self._LookBack = {
-		["CrystalCollector"] = "Crystals",
-		["AetherCollector"] = "Aethers",
-	}
-	self._LokbackV2 = {
-		["CrystalCollector"] = "CrystalVault",
-		["AetherCollector"] = "AetherWell",
-	}
 	return self
 end
 
-function ResourceService:_collctorTimeremaining(
-	player: Player,
-	collectorsType: CollectorsType,
-	buildingId: string,
-	currentValue: number
-): { timeRemain: number, amount: number }
-	local collectors = self._PlayersCollectors[player][collectorsType][buildingId]
-	local storageKey = self._LokbackV2[collectorsType]
-	local storageSpace = math.max(self._PlayerResourceStorage[player][storageKey] - currentValue, 0)
-
-	local accumulated =
-		math.floor(math.min((os.time() - collectors.Timestamp) * collectors.ProductionRate, collectors.Capacity))
-	local transferred = math.min(accumulated, storageSpace)
-	local remaining = accumulated - transferred
-	return { timeRemain = remaining, amount = transferred }
+function ResourceService:_space(player: Player, resource: string): number
+	local buildings: any = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
+	local storage = BaseStats.Storage(buildings)[resource]
+	local balance: any = self._PlayerDataService:Get(player, resource) or 0
+	return math.max(storage - balance, 0)
 end
 
-function ResourceService:WaitForReady(player: Player, timeout: number?): any
-	if self._registeredPlayers[player.UserId] then
-		return Promise.resolve(true)
+-- คืนจำนวนที่เข้าคลังจริง ส่วนที่เกินความจุหายไป
+function ResourceService:Add(player: Player, resource: string, amount: number): number
+	local added = math.min(amount, self:_space(player, resource))
+	if added > 0 and not self._PlayerDataService:Increment(player, resource, added) then
+		return 0 -- เซฟปิดไปแล้ว
 	end
-
-	local userId = player.UserId
-	if not self._registrationCallbacks[userId] then
-		self._registrationCallbacks[userId] = {}
-	end
-
-	return Promise.new(function(resolve)
-		table.insert(self._registrationCallbacks[userId], resolve)
-	end):timeout(timeout or 15)
+	return added
 end
 
-function ResourceService:ReGisterColector(
-	player: Player,
-	buildingId: string,
-	gridCellx: number,
-	gridCellz: number,
-	buildingEnum: number,
-	buildingLevel: number,
-	endtime: number,
-	LastCollectedTime: number
-)
-	if endtime ~= 0 then
-		return
-	end
-	if buildingLevel == 0 then
+-- เก็บจากเหมืองชนิดนี้ทุกหลังพร้อมกัน ส่วนที่คลังรับไม่ไหวค้างอยู่ในเหมือง
+function ResourceService:Collect(player: Player, collectorType: string)
+	local resource = RESOURCE_OF[collectorType]
+	local buildings: BaseStats.Buildings? = self._PlayerDataService:Get(player, "PlayerBuildings")
+	if not resource or not buildings then
 		return
 	end
 
-	if not self._PlayersCollectors[player] then
-		self._PlayersCollectors[player] = { ["AetherCollector"] = {}, ["CrystalCollector"] = {} }
-		self._PlayerResourceStorage[player] = { ["AetherWell"] = 0, ["CrystalVault"] = 0 }
-	end
-
-	local buildingData = BuildingConfig:GetBuildingDataByEnum(buildingEnum, buildingLevel)
-	if buildingEnum == 9 then
-		self._PlayersCollectors[player]["AetherCollector"][buildingId] = {
-			Timestamp = if LastCollectedTime == 0 then os.time() else LastCollectedTime,
-			ProductionRate = buildingData.ProductionRate,
-			Capacity = buildingData.Capacity,
-
-			BuildingId = buildingId,
-			Gridx = gridCellx,
-			Gridz = gridCellz,
-			BuildingEnum = buildingEnum,
-			BuildingLevel = buildingLevel,
-			EndTime = endtime,
-		}
-	elseif buildingEnum == 10 then
-		self._PlayersCollectors[player]["CrystalCollector"][buildingId] = {
-			Timestamp = if LastCollectedTime == 0 then os.time() else LastCollectedTime,
-			ProductionRate = buildingData.ProductionRate,
-			Capacity = buildingData.Capacity,
-
-			BuildingId = buildingId,
-			Gridx = gridCellx,
-			Gridz = gridCellz,
-			BuildingEnum = buildingEnum,
-			BuildingLevel = buildingLevel,
-			EndTime = endtime,
-		}
-	elseif buildingEnum == 8 then
-		self._PlayerResourceStorage[player]["AetherWell"] += buildingData.Capacity
-	elseif buildingEnum == 11 then
-		self._PlayerResourceStorage[player]["CrystalVault"] += buildingData.Capacity
-	elseif buildingEnum == 1 then
-		self._PlayerResourceStorage[player]["AetherWell"] += buildingData.Capacity
-		self._PlayerResourceStorage[player]["CrystalVault"] += buildingData.Capacity
-	end
-end
-
-function ResourceService:MarkRegistrationComplete(player: Player)
-	self._registeredPlayers[player.UserId] = true
-	local callbacks = self._registrationCallbacks[player.UserId]
-	if callbacks then
-		self._registrationCallbacks[player.UserId] = nil
-		for _, cb in callbacks do
-			task.spawn(cb, true)
+	local now = os.time()
+	local space: number = self:_space(player, resource)
+	local total, left = 0, 0
+	for buildingId, record in buildings do
+		local mine = BaseStats.Mine(record, now)
+		if not mine or mine.CollectorType ~= collectorType then
+			continue
+		end
+		local taken = math.min(mine.Amount, space - total)
+		left += mine.Amount - taken
+		if taken > 0 then
+			total += taken
+			local collected = table.clone(record)
+			collected[FIELD.LastCollectedTime] = now - (mine.Amount - taken) // mine.ProductionRate
+			self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, collected)
 		end
 	end
-end
 
-function ResourceService:PlayerClieckCollector(player: Player, collectorType: CollectorsType)
-	if not self._PlayersCollectors[player] then
-		return
+	if total > 0 then
+		self._PlayerDataService:Increment(player, resource, total)
 	end
-
-	local collectors = self._PlayersCollectors[player][collectorType]
-	if not collectors then
-		return
+	if left > 0 then
+		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = `Your {resource} storage is full` })
 	end
-
-	local totalResource = 0
-	local targetVale = self._PlayerDataService:Get(player, self._LookBack[collectorType]) or 0
-
-	for _, entry in collectors do
-		local data = self:_collctorTimeremaining(player, collectorType, entry.BuildingId, targetVale)
-
-		local newTimestamp = os.time() - math.floor(data.timeRemain / entry.ProductionRate)
-		entry.Timestamp = newTimestamp
-		-- แก้เฉพาะเวลาเก็บ ตำแหน่งใน entry อาจเก่าถ้าตึกถูกย้ายไปแล้ว
-		local key = `PlayerBuildings.{entry.BuildingId}`
-		local saved = self._PlayerDataService:Get(player, key) :: any
-		if saved then
-			local record = table.clone(saved)
-			record[LAST_COLLECTED_TIME] = newTimestamp
-			self._PlayerDataService:Set(player, key, record, false)
-		end
-		targetVale += data.amount
-		totalResource += data.amount
-	end
-	self._PlayerDataService:Increment(player, self._LookBack[collectorType], totalResource)
-	warn(`[ResourceService] {player.Name} collected {totalResource} from {collectorType}`)
-end
-
-function ResourceService:GetPlayerCollectors(player: Player): { [CollectorsType]: { [number]: Collectors } }?
-	return self._PlayersCollectors[player]
-end
-
-function ResourceService:GetPlayerResourceStorage(player: Player): { [string]: number }?
-	return self._PlayerResourceStorage[player]
 end
 
 function ResourceService:Init()
@@ -203,13 +88,8 @@ function ResourceService:Start()
 		return
 	end
 
-	Players.PlayerRemoving:Connect(function(player)
-		self._PlayersCollectors[player] = nil
-		self._PlayerResourceStorage[player] = nil
-	end)
-
 	EventBus:On(Events.C2S_PLAYER_CLICK_COLLECTOR, function(data)
-		self:PlayerClieckCollector(data.Player, data.CollectorType)
+		self:Collect(data.Player, data.CollectorType)
 	end)
 end
 

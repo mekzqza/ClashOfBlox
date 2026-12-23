@@ -3,21 +3,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
-local Promise = require(ReplicatedStorage.Packages.Promise)
 
 local CONFIG = {
 	CELL_SIZE = 4,
 	BASE_DEBUG = "Base1",
 	GRID_PART = "LogicPart",
-	READY_TIMEOUT = 10,
+	SEARCH_RADIUS = 50, -- ช่อง ครอบทั้งฐาน
 }
 
 local GridController = {}
 GridController.__index = GridController
 function GridController.new()
 	local self = setmetatable({}, GridController)
-	self._isReady = false
-	self._onReadyCallback = nil :: ((BasePart) -> ())?
 	self._Structure = nil :: Folder?
 	self._GridPart = nil
 	self._PlayerFolder = nil :: Folder?
@@ -52,12 +49,6 @@ function GridController:RegisterZone(part: BasePart)
 			self._validCells[self:_gridKeyfromCoords(x, z)] = true
 		end
 	end
-
-	self._isReady = true
-	if self._onReadyCallback then
-		self._onReadyCallback(part)
-		self._onReadyCallback = nil
-	end
 end
 
 function GridController:GetFootPrintStart(position: Vector3, sizeX: number?, sizeZ: number?): (number, number)
@@ -68,86 +59,56 @@ function GridController:GetFootPrintStart(position: Vector3, sizeX: number?, siz
 	return startX, startZ
 end
 
-function GridController:GetFootPrintCells(position: Vector3, sizeX: number?, sizeZ: number?): { [string]: true }
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
+-- ทุกช่องที่ตึกขนาดนี้กินที่
+function GridController:GetCells(gridx: number, gridz: number, sizeX: number, sizeZ: number): { [string]: true }
 	local cells: { [string]: true } = {}
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			cells[self:_gridKeyfromCoords(startX + x, startZ + z)] = true
+	for x = gridx, gridx + sizeX - 1 do
+		for z = gridz, gridz + sizeZ - 1 do
+			cells[self:_gridKeyfromCoords(x, z)] = true
 		end
 	end
 	return cells
 end
 
-function GridController:CanPlace(
-	position: Vector3,
-	sizeX: number?,
-	sizeZ: number?,
+function GridController:CanPlaceAt(
+	gridx: number,
+	gridz: number,
+	sizeX: number,
+	sizeZ: number,
 	ignoreCells: { [string]: true }?
 ): boolean
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			local key = self:_gridKeyfromCoords(startX + x, startZ + z)
-			if not self._validCells[key] then
-				return false
-			end
-			if self._occupiedCells[key] and not (ignoreCells and ignoreCells[key]) then
-				return false
-			end
+	for key in self:GetCells(gridx, gridz, sizeX, sizeZ) do
+		if not self._validCells[key] then
+			return false
+		end
+		if self._occupiedCells[key] and not (ignoreCells and ignoreCells[key]) then
+			return false
 		end
 	end
-
 	return true
 end
 
-function GridController:occupyCell(position: Vector3, sizeX: number?, sizeZ: number?)
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			local key = self:_gridKeyfromCoords(startX + x, startZ + z)
-			if self._validCells[key] then
-				self._occupiedCells[key] = true
-			end
-		end
+function GridController:SetOccupied(gridx: number, gridz: number, sizeX: number, sizeZ: number, isOccupied: boolean)
+	for key in self:GetCells(gridx, gridz, sizeX, sizeZ) do
+		self._occupiedCells[key] = if isOccupied then true else nil
 	end
 end
 
-function GridController:freeCell(position: Vector3, sizeX: number?, sizeZ: number?)
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-	local startX, startZ = self:GetFootPrintStart(position, sx, sz)
-
-	for x = 0, sx - 1 do
-		for z = 0, sz - 1 do
-			local key = self:_gridKeyfromCoords(startX + x, startZ + z)
-			if self._validCells[key] then
-				self._occupiedCells[key] = nil
+-- ที่ว่างที่ใกล้ position ที่สุด; ไม่มีเลย = คืนตำแหน่งนั้นเอง (วางไม่ได้)
+function GridController:FindFreeSpot(position: Vector3, sizeX: number, sizeZ: number): (number, number)
+	local gridx: number, gridz: number = self:GetFootPrintStart(position, sizeX, sizeZ)
+	for radius = 0, CONFIG.SEARCH_RADIUS do
+		for x = -radius, radius do
+			-- เฉพาะขอบของวง ข้างในค้นไปแล้วในรอบก่อน
+			local step = if math.abs(x) == radius then 1 else radius * 2
+			for z = -radius, radius, step do
+				if self:CanPlaceAt(gridx + x, gridz + z, sizeX, sizeZ) then
+					return gridx + x, gridz + z
+				end
 			end
 		end
 	end
-end
-
-function GridController:SnapToGrid(position: Vector3, sizeX: number?, sizeZ: number?): Vector3
-	local sx = sizeX or 1
-	local sz = sizeZ or 1
-
-	local gridx = math.floor((position.X - self._gridOriginX) / CONFIG.CELL_SIZE)
-	local gridz = math.floor((position.Z - self._gridOriginZ) / CONFIG.CELL_SIZE)
-
-	local snapX = self._gridOriginX + gridx * CONFIG.CELL_SIZE + sx * CONFIG.CELL_SIZE / 2
-	local snapZ = self._gridOriginZ + gridz * CONFIG.CELL_SIZE + sz * CONFIG.CELL_SIZE / 2
-
-	return Vector3.new(snapX, position.Y, snapZ)
+	return gridx, gridz
 end
 
 --Api
@@ -167,27 +128,6 @@ function GridController:Init()
 	end
 end
 
-function GridController:WaitForGridPartReady(timeout: number?): any
-	timeout = timeout or CONFIG.READY_TIMEOUT
-
-	return Promise.new(function(resolve, reject)
-		if self._isReady and self._GridPart then
-			resolve(self._GridPart)
-			return
-		end
-
-		self._onReadyCallback = resolve
-	end)
-		:timeout(timeout)
-		:catch(function(err)
-			if Promise.Error.isKind(err, Promise.Error.Kind.TimedOut) then
-				warn(`[PlayerDataController] ⏱️ TIMEOUT: Data not received in {timeout}s`)
-				return nil
-			end
-			error(err)
-		end)
-end
-
 function GridController:Start()
 	EventBus:On(Events.S2C_ASSING_ZONE_OWNER, function(data)
 		self._PlayerFolder = self._Structure:WaitForChild(data.FolderName, 30)
@@ -201,10 +141,10 @@ function GridController:Start()
 			return
 		end
 
+		self:RegisterZone(self._GridPart) -- ก่อนประกาศ: คนที่ฟังอยู่จะวาดฐานทันที
 		EventBus:Emit(Events.LOCAL_FOLDER_READY, {
 			Folder = self._PlayerFolder,
 		})
-		self:RegisterZone(self._GridPart)
 	end)
 end
 

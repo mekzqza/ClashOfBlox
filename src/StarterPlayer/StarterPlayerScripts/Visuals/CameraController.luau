@@ -59,6 +59,11 @@ function CameraController:SetAngles(key: string, value: number)
 	warn(`[CameraController] SetAngles: {key} = {value}`)
 end
 
+-- จุดบนพื้นที่กล้องมองอยู่ = กลางจอ
+function CameraController:GetFocus(): Vector3
+	return self._focus
+end
+
 function CameraController:_ScreenToGround(screenPos: Vector2): Vector3?
 	local ray = self._Camera:ViewportPointToRay(screenPos.X, screenPos.Y)
 	local groundY = self._focus.Y -- ระดับพื้น
