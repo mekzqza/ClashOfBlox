@@ -19,7 +19,7 @@ local CONFIG = {
 	MAX_DISTANCE = 100,
 	RAY_MODE = "Mouse",
 	INSET_OFFSET = Vector2.new(0, 36),
-	DEBUG_HIT = true,
+	DEBUG_HIT = false,
 	DEBUG_HIT_SIZE = 1,
 
 	HOLD_TIME = 0.1,

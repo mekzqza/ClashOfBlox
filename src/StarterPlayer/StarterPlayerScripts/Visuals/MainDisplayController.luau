@@ -47,8 +47,9 @@ function MainDisplayController:_updateResourceDisplay(key: string, value: number
 	end
 
 	local fillFrame = target:FindFirstChild("Fill", true)
-	if fillFrame and fillFrame:IsA("Frame") then
-		local fillAmount = math.clamp(value / self._ResourceController:GetResourceStorage(key), 0, 1)
+	local storage: number? = self._ResourceController:GetResourceStorage(key) -- Gems ไม่มีคลัง จึงไม่มีเพดาน
+	if storage and fillFrame and fillFrame:IsA("Frame") then
+		local fillAmount = math.clamp(value / storage, 0, 1)
 		fillFrame.AnchorPoint = Vector2.new(1, 0)
 		fillFrame.Position = UDim2.new(1, 0, 0, 0)
 		fillFrame.Size = UDim2.new(fillAmount, 0, 1, 0)

@@ -1,0 +1,296 @@
+--!nonstrict
+-- ฐานของผู้เล่น ผ่านเกมจริงทั้งสองฝั่ง: วาง ย้าย เก็บทรัพยากร ร้านค้า และซ่อน/คืนฐานตอน raid
+
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local testkit = require("./testkit")
+local World = require("./world")
+local test, eq, ok = testkit.test, testkit.eq, testkit.ok
+
+local RICH = { Crystals = 1000, Aethers = 1000 }
+local POOR = { Crystals = 200, Aethers = 0 }
+
+-- ฐานและเงินที่ผู้เล่นเห็นตรงกับที่ server เก็บ
+local function inSync(me)
+	me.world:check()
+	local onServer, onClient = me:bases()
+	eq(onClient, onServer, "base")
+	for _, key in { "Crystals", "Aethers" } do
+		eq(me:controller("PlayerDataController"):Get(key), me:data()[key], key)
+	end
+end
+
+-- ข้อความวางตึกที่ผู้เล่นโกงส่งเอง
+local function forgePlace(me, gridX: number, gridZ: number, buildingEnum: number)
+	me:forge("PlayerRequestPalceBulidings", {
+		Gridx = gridX,
+		Gridz = gridZ,
+		BuildingEnum = buildingEnum,
+		Position = roblox.Vector3.zero,
+	})
+end
+
+local function forgeMove(me, buildingId: string, gridX: number, gridZ: number)
+	me:forge("UpdateBuildingPosition", {
+		BuildingId = buildingId,
+		Gridx = gridX,
+		Gridz = gridZ,
+		Position = roblox.Vector3.zero,
+	})
+end
+
+local function count(list): number
+	local total = 0
+	for _ in list do
+		total += 1
+	end
+	return total
+end
+
+test("new player gets the starting base and money", function()
+	local me = World.solo()
+	eq(me:data().Crystals, 500)
+	eq(me:data().Aethers, 500)
+	inSync(me)
+end)
+
+test("placing charges the right resource once, finishes, and is live in a raid", function()
+	local me, world = World.solo(RICH)
+	me:place("ArcaneTurret", 2, 2)
+	me:place("CrystalMine", 6, 2)
+	world:step(20)
+	eq(me:data().Crystals, 850)
+	eq(me:data().Aethers, 850)
+	eq(me:data().PlayerBuildings.n5[4], 1)
+	inSync(me)
+	me:give("Troops", World.army(1))
+	local found = me:search()
+	eq(found.Buildings.n5[3], 2)
+	eq(found.Buildings.n5[4], 1)
+end)
+
+test("money for one: the second placement is stopped, no desync", function()
+	local me, world = World.solo(POOR, { latency = 0.5 })
+	me:place("ArcaneTurret", 2, 2)
+	me:place("ArcaneTurret", 6, 2)
+	me:place("CrystalMine", 10, 2)
+	world:step(20)
+	eq(me:data().Crystals, 50)
+	eq(count(me:data().PlayerBuildings), 5)
+	inSync(me)
+end)
+
+test("only as many buildings at once as there are builders", function()
+	local me, world, server = World.solo(RICH)
+	local function busy()
+		return server:service("BuildingService"):_busyBuilders(me.player)
+	end
+	me:place("ArcaneTurret", 2, 2)
+	world:step(5)
+	me:place("ArcaneTurret", 6, 2)
+	world:step(1)
+	me:place("ArcaneTurret", 10, 2)
+	forgePlace(me, 14, 2, 2)
+	eq(busy(), 2)
+	ok(me:sees("2 / 2"), "HUD shows both builders busy")
+	world:step(6)
+	eq(busy(), 1)
+	me:place("ArcaneTurret", 10, 2)
+	world:step(30)
+	eq(busy(), 0)
+	eq(count(me:data().PlayerBuildings), 7)
+	ok(me:sees("0 / 2"))
+	inSync(me)
+end)
+
+test("server refuses forged placements and takes no money", function()
+	local me = World.solo(POOR)
+	local before = me:bases()
+	for _, forged in
+		{
+			{ 24, 21, 2, "on the nexus" },
+			{ 21, 18, 2, "corner overlap" },
+			{ 48, 2, 2, "past the x edge" },
+			{ 2, 48, 2, "past the z edge" },
+			{ 60000, 60000, 2, "far away" },
+			{ 2, 2, 10, "no aethers" },
+			{ 2, 2, 3, "no config" },
+			{ 2, 2, 200, "unknown building" },
+		}
+	do
+		forgePlace(me, forged[1], forged[2], forged[3])
+		eq(me:bases(), before, forged[4])
+	end
+	eq(me:data().Crystals, 200)
+	forgePlace(me, 47, 47, 2)
+	ok(me:data().PlayerBuildings.n5, "the exact corner is legal")
+	eq(me:data().Crystals, 50)
+	me.world:check()
+end)
+
+test("buildings may touch", function()
+	local me, world = World.solo(RICH)
+	me:place("ArcaneTurret", 27, 20)
+	me:place("ArcaneTurret", 23, 17)
+	world:step(20)
+	eq(count(me:data().PlayerBuildings), 6)
+	inSync(me)
+end)
+
+test("move: saved, old cells freed, new cells blocked, forged moves refused", function()
+	local me, world = World.solo(RICH)
+	me:move("n4", 5, 5)
+	world:step(1)
+	eq(me:data().PlayerBuildings.n4[1], 5)
+	forgePlace(me, 6, 6, 2)
+	eq(count(me:data().PlayerBuildings), 4)
+	me:place("ArcaneTurret", 26, 26)
+	world:step(15)
+	eq(count(me:data().PlayerBuildings), 5)
+	forgeMove(me, "n4", 24, 21)
+	forgeMove(me, "nope", 1, 1)
+	inSync(me)
+	me:move("n4", 6, 5)
+	world:step(1)
+	eq(me:data().PlayerBuildings.n4[1], 6, "may overlap its own old spot")
+	inSync(me)
+end)
+
+test("moving a building under construction keeps the construction", function()
+	local me, world = World.solo(RICH)
+	me:place("ArcaneTurret", 2, 2)
+	world:step(3)
+	me:move("n5", 8, 2)
+	world:step(20)
+	eq(me:data().PlayerBuildings.n5[1], 8)
+	eq(me:data().PlayerBuildings.n5[4], 1)
+	inSync(me)
+end)
+
+test("moving and collecting do not undo each other", function()
+	local me, world = World.solo(RICH)
+	world:step(50)
+	me:move("n4", 5, 5)
+	world:step(1)
+	me:clickBuilding("n4")
+	world:step(1)
+	eq(me:data().PlayerBuildings.n4[1], 5)
+	ok(me:data().Crystals > 1040, "collected")
+	local collectedAt = me:data().PlayerBuildings.n4[6]
+	me:move("n4", 9, 9)
+	world:step(1)
+	eq(me:data().PlayerBuildings.n4[6], collectedAt)
+	inSync(me)
+end)
+
+test("a wrong clock on the player's device does not matter", function()
+	for _, skew in { -30, 30 } do
+		local me, world = World.solo(RICH, { skew = skew, latency = 0.3 })
+		me:place("ArcaneTurret", 2, 2)
+		world:step(20)
+		eq(me:data().PlayerBuildings.n5[4], 1, `skew {skew}`)
+		inSync(me)
+	end
+end)
+
+test("shop: the price turns red and the card does nothing when too poor", function()
+	local me, world = World.solo(POOR)
+	local red, white = roblox.Color3.fromRGB(255, 80, 80), roblox.Color3.new(1, 1, 1)
+	me:press("BuildingShop")
+	local cards = me.gui:FindFirstChild("BuildingContrainer", true)
+	local function price(name)
+		return cards[name].DetailFrame.CostFrame.Cost.TextColor3
+	end
+	eq(price("ArcaneTurret"), white)
+	eq(price("CrystalMine"), red)
+	local controller = me:controller("BuildingController")
+	me:press("MainButton", "CrystalMine")
+	eq(controller._moveSession, nil)
+	me:press("MainButton", "ArcaneTurret")
+	ok(controller._moveSession, "placing a turret")
+	controller:_stopPlacement()
+	me:place("ArcaneTurret", 2, 2)
+	world:step(1)
+	eq(price("ArcaneTurret"), red)
+	me:give("Crystals", 150)
+	eq(price("ArcaneTurret"), white)
+end)
+
+-- ── ฐานระหว่าง raid ──────────────────────────────────────────────
+local function look(me, buildingId: string): string
+	local model = me:buildingModel(buildingId)
+	local height = model:GetPivot().Position.Y
+	if not model:IsDescendantOf(me.map) or height > 400 then
+		return "hidden"
+	end
+	return if height < -100 then "underground" else "home"
+end
+
+local function allBuildings(me, expected: string): number
+	local total = 0
+	for id in me:controller("BuildingStore"):GetBuildings() do
+		total += 1
+		eq(look(me, id), expected, id)
+	end
+	me.world:check()
+	return total
+end
+
+local function raider()
+	return World.solo({ Crystals = 5000, Aethers = 5000, Troops = World.army(30) })
+end
+
+local function giveUp(me)
+	me:press("Btn", "GiveUpframe")
+	me.world:step(3)
+end
+
+test("the base hides for a raid and comes back, twice in a row", function()
+	local me = raider()
+	allBuildings(me, "home")
+	for _ = 1, 2 do
+		me:search()
+		allBuildings(me, "hidden")
+		me:deploy(1, 2, 40)
+		me.world:step(0.2)
+		allBuildings(me, "hidden")
+		giveUp(me)
+		allBuildings(me, "home")
+	end
+end)
+
+test("a building that finishes during the raid is there at home", function()
+	local me, world = raider()
+	me:place("CrystalMine", 5, 5)
+	world:step(1)
+	me:search()
+	me:deploy(1, 2, 40)
+	eq(me:data().PlayerBuildings.n5[4], 0, "not finished yet")
+	world:step(12)
+	eq(me:data().PlayerBuildings.n5[4], 1, "finished during the raid")
+	allBuildings(me, "hidden")
+	giveUp(me)
+	allBuildings(me, "home")
+	inSync(me)
+end)
+
+test("dragging a building, or placing one, when the raid starts", function()
+	local me = raider()
+	me:controller("BuildingController"):MoveBuilding("n4")
+	me:search()
+	allBuildings(me, "hidden")
+	giveUp(me)
+	allBuildings(me, "home")
+	inSync(me)
+
+	me = raider()
+	me:controller("BuildingController"):_startPlacement("CrystalMine")
+	me:search()
+	allBuildings(me, "hidden")
+	giveUp(me)
+	allBuildings(me, "home")
+	me:controller("BuildingController"):_stopPlacement()
+	inSync(me)
+end)
+
+process.exit(testkit.run())

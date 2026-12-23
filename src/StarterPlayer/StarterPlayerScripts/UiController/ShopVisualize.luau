@@ -75,7 +75,8 @@ function ShopVisualize:_refreshCosts()
 	end
 end
 
-function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model)
+-- ไม่มีโมเดลใน Studio ก็ยังซื้อได้ แค่ไม่มีรูปตัวอย่าง
+function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model?)
 	local mainBtn = frameName:FindFirstChild("MainButton")
 	if not mainBtn then
 		warn(`[ShopVisualize] Cannot find MainButton ViewportFrame in {frameName.Name}`)
@@ -102,7 +103,9 @@ function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model
 	local Cost = costFrame:FindFirstChild("Cost") :: TextLabel
 	local currencryImmage = costFrame:FindFirstChild("Currencry") :: ImageLabel
 
-	setupBuildingViewport(viewPort, modelTemplate)
+	if modelTemplate then
+		setupBuildingViewport(viewPort, modelTemplate)
+	end
 
 	local nameContrainer = frameName:FindFirstChild("NameContainer")
 	local buildingName = nameContrainer:FindFirstChild("BuildingName") :: textLabel
@@ -135,8 +138,8 @@ end
 
 function ShopVisualize:_getModelByName(frameName: string, level: number)
 	local lv = level or CONFIG.START_LEVEL
-	local modelFloder = self._StructureModel:FindFirstChild(frameName, true)
-	return modelFloder:FindFirstChild(tostring(lv))
+	local modelFloder = self._StructureModel:FindFirstChild(frameName)
+	return modelFloder and modelFloder:FindFirstChild(tostring(lv))
 end
 
 function ShopVisualize:_updateResourceDisplay(key: string, value: number)
@@ -176,12 +179,7 @@ end
 function ShopVisualize:Start()
 	for _, frame in ipairs(self._BuildingContrainer:GetChildren()) do
 		if frame:IsA("Frame") then
-			local model = self:_getModelByName(frame.Name, CONFIG.START_LEVEL)
-			if model and model:IsA("Model") then
-				self:_setupBuildingCard(frame, model)
-			else
-				warn(`[ShopVisualize] Cannot find model for frame {frame.Name} at level {CONFIG.START_LEVEL}`)
-			end
+			self:_setupBuildingCard(frame, self:_getModelByName(frame.Name, CONFIG.START_LEVEL))
 		end
 	end
 

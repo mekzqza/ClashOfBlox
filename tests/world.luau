@@ -1,0 +1,1237 @@
+--!nonstrict
+--[[
+	โลกจำลองทั้งเกมนอก Studio: หลายเซิร์ฟเวอร์ หลายผู้เล่น ใช้นาฬิกาเดียวกัน
+	------------------------------------------------------------------
+	รันสคริปต์บูตจริง (Server.server.luau, Client.client.luau), Zap จริง และ ProfileService จริง
+	ของปลอมมีแค่บริการของ Roblox: DataStore, RemoteEvent, Instance, เวลา
+
+		local world = World.new()
+		local server = world:server()
+		local me = server:join({ UserId = 7, Name = "Me" })
+		me:press("Open")
+		world:step(5)
+		testkit.ok(me:sees("Train Troops"))
+		world:check() -- ไม่มี error ค้างที่ไหนเลย
+]]
+
+local roblox = require("@lune/roblox")
+local Harness = require("./harness")
+
+local Vector3, CFrame, Instance = roblox.Vector3, roblox.CFrame, roblox.Instance
+
+local START_TIME = 1700000000
+local ZONE_CELLS, CELL = 50, 4
+
+-- Lune: แตะ Instance ที่ Destroy แล้ว = error, Roblox: อ่านได้และ Parent เป็น nil
+-- เมธอดในตัวของ Lune ทับไม่ได้ จึงเปลี่ยนชื่อที่โค้ดเกมเรียกแทน
+Harness.new():preload(function(source: string): string
+	return (source:gsub(":Destroy%(%)", ":RobloxDestroy()"))
+end)
+
+local World = {}
+World.__index = World
+local Server = {}
+Server.__index = Server
+local Client = {}
+Client.__index = Client
+
+-- ── ข้อมูลที่ข้ามเครื่องหรือลง DataStore ─────────────────────────
+-- Roblox ทำ key ผสม (ตัวเลขปนข้อความ) หรือ array ที่มีช่องว่างหายเงียบๆ → ที่นี่ให้ error แทน
+local function plainCopy(value: any, path: string): any
+	local kind = typeof(value)
+	if kind == "function" or kind == "thread" then
+		error(`{path}: ส่ง {kind} ไม่ได้`)
+	end
+	if kind == "number" and value ~= value then
+		error(`{path}: NaN`)
+	end
+	if type(value) ~= "table" then
+		return value
+	end
+	local copy, strings = {}, 0
+	for key, item in value do
+		if type(key) == "string" then
+			strings += 1
+		elseif type(key) ~= "number" then
+			error(`{path}: key ชนิด {type(key)}`)
+		end
+		copy[key] = plainCopy(item, `{path}.{key}`)
+	end
+	local total = 0
+	for _ in value do
+		total += 1
+	end
+	if strings > 0 and strings < total then
+		error(`{path}: key ตัวเลขปนข้อความ`)
+	end
+	if strings == 0 and #value ~= total then
+		error(`{path}: array มีช่องว่าง`)
+	end
+	return copy
+end
+World.copy = function(value)
+	return plainCopy(value, "copy")
+end
+
+-- กองทัพที่ฝึกเสร็จแล้ว เรียงจำนวนตาม UnitEnum
+function World.army(...: number)
+	local troops = {}
+	for unitEnum, count in { ... } do
+		for _ = 1, count do
+			table.insert(troops, { UnitEnum = unitEnum, DoneAt = 0 })
+		end
+	end
+	return troops
+end
+
+-- ── นาฬิกาและ task ───────────────────────────────────────────────
+function World:_push(at: number, thread: thread, ...)
+	self._seq += 1
+	local entry = { at = at, seq = self._seq, thread = thread, args = table.pack(...) }
+	local queue = self._queue
+	local low, high = 1, #queue + 1
+	while low < high do
+		local mid = (low + high) // 2
+		if queue[mid].at <= at then
+			low = mid + 1
+		else
+			high = mid
+		end
+	end
+	table.insert(queue, low, entry)
+end
+
+function World:_resume(thread: thread, ...)
+	if coroutine.status(thread) ~= "suspended" then
+		return
+	end
+	local ok, err = coroutine.resume(thread, ...)
+	if not ok then
+		table.insert(self.errors, `{err}\n{debug.traceback(thread)}`)
+	end
+end
+
+function World:_taskLibrary()
+	local world = self
+	local task = {}
+	function task.spawn(fn, ...)
+		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+		world:_resume(thread, ...)
+		return thread
+	end
+	function task.defer(fn, ...)
+		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+		world:_push(world.now, thread, ...)
+		return thread
+	end
+	function task.delay(seconds, fn, ...)
+		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+		world:_push(world.now + (seconds or 0), thread, ...)
+		return thread
+	end
+	function task.wait(seconds)
+		-- ตื่นเร็วสุดคือเฟรมถัดไปเหมือน Roblox
+		local delay = math.max(seconds or 0, world:frameTime())
+		world:_push(world.now + delay, coroutine.running(), delay)
+		return coroutine.yield()
+	end
+	function task.cancel(thread)
+		assert(thread ~= coroutine.running(), "cannot cancel running thread")
+		for index = #world._queue, 1, -1 do
+			if world._queue[index].thread == thread then
+				table.remove(world._queue, index)
+			end
+		end
+		coroutine.close(thread)
+	end
+	return task
+end
+
+function World:frameTime(): number
+	return if type(self.frame) == "function" then self.frame() else self.frame
+end
+
+-- เดินเวลาไป seconds วินาที
+function World:step(seconds: number)
+	local stop = self.now + seconds
+	while self._queue[1] and self._queue[1].at <= stop do
+		local entry = table.remove(self._queue, 1)
+		self.now = math.max(self.now, entry.at)
+		self:_resume(entry.thread, table.unpack(entry.args, 1, entry.args.n))
+	end
+	self.now = stop
+end
+
+function World:time(): number
+	return math.floor(START_TIME + self.now)
+end
+
+-- ไม่มี error จากเธรดไหน และไม่มี Promise ที่ล้มโดยไม่มีใครรับ
+function World:check()
+	if #self.errors > 0 then
+		error(`{#self.errors} error(s), ตัวแรก: {self.errors[1]}`, 2)
+	end
+end
+
+function World:warned(text: string): boolean
+	for _, message in self.warnings do
+		if message:find(text, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+-- ── Signal ปลอมสำหรับ event ของ Roblox ───────────────────────────
+local function newSignal(task)
+	local signal = { listeners = {} }
+	function signal:Connect(fn)
+		local connection = { fn = fn, Connected = true }
+		function connection:Disconnect()
+			connection.Connected = false
+			local index = table.find(signal.listeners, connection)
+			if index then
+				table.remove(signal.listeners, index)
+			end
+		end
+		table.insert(signal.listeners, connection)
+		return connection
+	end
+	function signal:Once(fn)
+		local connection
+		connection = signal:Connect(function(...)
+			connection:Disconnect()
+			fn(...)
+		end)
+		return connection
+	end
+	function signal:Wait()
+		local thread = coroutine.running()
+		signal:Once(function(...)
+			task.spawn(thread, ...)
+		end)
+		return coroutine.yield()
+	end
+	function signal:Fire(...)
+		for _, connection in table.clone(signal.listeners) do
+			if connection.Connected then
+				task.spawn(connection.fn, ...)
+			end
+		end
+	end
+	return signal
+end
+
+-- ── ความสามารถของ Instance ที่ Lune ไม่มี ────────────────────────
+local instanceSignals = {} -- id ใน attribute → { owner, signal }; Clone พา attribute ติดไปด้วยจึงต้องเช็คเจ้าของ
+local currentTask = nil
+local function signalOf(instance, name: string)
+	local attribute = `sig_{name}`
+	local record = instanceSignals[instance:GetAttribute(attribute) or 0]
+	if not record or record.owner ~= instance then
+		record = { owner = instance, signal = newSignal(currentTask) }
+		table.insert(instanceSignals, record)
+		instance:SetAttribute(attribute, #instanceSignals)
+	end
+	return record.signal
+end
+for class, names in
+	{
+		GuiButton = { "Activated", "MouseButton1Click" },
+		TextBox = { "FocusLost" },
+		Sound = { "Ended" },
+	}
+do
+	for _, name in names do
+		roblox.implementProperty(class, name, function(instance)
+			return signalOf(instance, name)
+		end, function() end)
+	end
+end
+local implemented = {
+	Instance = {
+		WaitForChild = function(self, name)
+			return self:FindFirstChild(name) or error(`ไม่มี {name} ใน {self:GetFullName()}`)
+		end,
+		GetPropertyChangedSignal = function(self, name)
+			return signalOf(self, "changed_" .. name)
+		end,
+		RobloxDestroy = function(self)
+			for _, child in self:GetChildren() do
+				child:RobloxDestroy()
+			end
+			for name, id in self:GetAttributes() do
+				local record = if name:sub(1, 4) == "sig_" then instanceSignals[id] else nil
+				if record and record.owner == self then
+					table.clear(record.signal.listeners)
+				end
+			end
+			self.Parent = nil
+		end,
+	},
+	PVInstance = {
+		PivotTo = function(self, cframe)
+			self:SetAttribute("Pivot", cframe.Position)
+		end,
+		GetPivot = function(self)
+			return CFrame.new(self:GetAttribute("Pivot") or Vector3.zero)
+		end,
+	},
+	Model = {
+		SetPrimaryPartCFrame = function(self, cframe)
+			self:SetAttribute("Pivot", cframe.Position)
+		end,
+		GetBoundingBox = function()
+			return CFrame.new(), Vector3.one
+		end,
+		GetExtentsSize = function()
+			return Vector3.one
+		end,
+		GetScale = function()
+			return 1
+		end,
+		ScaleTo = function() end,
+	},
+	ParticleEmitter = { Emit = function() end },
+	Sound = {
+		Play = function(self)
+			self:SetAttribute("Played", (self:GetAttribute("Played") or 0) + 1)
+		end,
+	},
+	Animator = {
+		LoadAnimation = function(_, animation)
+			local track = { Length = 1, IsPlaying = false, Id = animation.AnimationId }
+			function track:Play()
+				track.IsPlaying = true
+			end
+			function track:Stop()
+				track.IsPlaying = false
+			end
+			return track
+		end,
+	},
+}
+for class, methods in implemented do
+	for name, fn in methods do
+		roblox.implementMethod(class, name, fn)
+	end
+end
+
+local function make(class: string, name: string, parent, properties)
+	local instance = Instance.new(class)
+	instance.Name = name
+	if class == "Part" then
+		instance.Size = Vector3.one
+		instance.Position = Vector3.zero
+	end
+	for key, value in properties or {} do
+		instance[key] = value
+	end
+	instance.Parent = parent
+	return instance
+end
+World.make = make
+
+-- ── ของที่อยู่ใน Studio (ชื่อทั้งหมดมาจากที่โค้ดเกมเรียกหา) ──────
+local BUILDING_MODELS = {
+	"Nexus",
+	"ArcaneTurret",
+	"ArtificerHut",
+	"SummonAltar",
+	"HeroCamp",
+	"AetherWell",
+	"AetherSiphon",
+	"CrystalMine",
+	"CrystalVault",
+	"Tree",
+}
+local UNIT_MODELS = { "Goblin", "Barbarian", "Zombie" }
+local GRID_SIZES = { "1*1Grid", "2*2Grid", "3*3Grid", "4*4Grid" }
+
+local function gridModel(parent, name)
+	local model = make("Model", name, parent)
+	local part = make("Part", "Base", model)
+	make("Attachment", "Attachment", part)
+	model.PrimaryPart = part
+end
+
+local function makeAssets(buildings: { string }, units: { string })
+	local assets = make("Folder", "Assets")
+	local structure = make("Folder", "Structure", assets)
+	for _, name in buildings do
+		gridModel(make("Folder", name, structure), "1")
+	end
+	local footprints = make("Folder", "FootPrints", structure)
+	for _, size in GRID_SIZES do
+		make("Texture", "Texture", make("Part", size, footprints), { Color3 = roblox.Color3.new() })
+	end
+	for _, name in { "CreatingBuilding", "UpgradingBuilding", "MoveIndicator" } do
+		local folder = make("Folder", name, structure)
+		for _, size in GRID_SIZES do
+			gridModel(folder, size)
+		end
+	end
+
+	local unitFolder = make("Folder", "Units", assets)
+	for _, name in units do
+		local model = make("Model", "1", make("Folder", name, unitFolder))
+		model.PrimaryPart = make("Part", "HumanoidRootPart", model)
+		make("Animator", "Animator", make("AnimationController", "AnimationController", model))
+	end
+
+	local skin = make("Model", "Default", make("Folder", "MapSkin", assets))
+	skin.PrimaryPart = make("Part", "Ground", skin)
+
+	local ui = make("Folder", "UI", assets)
+	local card = make("Frame", "Troopcard", ui)
+	make("TextLabel", "Troopcount", card)
+	make("TextLabel", "TroopLevel", card)
+	make("TextButton", "Btn", card)
+	make("UIStroke", "UIStroke", card)
+	local status = make("Frame", "MainFrame", make("BillboardGui", "BuilderStatus", ui))
+	make("Frame", "Fill", make("Frame", "ProgressiveBar", status))
+	make("TextLabel", "Counter", make("TextLabel", "TimeCountDown", status))
+	return assets
+end
+
+local function makePlayerGui(shopCards: { string })
+	local gui = make("Folder", "PlayerGui")
+
+	local input = make("Frame", "MainFrame", make("ScreenGui", "MainInPut", gui))
+	make("TextButton", "BuildingShop", input)
+	make("TextButton", "Test_Raid", input)
+
+	local display = make("ScreenGui", "MainDisPlay", gui)
+	local main = make("Frame", "MainFrame", display)
+	local resources = make("Frame", "ResourceFrame", main)
+	for _, name in { "Crystals", "Aethers", "Gems" } do
+		local frame = make("Frame", name, resources)
+		make("TextLabel", "Value", frame)
+		make("Frame", "Fill", frame)
+		make("TextLabel", "MaxValue", frame)
+	end
+	local profile = make("Frame", "ProfileContainer", make("Frame", "ProfileFrame", main))
+	make("TextLabel", "Value", make("Frame", "LevelCount", profile))
+	local bar = make("Frame", "LevelFillBar", profile)
+	make("TextLabel", "PlayerName", bar)
+	make("Frame", "Fill", bar)
+	make("TextLabel", "Value", make("Frame", "Frame", make("Frame", "BuilderHutSlotFrame", main)))
+	local info = make("Frame", "BuildingInfo", make("Frame", "MainInfoFrame", display, { Visible = false }))
+	make("TextLabel", "BuildingLevel", info)
+	make("TextLabel", "BuildingName", info)
+
+	local bill = make("Frame", "MainFrame", make("BillboardGui", "BuildingData", gui), { Visible = false })
+	make("TextLabel", "BuildingLevel", bill)
+	make("TextLabel", "BuildingName", bill)
+	local place = make("Frame", "MainFrame", make("BillboardGui", "PlaceBillderboards", gui, { Enabled = false }))
+	make("TextButton", "ConfirmBnt", make("Frame", "Confirm", place))
+	make("TextButton", "CancelBnt", make("Frame", "Cancel", place))
+
+	local shop = make("Frame", "MainFrame", make("ScreenGui", "Shop", gui), { Visible = false })
+	local shopResources = make("Frame", "DisplayFrame", make("Frame", "Resource", shop))
+	for _, name in { "Crystals", "Aethers", "Gems" } do
+		make("TextLabel", "Value", make("Frame", name, shopResources))
+	end
+	make("TextButton", "CloseBtn", make("Frame", "CloseFrame", make("Frame", "CloseContrain", shop)))
+	local cards = make("Frame", "BuildingContrainer", make("Frame", "MainShop", make("Frame", "MainFrame2", shop)))
+	for _, name in shopCards do
+		local card = make("Frame", name, cards)
+		make("ViewportFrame", "Viewport", make("TextButton", "MainButton", card))
+		local detail = make("Frame", "DetailFrame", card)
+		make("TextLabel", "Time", make("Frame", "TimeFrame", detail))
+		local cost = make("Frame", "CostFrame", detail)
+		make("TextLabel", "Cost", cost, { TextColor3 = roblox.Color3.new(1, 1, 1) })
+		make("ImageLabel", "Currencry", cost)
+		local name_ = make("Frame", "NameContainer", card)
+		make("TextLabel", "BuildingName", name_)
+		make("TextButton", "DetailBtn", name_)
+	end
+
+	local raid = make("Frame", "MainFrame", make("ScreenGui", "RaidScreen", gui), { Visible = false })
+	make("TextButton", "Btn", make("Frame", "GiveUpframe", make("Frame", "Frame", raid)))
+	make("Frame", "TroopContrain", make("Frame", "BottomFrame", raid))
+	return gui
+end
+
+local function makeMap(zones: number)
+	local map = make("Folder", "Map")
+	local structure = make("Folder", "Structure", map)
+	local size = ZONE_CELLS * CELL
+	for index = 1, zones do
+		local base = make("Folder", `Base{index}`, structure)
+		local grid = make("Folder", "GridPart", base)
+		make("Part", "LogicPart", grid, {
+			Size = Vector3.new(size, 2, size),
+			Position = Vector3.new(size / 2, 0, size / 2),
+		})
+		make("Part", "Center", grid, { Position = Vector3.new(size / 2, 0, size / 2) })
+		make("Folder", "BattleFolder", base)
+		make("Folder", "MapSkin", base)
+	end
+	local pool = make("Folder", "Pool")
+	make("Folder", "Units", pool)
+	make("Part", "Position", pool)
+	return map, pool
+end
+
+-- ── DataStore ร่วมของทุกเซิร์ฟเวอร์ ──────────────────────────────
+function World:_dataStoreService(task)
+	local world = self
+	-- world.ds = "down" → ทุกคำขอ error, "hang" → ไม่ตอบเลย
+	local function request()
+		world.requests += 1
+		if world.ds == "hang" then
+			task.wait(1e6)
+		end
+		task.wait(world.storeDelay)
+		if world.ds == "down" then
+			error("502: API Services rejected request")
+		end
+	end
+	local function bucket(kind, name)
+		world.stores[kind .. name] = world.stores[kind .. name] or {}
+		return world.stores[kind .. name]
+	end
+
+	local service = {}
+	function service.GetDataStore(_, name)
+		local data = bucket("", name)
+		local store = {}
+		local info = {
+			GetUserIds = function()
+				return {}
+			end,
+			GetMetadata = function()
+				return {}
+			end,
+		}
+		function store:GetAsync(key)
+			request()
+			return plainCopy(data[key], key), info
+		end
+		function store:SetAsync(key, value)
+			request()
+			data[key] = plainCopy(value, key)
+		end
+		function store:UpdateAsync(key, transform)
+			request()
+			local value = transform(plainCopy(data[key], key), if data[key] then info else nil)
+			if value ~= nil then
+				data[key] = plainCopy(value, key)
+			end
+			return plainCopy(data[key], key), info
+		end
+		function store:RemoveAsync(key)
+			request()
+			data[key] = nil
+		end
+		return store
+	end
+	function service.GetOrderedDataStore(_, name)
+		local data = bucket("ordered:", name)
+		local store = {}
+		function store:SetAsync(key, value)
+			assert(
+				type(key) == "string" and value % 1 == 0 and value >= 0,
+				"ordered store รับแค่จำนวนเต็ม"
+			)
+			request()
+			data[key] = value
+		end
+		function store:GetAsync(key)
+			request()
+			return data[key]
+		end
+		function store:RemoveAsync(key)
+			request()
+			data[key] = nil
+		end
+		function store:GetSortedAsync(ascending, pageSize, minimum, maximum)
+			assert(pageSize <= 100, "pageSize เกิน 100")
+			request()
+			local list = {}
+			for key, value in data do
+				if value >= (minimum or -math.huge) and value <= (maximum or math.huge) then
+					table.insert(list, { key = key, value = value })
+				end
+			end
+			table.sort(list, function(a, b)
+				if a.value ~= b.value then
+					return (a.value < b.value) == ascending
+				end
+				return a.key < b.key
+			end)
+			local page = table.move(list, 1, math.min(pageSize, #list), 1, {})
+			return {
+				GetCurrentPage = function()
+					return page
+				end,
+			}
+		end
+		return store
+	end
+	return service
+end
+
+-- ── สภาพแวดล้อมร่วมของ server และ client ─────────────────────────
+function World:_side(isServer: boolean, label: string, clockSkew: number)
+	local world = self
+	local h = Harness.new()
+	local game = h:getGame()
+	local task = self:_taskLibrary()
+	local global = {}
+	currentTask = task
+
+	-- os.clock ของเครื่องจริงไม่เคยอยู่ใกล้ 0 (ProfileService ใช้ 0 แปลว่า "เขียนครั้งล่าสุดนานมาแล้ว")
+	local function clock()
+		if isServer then
+			world._clockDrift += world.clockCost
+			return 1000 + world.now + world._clockDrift
+		end
+		return 1000 + world.now
+	end
+	local environment = {
+		task = task,
+		_G = global,
+		tick = clock,
+		os = setmetatable({
+			clock = clock,
+			time = function()
+				return math.floor(START_TIME + world.now + clockSkew)
+			end,
+		}, { __index = os }),
+		math = setmetatable({
+			random = function(low, high)
+				if not low then
+					return world._random:NextNumber()
+				end
+				return if high then world._random:NextInteger(low, high) else world._random:NextInteger(1, low)
+			end,
+		}, { __index = math }),
+		print = function() end,
+		warn = function(...)
+			local parts = {}
+			for index, part in { ... } do
+				parts[index] = tostring(part)
+			end
+			local message = `{label}: {table.concat(parts, " ")}`
+			table.insert(world.warnings, message)
+			if message:find("Unhandled Promise rejection", 1, true) then
+				table.insert(world.errors, message)
+			end
+		end,
+		TweenInfo = {
+			new = function(time)
+				return { Time = time or 1 }
+			end,
+		},
+		RaycastParams = {
+			new = function()
+				return {}
+			end,
+		},
+	}
+	for _, name in
+		{ "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "Enum", "Instance", "Rect", "NumberRange" }
+	do
+		environment[name] = roblox[name]
+	end
+	for _, name in { "ColorSequence", "NumberSequence", "ColorSequenceKeypoint", "NumberSequenceKeypoint" } do
+		environment[name] = roblox[name]
+	end
+	environment.typeof = typeof
+	local makeEnv = h._makeEnv
+	h._makeEnv = function(harness, node)
+		local env = makeEnv(harness, node)
+		for key, value in environment do
+			env[key] = value
+		end
+		return env
+	end
+
+	-- GetService สร้าง node ว่างให้บริการที่ไม่รู้จัก; ใส่ฟังก์ชันปลอมลงไปตรงๆ
+	local function service(name: string, members)
+		local node = game:GetService(name)
+		for key, value in members do
+			rawset(node, key, value)
+		end
+		return node
+	end
+
+	local heartbeat = newSignal(task)
+	local renderSteps = {}
+	service("RunService", {
+		Heartbeat = heartbeat,
+		RenderStepped = heartbeat,
+		IsStudio = function()
+			return false
+		end,
+		IsServer = function()
+			return isServer
+		end,
+		IsClient = function()
+			return not isServer
+		end,
+		IsRunning = function()
+			return true
+		end,
+		BindToRenderStep = function(_, name, _, fn)
+			renderSteps[name] = fn
+		end,
+		UnbindFromRenderStep = function(_, name)
+			renderSteps[name] = nil
+		end,
+	})
+	service("Debris", {
+		AddItem = function(_, instance, seconds)
+			task.delay(seconds or 10, function()
+				instance:RobloxDestroy()
+			end)
+		end,
+	})
+	service("Workspace", {
+		GetServerTimeNow = function()
+			return START_TIME + world.now
+		end,
+	})
+
+	local side = { h = h, game = game, task = task, service = service, global = global, running = true }
+	task.spawn(function()
+		while side.running do
+			local elapsed = task.wait()
+			currentTask = task
+			heartbeat:Fire(elapsed)
+			for _, fn in renderSteps do
+				fn(elapsed)
+			end
+		end
+	end)
+	return side
+end
+
+function World.new(options)
+	local self = setmetatable({}, World)
+	options = options or {}
+	self.now, self._seq, self._queue = 0, 0, {}
+	self.errors, self.warnings = {}, {}
+	self.stores, self.requests = {}, 0
+	self.latency = options.latency or 0.05 -- วินาทีต่อเที่ยว
+	self.frame = options.frame or 1 / 30 -- วินาทีต่อเฟรม หรือฟังก์ชันที่คืนค่านั้น
+	self.storeDelay = options.storeDelay or 0.1
+	self.clockCost = 0 -- วินาทีที่ os.clock ของ server เดินเองทุกครั้งที่ถูกอ่าน (จำลองเครื่องช้า)
+	self._clockDrift = 0
+	self._servers = {}
+	self._topics = {}
+	local seed = options.seed or 1
+	self._random = {
+		NextNumber = function()
+			seed = (seed * 16807) % 2147483647
+			return seed / 2147483647
+		end,
+		NextInteger = function(random, low, high)
+			return low + math.floor(random:NextNumber() * (high - low + 1))
+		end,
+	}
+	return self
+end
+
+-- โลกที่มีเซิร์ฟเวอร์เดียว ผู้เล่นคนเดียว; save = field ในเซฟที่ต่างจากผู้เล่นใหม่
+function World.solo(save, options)
+	local world = World.new(options)
+	if save then
+		world:save(7, save)
+	end
+	local server = world:server(options)
+	return server:join({ UserId = 7, Name = "Me" }, options), world, server
+end
+
+-- ผู้เล่นคนอื่นที่ออฟไลน์อยู่และถูกสุ่มเจอตอน raid ได้
+function World:rival(userId: number, data)
+	self:save(userId, data)
+	self.stores["ordered:COB_RaidTargets_v1"] = self.stores["ordered:COB_RaidTargets_v1"] or {}
+	self.stores["ordered:COB_RaidTargets_v1"][tostring(userId)] = START_TIME
+end
+
+-- เซฟใน DataStore; ProfileService เติม field ที่ไม่ได้ให้มาจากค่าเริ่มต้นของเกม
+function World:save(userId: number, data)
+	self.stores.COB_PlayerData_v1 = self.stores.COB_PlayerData_v1 or {}
+	self.stores.COB_PlayerData_v1[`Player_{userId}`] = {
+		Data = plainCopy(data, "save"),
+		MetaData = {
+			ProfileCreateTime = START_TIME,
+			SessionLoadCount = 1,
+			MetaTags = {},
+			LastUpdate = START_TIME,
+		},
+		GlobalUpdates = { 0, {} },
+		RobloxMetaData = {},
+		UserIds = {},
+	}
+end
+
+function World:saved(userId: number)
+	local record = (self.stores.COB_PlayerData_v1 or {})[`Player_{userId}`]
+	return if record then record.Data else nil
+end
+
+-- ── เซิร์ฟเวอร์ ──────────────────────────────────────────────────
+function World:server(options)
+	options = options or {}
+	local index = #self._servers + 1
+	local side = self:_side(true, `S{index}`, 0)
+	local server = setmetatable({ world = self, side = side, online = {}, clients = {} }, Server)
+	table.insert(self._servers, server)
+	local game, task = side.game, side.task
+
+	rawset(game, "JobId", `job-{index}`)
+	rawset(game, "PlaceId", 1)
+	server._closing = {}
+	rawset(game, "BindToClose", function(_, fn)
+		table.insert(server._closing, fn)
+	end)
+	server.PlayerAdded, server.PlayerRemoving = newSignal(task), newSignal(task)
+	side.service("Players", {
+		PlayerAdded = server.PlayerAdded,
+		PlayerRemoving = server.PlayerRemoving,
+		GetPlayers = function()
+			return table.clone(server.online)
+		end,
+		GetPlayerByUserId = function(_, userId)
+			for _, player in server.online do
+				if player.UserId == userId then
+					return player
+				end
+			end
+			return nil
+		end,
+	})
+	side.service("DataStoreService", self:_dataStoreService(task))
+	local world = self
+	side.service("MessagingService", {
+		PublishAsync = function(_, topic, message)
+			task.wait(world.storeDelay)
+			if world.ds == "down" then
+				error("MessagingService down")
+			end
+			local copy = plainCopy(message, topic)
+			for _, listener in world._topics[topic] or {} do
+				task.delay(0.2, listener, { Data = plainCopy(copy, topic), Sent = world:time() })
+			end
+		end,
+		SubscribeAsync = function(_, topic, fn)
+			world._topics[topic] = world._topics[topic] or {}
+			table.insert(world._topics[topic], fn)
+			return {
+				Disconnect = function()
+					local at = table.find(world._topics[topic], fn)
+					if at then
+						table.remove(world._topics[topic], at)
+					end
+				end,
+			}
+		end,
+	})
+	side.service("TextService", {
+		FilterStringAsync = function(_, text)
+			task.wait(0.05)
+			local filtered = text:gsub("badword", "#######")
+			return {
+				GetNonChatStringForBroadcastAsync = function()
+					return filtered
+				end,
+			}
+		end,
+	})
+
+	-- ปลายทาง RemoteEvent ฝั่ง server; Zap จริงเข้ารหัสและถอดรหัสทั้งสองด้าน
+	local toServer = newSignal(task)
+	server._toServer = toServer
+	local remote = {
+		OnServerEvent = toServer,
+		IsA = function()
+			return true
+		end,
+		FireClient = function(_, player, buff, instances)
+			local client = server.clients[player.UserId]
+			if client then
+				local payload = plainCopy(instances, `server → {player.Name}`)
+				client._downAt = math.max(client._downAt, world.now + world.latency)
+				task.delay(client._downAt - world.now, function()
+					client._toClient:Fire(buff, payload)
+				end)
+			end
+		end,
+	}
+	game.ReplicatedStorage.__children.ZAP = {
+		FindFirstChild = function()
+			return remote
+		end,
+	}
+
+	local map, pool = makeMap(options.zones or 4)
+	game:GetService("Workspace").__children.Map = map
+	game:GetService("Workspace").__children.Pool = pool
+	game.ReplicatedStorage.__children.Assets = makeAssets({}, {})
+	local noop = function() end
+	side.h:mock("ReplicatedStorage.Packages._Index.evaera_cmdr@1.12.0.cmdr", {
+		RegisterDefaultCommands = noop,
+		RegisterCommandsIn = noop,
+		RegisterHooksIn = noop,
+	})
+
+	task.spawn(function()
+		side.h:require("ServerScriptService.Server")
+	end)
+	self:step(0.5)
+	server.locator = side.h:require("ServerScriptService.Utils.ServiceLocator")
+	server.bus = side.h:require("ReplicatedStorage.SystemsShared.EventBus")
+	server.events = side.h:require("ReplicatedStorage.Shared.Events")
+	return server
+end
+
+function Server:service(name: string)
+	return self.locator:Get(name) or error(`ไม่มี service {name}`)
+end
+
+-- options: skew = นาฬิกาเครื่องผู้เล่นเพี้ยนกี่วินาที
+function Server:join(who, options)
+	options = options or {}
+	local world = self.world
+	local player = {
+		Name = who.Name or `Player{who.UserId}`,
+		DisplayName = who.Name or `Player{who.UserId}`,
+		UserId = who.UserId,
+		Parent = true,
+	}
+	local client = setmetatable({ world = world, server = self, player = player, _downAt = 0, _upAt = 0 }, Client)
+	function player.Kick(_, reason)
+		client.kicked = reason or "kicked"
+		self:leave(client)
+	end
+	self.clients[player.UserId] = client
+	table.insert(self.online, player)
+	self.PlayerAdded:Fire(player)
+	client:_boot(options)
+	world:step(options.settle or 2)
+	return client
+end
+
+function Server:leave(client)
+	local player = client.player
+	local index = table.find(self.online, player)
+	if not index then
+		return
+	end
+	table.remove(self.online, index)
+	self.clients[player.UserId] = nil
+	if client.side then
+		client.side.running = false
+	end
+	self.PlayerRemoving:Fire(player)
+	player.Parent = nil
+end
+
+-- ปิดเซิร์ฟเวอร์แบบที่ Roblox ทำ: เรียก BindToClose แล้วรอเซฟ
+function Server:close()
+	for _, client in table.clone(self.clients) do
+		self:leave(client)
+	end
+	for _, fn in self._closing do
+		self.side.task.spawn(fn)
+	end
+	self.world:step(30)
+	self.side.running = false
+end
+
+-- ── ผู้เล่น ──────────────────────────────────────────────────────
+function Client:_boot(options)
+	local world, server = self.world, self.server
+	local side = world:_side(false, self.player.Name, options.skew or 0)
+	self.side = side
+	local game, task = side.game, side.task
+
+	self._toClient = newSignal(task)
+	local remote = {
+		OnClientEvent = self._toClient,
+		IsA = function()
+			return true
+		end,
+		FireServer = function(_, buff, instances)
+			self._upAt = math.max(self._upAt, world.now + (self.lag or world.latency))
+			task.delay(self._upAt - world.now, function()
+				if server.clients[self.player.UserId] == self then
+					server._toServer:Fire(self.player, buff, instances)
+				end
+			end)
+		end,
+	}
+	game.ReplicatedStorage.__children.ZAP = {
+		WaitForChild = function()
+			return remote
+		end,
+	}
+
+	local cards = options.shopCards or { "ArcaneTurret", "CrystalMine", "AetherSiphon", "ArtificerHut" }
+	self.gui = makePlayerGui(cards)
+	local map, pool = makeMap(options.zones or 4)
+	local workspace = game:GetService("Workspace")
+	workspace.__children.Map, workspace.__children.Pool = map, pool
+	self.map, self.pool = map, pool
+	game.ReplicatedStorage.__children.Assets =
+		makeAssets(options.buildingModels or BUILDING_MODELS, options.unitModels or UNIT_MODELS)
+
+	side.service("Workspace", {
+		-- กล้องมองดิ่งลงมา: จุดบนจอ (x, y) = จุดบนพื้น (x, z)
+		CurrentCamera = {
+			ViewportSize = roblox.Vector2.new(1280, 720),
+			ViewportPointToRay = function(_, x, y)
+				return { Origin = Vector3.new(x, 100, y), Direction = Vector3.new(0, -1, 0) }
+			end,
+			GetPropertyChangedSignal = function()
+				return newSignal(task)
+			end,
+		},
+		Raycast = function()
+			return self.aim
+		end,
+	})
+	self.input = { InputBegan = newSignal(task), InputChanged = newSignal(task), InputEnded = newSignal(task) }
+	side.service("UserInputService", self.input)
+	side.service("TweenService", {
+		Create = function(_, instance, info, goals)
+			local tween = { Completed = newSignal(task) }
+			function tween.Play()
+				task.delay(info.Time, function()
+					for key, value in goals do
+						instance[key] = value
+					end
+					tween.Completed:Fire()
+				end)
+			end
+			function tween.Cancel() end
+			return tween
+		end,
+	})
+	self.sounds = {}
+	side.service("SoundService", {
+		PlayLocalSound = function(_, sound)
+			table.insert(self.sounds, sound.SoundId)
+		end,
+	})
+	side.service("ContentProvider", { PreloadAsync = function() end })
+	side.service("Players", {
+		LocalPlayer = {
+			Name = self.player.Name,
+			UserId = self.player.UserId,
+			WaitForChild = function()
+				return self.gui
+			end,
+			GetMouse = function()
+				return { UnitRay = { Origin = Vector3.zero, Direction = Vector3.new(0, -1, 0) } }
+			end,
+		},
+		PlayerRemoving = newSignal(task),
+		PlayerAdded = newSignal(task),
+	})
+	side.h:mock("ReplicatedStorage.CmdrClient", { SetActivationKeys = function() end })
+	game.ReplicatedStorage.__children.CmdrClient = setmetatable(
+		{ __fullName = "ReplicatedStorage.CmdrClient" },
+		{ __index = game.ReplicatedStorage }
+	)
+
+	game.StarterPlayer.StarterPlayerScripts:GetService("Dev") -- โฟลเดอร์ว่าง sourcemap ไม่ใส่มาให้
+	task.spawn(function()
+		side.h:require("StarterPlayer.StarterPlayerScripts.Client")
+	end)
+	self.bus = side.h:require("ReplicatedStorage.SystemsShared.EventBus")
+	self.events = side.h:require("ReplicatedStorage.Shared.Events")
+	self.zap = side.h:require("ReplicatedStorage.Shared.ZapClient")
+end
+
+function Client:controller(name: string)
+	return self.side.global.ControllerLocator:Get(name) or error(`ไม่มี controller {name}`)
+end
+
+-- เซฟสดบน server
+function Client:data()
+	local profile = self.server:service("PlayerDataService"):GetProfile(self.player)
+	return assert(profile, `{self.player.Name} ยังไม่มีเซฟ`).Data
+end
+
+-- เปลี่ยนค่าในเซฟผ่าน PlayerDataService จริง แล้วรอให้ถึงเครื่องผู้เล่น
+function Client:give(key: string, value: any)
+	self.server:service("PlayerDataService"):Set(self.player, key, value)
+	self.world:step(self.world.latency + 0.1)
+end
+
+-- ข้อความที่ผู้เล่นโกงส่งเอง ไม่ผ่าน UI
+function Client:forge(remoteName: string, payload: any)
+	self.zap[remoteName].Fire(payload)
+	self.world:step(self.world.latency + 0.05)
+end
+
+-- เก็บทุก event ที่ client ได้รับ/ส่ง ไว้ดูทีหลัง
+function Client:record(eventName: string)
+	local list = {}
+	self.bus:On(self.events[eventName], function(data)
+		table.insert(list, if data == nil then "nil" else data)
+	end)
+	return list
+end
+
+-- ── สิ่งที่ผู้เล่นเห็นและกดได้ ────────────────────────────────────
+local function isShown(instance): boolean
+	local current = instance
+	while current do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
+		end
+		if current:IsA("LayerCollector") and not current.Enabled then
+			return false
+		end
+		current = current.Parent
+	end
+	return true
+end
+
+function Client:texts(): { string }
+	local list = {}
+	for _, element in self.gui:GetDescendants() do
+		if (element:IsA("TextLabel") or element:IsA("TextButton")) and element.Text ~= "" and isShown(element) then
+			table.insert(list, element.Text)
+		end
+	end
+	return list
+end
+
+-- ข้อความแรกบนจอที่มี text อยู่; nil = ไม่เห็น
+function Client:sees(text: string): string?
+	for _, shown in self:texts() do
+		if shown:find(text, 1, true) then
+			return shown
+		end
+	end
+	return nil
+end
+
+-- กดปุ่มที่มองเห็นอยู่ หาจากชื่อหรือข้อความบนปุ่ม (within = ชื่อกรอบที่ปุ่มอยู่ข้างใน)
+function Client:press(label: string, within: string?)
+	currentTask = self.side.task
+	local root = if within then self.gui:FindFirstChild(within, true) else self.gui
+	assert(root, `ไม่มี {within}`)
+	for _, element in root:GetDescendants() do
+		if element:IsA("GuiButton") and isShown(element) then
+			local text = if element:IsA("TextButton") then element.Text else nil
+			if element.Name == label or text == label then
+				element.Activated:Fire()
+				element.MouseButton1Click:Fire()
+				return element
+			end
+		end
+	end
+	error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {table.concat(self:texts(), " | ")}`, 2)
+end
+
+local function pointer(kind: string, x: number, z: number)
+	return { UserInputType = roblox.Enum.UserInputType[kind], Position = Vector3.new(x, z, 0) }
+end
+
+-- แตะพื้นที่ช่อง (gridX, gridZ)
+function Client:tap(gridX: number, gridZ: number, kind: string?)
+	local input = pointer(kind or "MouseButton1", (gridX + 0.5) * CELL, (gridZ + 0.5) * CELL)
+	self.input.InputBegan:Fire(input, false)
+	self.input.InputEnded:Fire(input, false)
+end
+
+function Client:buildingModel(buildingId: string)
+	local building = self:controller("BuildingStore"):GetBuildingData(buildingId)
+	return building and building.BuildingModel
+end
+
+-- คลิกที่ตึกของตัวเอง
+function Client:clickBuilding(buildingId: string)
+	local model = assert(self:buildingModel(buildingId), `ไม่มีโมเดลของ {buildingId}`)
+	self.aim = { Instance = model.PrimaryPart, Position = Vector3.zero }
+	local input = pointer("MouseButton1", 0, 0)
+	self.input.InputBegan:Fire(input, false)
+	self.input.InputEnded:Fire(input, false)
+	self.aim = nil
+end
+
+-- เลือกตึกจากร้าน วางที่ช่อง แล้วกดยืนยัน
+function Client:place(kind: string, gridX: number, gridZ: number)
+	local controller = self:controller("BuildingController")
+	controller:_startPlacement(kind)
+	local session = controller._moveSession
+	if not session then
+		return
+	end
+	session.currentPosition = self:controller("GridController")
+		:GridCoordsToWorld(gridX, gridZ, session.dimension.Length, session.dimension.Width)
+	currentTask = self.side.task
+	controller:_confirmPlacement()
+	if controller._moveSession then
+		controller:_stopPlacement()
+	end
+end
+
+function Client:move(buildingId: string, gridX: number, gridZ: number)
+	local controller = self:controller("BuildingController")
+	controller:MoveBuilding(buildingId)
+	controller:_updateMovePreview(self:controller("GridController"):GridCoordsToWorld(gridX, gridZ, 1, 1))
+	controller:_confirmMove()
+	if controller._moveSession then
+		controller:_cancelMove()
+	end
+end
+
+-- เลือกการ์ดทหารใน raid แล้ววางที่ช่อง
+function Client:deploy(unitEnum: number, gridX: number, gridZ: number)
+	for card, entry in self:controller("InraidController")._cardActivated do
+		if entry.unitEnum == unitEnum then
+			card.Btn.Activated:Fire()
+			self:tap(gridX, gridZ)
+			return
+		end
+	end
+	error(`ไม่มีการ์ดทหาร {unitEnum}`, 2)
+end
+
+-- กดปุ่ม raid แล้วรอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย
+function Client:search(): any
+	local found = nil
+	local connection = self.bus:On(self.events.LOCAL_FOUND_RAID_TARGET, function(data)
+		found = data
+	end)
+	self:press("Test_Raid")
+	for _ = 1, 200 do
+		if found then
+			break
+		end
+		self.world:step(0.05)
+	end
+	connection:Disconnect()
+	self.world:step(0.05)
+	return found
+end
+
+-- match ที่ server จำไว้
+function Client:match()
+	return self.server:service("BattleService")._PlayerInmatch[self.player]
+end
+
+-- ฐานที่ server เก็บ กับฐานที่ผู้เล่นเห็น เขียนเป็นข้อความไว้เทียบกัน
+function Client:bases(): (string, string)
+	local onServer, onClient = {}, {}
+	for id, b in self:data().PlayerBuildings do
+		table.insert(onServer, `{id}:{b[1]},{b[2]} type {b[3]} L{b[4]}`)
+	end
+	for id, b in self:controller("BuildingStore"):GetBuildings() do
+		table.insert(onClient, `{id}:{b.Gridx},{b.Gridz} type {b.BuildingEnum} L{b.BuildingLevel}`)
+	end
+	table.sort(onServer)
+	table.sort(onClient)
+	return table.concat(onServer, " | "), table.concat(onClient, " | ")
+end
+
+return World
