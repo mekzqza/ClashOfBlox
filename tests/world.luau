@@ -756,8 +756,8 @@ end
 -- ผู้เล่นคนอื่นที่ออฟไลน์อยู่และถูกสุ่มเจอตอน raid ได้
 function World:rival(userId: number, data)
 	self:save(userId, data)
-	self.stores["ordered:COB_RaidTargets_v1"] = self.stores["ordered:COB_RaidTargets_v1"] or {}
-	self.stores["ordered:COB_RaidTargets_v1"][tostring(userId)] = START_TIME
+	self.stores["ordered:COB_Trophies_v1"] = self.stores["ordered:COB_Trophies_v1"] or {}
+	self.stores["ordered:COB_Trophies_v1"][tostring(userId)] = data.Trophies or 0
 end
 
 -- เซฟใน DataStore; ProfileService เติม field ที่ไม่ได้ให้มาจากค่าเริ่มต้นของเกม
@@ -839,6 +839,16 @@ function World:server(options)
 					end
 				end,
 			}
+		end,
+	})
+	side.service("UserService", {
+		GetUserInfosByUserIdsAsync = function(_, userIds)
+			task.wait(0.05)
+			local infos = {}
+			for _, userId in userIds do
+				table.insert(infos, { Id = userId, Username = `User{userId}` })
+			end
+			return infos
 		end,
 	})
 	side.service("TextService", {

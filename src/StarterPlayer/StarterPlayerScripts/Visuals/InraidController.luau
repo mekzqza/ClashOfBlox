@@ -154,23 +154,12 @@ function InraidController:Start()
 	end)
 
 	EventBus:On(Events.LOCAL_RAID_ENDED, function()
-		warn("[InraidController] Raid ended")
 		self:RaidEnd()
 		self._mainFrame.Visible = false
 	end)
 
-	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data: { Troops: { TroopCardField } })
-		-- if mode ~= "Raid" then
-		-- 	self._mainFrame.Visible = false
-		-- 	self._inraid = false
-		-- 	return
-		-- end
-
-		if self._inraid then
-			warn("[InraidController] Raid mode already active")
-			return
-		end
-
+	EventBus:On(Events.LOCAL_RAID_FOUND, function(data: { Troops: { TroopCardField } })
+		self:RaidEnd() -- เปลี่ยนคู่ต่อสู้: การ์ดชุดเก่ายังอยู่
 		self._mainFrame.Visible = true
 		self._inraid = true
 		for _, unit in data.Troops do

@@ -30,7 +30,7 @@ export type MatchData = {
 	NotBefore: number, -- เริ่มก่อนเวลานี้ไม่ได้ = ตอนที่ raid ก่อนหน้าจบตามเวลาในเกม
 	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
 	EndTick: number?, -- nil = ยังรบอยู่
-	IsPractice: boolean, -- ซ้อมกับฐานตัวเอง ไม่มีรางวัลและไม่เสียทหาร
+	Target: RaidConfig.Target?, -- nil = ซ้อมกับฐานตัวเอง ไม่มีได้เสียและไม่เสียทหาร
 	Result: Simulation.Result?, -- ผลที่ server คิดเอง; nil = ยังคิดไม่เสร็จ
 }
 
@@ -51,6 +51,8 @@ function BattleService.new()
 	self._ResourceService = nil
 	self._TroopService = nil
 	self._ExperienceService = nil
+	self._PlayerDataService = nil
+	self._TrophyService = nil
 	return self
 end
 
@@ -75,7 +77,7 @@ function BattleService:RegisterMatch(
 	player: Player,
 	buildings: { [string]: BuildingRecord },
 	troops: { TroopEntry },
-	isPractice: boolean
+	target: RaidConfig.Target?
 )
 	local buildingStates: { Simulation.BuildingState } = {}
 	for buildingId, record in buildings do
@@ -101,7 +103,7 @@ function BattleService:RegisterMatch(
 		Troops = troopsByEnum,
 		Deployments = {},
 		NotBefore = self._raidFreeAt[player] or 0,
-		IsPractice = isPractice,
+		Target = target,
 	}
 end
 
@@ -123,11 +125,15 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		return
 	end
 
-	if not match.IsPractice and not self._TroopService:Use(player, unitEnum) then
+	if match.Target and not self._TroopService:Use(player, unitEnum) then
 		warn(`[BattleService] {player.Name} no longer owns unit {unitEnum}`)
 		return
 	end
 
+	-- หักถ้วยเดิมพันตั้งแต่เริ่ม ชนะค่อยคืน: ออกจากเกมกลางคันจึงเท่ากับแพ้
+	if match.Target and not match.StartTime then
+		self._PlayerDataService:Increment(player, "Trophies", -match.Target.Lose)
+	end
 	match.StartTime = startTime(match)
 	troop.TroopCount -= 1
 	table.insert(match.Deployments, {
@@ -169,20 +175,28 @@ function BattleService:EndRaid(player: Player, tick: number)
 	print(
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
 	)
-	if not match.IsPractice then
-		self:_payLoot(player, result.Stars)
-		self._ExperienceService:Add(player, result.Stars * PlayerLevel.XP_PER_STAR)
+	if match.Target then
+		self:_settle(player, match.Target, result)
 	end
 end
 
-function BattleService:_payLoot(player: Player, stars: number)
-	if stars <= 0 then
-		return
+function BattleService:_settle(player: Player, target: RaidConfig.Target, result: Simulation.Result)
+	local reward = RaidConfig.Reward(target, result.Stars)
+	if result.Stars > 0 then
+		self:_payLoot(player, reward.Loot)
+		self._ExperienceService:Add(player, result.Stars * PlayerLevel.XP_PER_STAR)
+		self._PlayerDataService:Increment(player, "Trophies", target.Lose + reward.Trophies)
 	end
+	local trophies: number? = self._PlayerDataService:Get(player, "Trophies")
+	if trophies then -- nil = ออกจากเกมไประหว่างคิดผล
+		self._TrophyService:Submit(player.UserId, trophies)
+	end
+end
+
+function BattleService:_payLoot(player: Player, loot: { [string]: number })
 	local isFull = false
-	for _, loot in RaidConfig.LOOT_PER_STAR do
-		local amount = loot.Amount * stars
-		isFull = self._ResourceService:Add(player, loot.Resource, amount) < amount or isFull
+	for resource, amount in loot do
+		isFull = self._ResourceService:Add(player, resource, amount) < amount or isFull
 	end
 	if isFull then
 		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = "Storage full, some loot was left behind" })
@@ -197,6 +211,8 @@ function BattleService:Init()
 	self._ResourceService = ServiceLocator:Get("ResourceService")
 	self._TroopService = ServiceLocator:Get("TroopService")
 	self._ExperienceService = ServiceLocator:Get("ExperienceService")
+	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._TrophyService = ServiceLocator:Get("TrophyService")
 end
 
 function BattleService:Start()
@@ -206,7 +222,7 @@ function BattleService:Start()
 
 	-- ใช้ข้อมูลก้อนเดียวกับที่ส่งให้ client → สองฝั่งเริ่มจากฐานเดียวกันแน่นอน
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
-		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.IsPractice)
+		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.Target)
 	end)
 
 	EventBus:On(Events.C2S_DEPLOY_TROOP, function(data)

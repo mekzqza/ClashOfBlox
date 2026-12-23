@@ -10,6 +10,7 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local CONFIG = {
 	MAX_STARS = 3,
@@ -33,7 +34,7 @@ function RaidResultVisualize.new()
 	self._percent = nil :: TextLabel?
 	self._reason = nil :: TextLabel?
 	self._loot = nil :: TextLabel?
-	self._isPractice = false
+	self._target = nil :: RaidConfig.Target? -- nil = ซ้อม
 	return self
 end
 
@@ -60,7 +61,7 @@ function RaidResultVisualize:Init()
 	frame.Active = true -- กันคลิกทะลุไปโดนตึกข้างหลัง
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
-	frame.Size = UDim2.fromOffset(320, 280)
+	frame.Size = UDim2.fromOffset(320, 300)
 	frame.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	frame.Parent = gui
 
@@ -80,7 +81,7 @@ function RaidResultVisualize:Init()
 	self._stars.RichText = true
 	self._percent = createLabel(frame, 3, 26, 20)
 	self._reason = createLabel(frame, 4, 22, 16)
-	self._loot = createLabel(frame, 5, 24, 18)
+	self._loot = createLabel(frame, 5, 44, 18)
 	self._loot.TextColor3 = Color3.fromHex(CONFIG.STAR_ON)
 
 	local button = Instance.new("TextButton")
@@ -115,12 +116,15 @@ function RaidResultVisualize:Show(result: Simulation.Result)
 	self._reason.Text = CONFIG.REASON_TEXT[result.Reason]
 
 	-- แค่แสดงผล เงินจริง server เป็นคนจ่าย
-	local loot = {}
-	for _, entry in RaidConfig.LOOT_PER_STAR do
-		table.insert(loot, `+{entry.Amount * result.Stars} {entry.Resource}`)
+	local target = self._target
+	if target then
+		local reward = RaidConfig.Reward(target, result.Stars)
+		self._loot.Text = if result.Stars > 0
+			then `+{Ui.number(reward.Loot.Crystals)} Crystals, +{Ui.number(reward.Loot.Aethers)} Aethers\n+{reward.Trophies} trophies`
+			else `{reward.Trophies} trophies`
+	else
+		self._loot.Text = "Practice raid, no loot"
 	end
-	self._loot.Text = if self._isPractice then "Practice raid, no loot" else table.concat(loot, "   ")
-	self._loot.Visible = self._isPractice or result.Stars > 0
 	self._gui.Enabled = true
 end
 
@@ -132,8 +136,8 @@ function RaidResultVisualize:Start()
 		end
 	end)
 
-	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data: { IsPractice: boolean })
-		self._isPractice = data.IsPractice
+	EventBus:On(Events.LOCAL_RAID_FOUND, function(data)
+		self._target = data.Target
 		self._gui.Enabled = false
 	end)
 end

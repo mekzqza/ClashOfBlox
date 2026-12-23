@@ -147,6 +147,9 @@ if not RunService:IsRunning() then
 		C2S_TROOP_ACTION = table.freeze({
 			SetCallback = noop
 		}),
+		C2S_REQUEST_LEADERBOARD = table.freeze({
+			SetCallback = noop
+		}),
 		C2S_REQUEST_FINDING_RAID = table.freeze({
 			SetCallback = noop
 		}),
@@ -217,7 +220,7 @@ end
 
 RunService.Heartbeat:Connect(SendEvents)
 
-local reliable_events = table.create(9)
+local reliable_events = table.create(10)
 reliable.OnServerEvent:Connect(function(player, buff, inst)
 	incoming_buff = buff
 	incoming_inst = inst
@@ -252,17 +255,22 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[5] then
 				task.spawn(reliable_events[5], player, value)
 			end
-		elseif id == 6 then -- C2S_REQUEST_FINDING_RAID
+		elseif id == 6 then -- C2S_REQUEST_LEADERBOARD
 			local value
 			if reliable_events[6] then
 				task.spawn(reliable_events[6], player, value)
 			end
-		elseif id == 8 then -- C2S_RAID_ENDED
+		elseif id == 7 then -- C2S_REQUEST_FINDING_RAID
+			local value
+			if reliable_events[7] then
+				task.spawn(reliable_events[7], player, value)
+			end
+		elseif id == 9 then -- C2S_RAID_ENDED
 			local value
 			value = {  }
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[8] then
-				task.spawn(reliable_events[8], player, value)
+			if reliable_events[9] then
+				task.spawn(reliable_events[9], player, value)
 			end
 		elseif id == 1 then -- C2S_PLAYER_REQUEST_PLACE
 			local value
@@ -282,15 +290,15 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[4] then
 				task.spawn(reliable_events[4], player, value)
 			end
-		elseif id == 7 then -- C2S_DEPLOY_TROOP
+		elseif id == 8 then -- C2S_DEPLOY_TROOP
 			local value
 			value = {  }
 			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridx"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridz"] = buffer.readu8(incoming_buff, read(1))
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[7] then
-				task.spawn(reliable_events[7], player, value)
+			if reliable_events[8] then
+				task.spawn(reliable_events[8], player, value)
 			end
 		elseif id == 0 then -- C2S_CLIENT_READY
 			local value
@@ -489,7 +497,7 @@ local returns = {
 			end
 		end,
 	},
-	C2S_REQUEST_FINDING_RAID = {
+	C2S_REQUEST_LEADERBOARD = {
 		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
 			reliable_events[6] = Callback
 			return function()
@@ -497,13 +505,21 @@ local returns = {
 			end
 		end,
 	},
+	C2S_REQUEST_FINDING_RAID = {
+		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
+			reliable_events[7] = Callback
+			return function()
+				reliable_events[7] = nil
+			end
+		end,
+	},
 	C2S_RAID_ENDED = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["Tick"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[8] = Callback
+			reliable_events[9] = Callback
 			return function()
-				reliable_events[8] = nil
+				reliable_events[9] = nil
 			end
 		end,
 	},
@@ -536,9 +552,9 @@ local returns = {
 			["Gridz"]: (number),
 			["Tick"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[7] = Callback
+			reliable_events[8] = Callback
 			return function()
-				reliable_events[7] = nil
+				reliable_events[8] = nil
 			end
 		end,
 	},

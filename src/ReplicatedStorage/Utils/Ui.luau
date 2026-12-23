@@ -452,17 +452,13 @@ task.spawn(function()
 end)
 
 -- ระหว่าง raid มีแต่หน้าจอ raid
-EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function()
-	if openWindow then
+EventBus:On(Events.LOCAL_MODE_CHANGED, function(mode: string)
+	local isHome = mode == "OwnHome"
+	if openWindow and not isHome then
 		openWindow.Close()
 	end
 	if menu then
-		menu.Enabled = false
-	end
-end)
-EventBus:On(Events.LOCAL_RAID_ENDED, function()
-	if menu then
-		menu.Enabled = true
+		menu.Enabled = isHome
 	end
 end)
 

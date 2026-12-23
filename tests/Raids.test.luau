@@ -28,6 +28,7 @@ local function raider(target, options)
 	local server = world:server()
 	local me = server:join({ UserId = 7, Name = "Me" })
 	me.ended = me:record("LOCAL_RAID_ENDED")
+	me.trophies = 0
 	return me, world, server
 end
 
@@ -56,7 +57,10 @@ local function agree(me, moneyBefore)
 	eq(result.Reason, shown.Reason)
 	eq(result.Stars, shown.Stars)
 	eq(result.DestroyedPercent, shown.DestroyedPercent)
-	eq(me:data().Crystals - moneyBefore, 100 * result.Stars, "loot")
+	local target = me:match().Target
+	eq(me:data().Crystals - moneyBefore, target.StarBonus * result.Stars, "loot")
+	me.trophies += if result.Stars > 0 then target.Win * result.Stars // 3 else -target.Lose
+	eq(me:data().Trophies, me.trophies, "trophies")
 	eq(me:controller("PlayerDataController"):Get("Crystals"), me:data().Crystals)
 	return result
 end
@@ -225,6 +229,7 @@ test("a missing model does not change the fight", function()
 		world:save(7, { Troops = World.army(10, 5, 20) })
 		local me = world:server():join({ UserId = 7, Name = "Me" }, options)
 		me.ended = me:record("LOCAL_RAID_ENDED")
+		me.trophies = 0
 		me:search()
 		fight(me)
 		local result = waitForEnd(me)
@@ -340,8 +345,9 @@ test("the base is frozen when the raid starts", function()
 	local them = server:join({ UserId = 8, Name = "Them" })
 	local me = server:join({ UserId = 7, Name = "Me" })
 	me.ended = me:record("LOCAL_RAID_ENDED")
+	me.trophies = 0
 	local money = me:data().Crystals
-	eq(me:search().IsPractice, false)
+	ok(me:search().Target)
 	me:deploy(1, 16, 21)
 	them:move("n2", 1, 1)
 	world:step(0.5)
@@ -355,15 +361,15 @@ test("instant raids cannot earn more than their real time allows", function()
 	local function earn(raids: number): number
 		local me, world, server = raider(TWO_MINES)
 		local battle = server:service("BattleService")
-		local buildings = nil
+		local buildings, target = nil, nil
 		server.bus:On(server.events.S2C_FOUND_RAID_TARGET, function(data)
-			buildings = data.Buildings
+			buildings, target = data.Buildings, data.Target
 		end)
 		me:search()
 		local money = me:data().Crystals
 		for _ = 1, raids do
 			me:data().Troops = World.army(10)
-			battle:RegisterMatch(me.player, buildings, { { UnitEnum = 1, TroopCount = 10, TroopLevel = 1 } }, false)
+			battle:RegisterMatch(me.player, buildings, { { UnitEnum = 1, TroopCount = 10, TroopLevel = 1 } }, target)
 			for index = 0, 9 do
 				me.zap.C2S_DEPLOY_TROOP.Fire({ UnitEnum = 1, Gridx = 8, Gridz = 20 + index % 3, Tick = 0 })
 			end
@@ -382,7 +388,7 @@ test("raiding an offline player: their base, their skin, real loot, their save u
 	local me, world = raider(TWO_MINES)
 	local found = me:search()
 	eq(found.MapSkin, 3)
-	eq(found.IsPractice, false)
+	ok(found.Target)
 	ok(found.Buildings.a and found.Buildings.b and not found.Buildings.n4)
 	giveUp(me)
 	eq(world:saved(8).Crystals, 777)
@@ -404,7 +410,7 @@ end)
 test("nobody to fight: practice on the own base, stars but no loot, troops kept", function()
 	local me, world = raider(nil)
 	local money = me:data().Crystals
-	eq(me:search().IsPractice, true)
+	eq(me:search().Target, nil)
 	deployAll(me, 1, 10, 22, 26)
 	ok(waitForEnd(me).Stars >= 1)
 	ok(me:sees("Practice raid, no loot"))
@@ -416,11 +422,11 @@ end)
 test("DataStore hangs: a practice raid instead, and the next search works", function()
 	local me, world = raider(TWO_MINES)
 	world.ds = "hang"
-	eq(me:search().IsPractice, true)
+	eq(me:search().Target, nil)
 	ok(world:warned("opponent search failed"))
 	giveUp(me)
 	world.ds = nil
-	eq(me:search().IsPractice, false)
+	ok(me:search().Target)
 	world:check()
 end)
 
@@ -431,8 +437,125 @@ test("DataStore is down when the server starts: raids become practice", function
 	local me = server:join({ UserId = 7, Name = "Me" })
 	me:give("Troops", World.army(5))
 	world.ds = "down"
-	eq(me:search().IsPractice, true)
+	eq(me:search().Target, nil)
 	giveUp(me)
+	world:check()
+end)
+
+test("trophies: stake is taken at the first troop, returned with the prize, lost by quitting", function()
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = TWO_MINES, Trophies = 300, Name = "Bob" })
+	world:save(7, { Troops = World.army(10, 5, 20), Trophies = 260 })
+	local server = world:server()
+	local me = server:join({ UserId = 7, Name = "Me" })
+	me.ended = me:record("LOCAL_RAID_ENDED")
+	me.trophies = 0
+	local target = me:search().Target
+	eq(target.Name, "Bob")
+	eq(target.Win, 32)
+	eq(target.Lose, 14)
+	ok(me:sees("Bob, level 1, 300 trophies"))
+	ok(me:sees("3 stars: +600 Crystals, +600 Aethers, +32 trophies"), "260 trophies = Silver league")
+	eq(me:data().Trophies, 260, "looking is free")
+	deployAll(me, 1, 5, 8, 20)
+	deployAll(me, 1, 5, 18, 20)
+	world:step(1)
+	eq(me:data().Trophies, 246)
+	ok(me:sees("0/3 stars"))
+	eq(waitForEnd(me).Stars, 3)
+	eq(me:data().Trophies, 292)
+	ok(me:sees("+32 trophies"))
+	eq(world.stores["ordered:COB_Trophies_v1"]["7"], 292)
+
+	me:search()
+	me:deploy(2, 40, 40)
+	world:step(0.5)
+	server:leave(me)
+	world:step(10)
+	eq(world:saved(7).Trophies, 292 - 15)
+	world:check()
+end)
+
+test("Next: another opponent, the old base is gone, and only while scouting", function()
+	local me, world = raider(TWO_MINES)
+	world:rival(9, { PlayerBuildings = { c = { 30, 30, 10, 1, 0, 0 } }, Name = "Ann" })
+	world:rival(8, { PlayerBuildings = TWO_MINES, Name = "Bob" })
+	world:step(61)
+	local first = me:search().Target.Name
+	for _ = 1, 3 do
+		local before = first
+		me:press("Next")
+		world:step(0.05)
+		ok(me:sees("Looking for an opponent"))
+		me:tap(5, 40)
+		world:step(4)
+		first = me:controller("BattleController"):GetRaid().Target.Name
+		ok(first ~= before, "not the same one twice in a row")
+	end
+	local battle = me:controller("BattleController")
+	local shown = 0
+	for id in battle._buildingModels do
+		ok(battle:GetRaid().Buildings[id], id)
+		shown += 1
+	end
+	eq(shown, if first == "Ann" then 1 else 2)
+	eq(#me:match().Deployments, 0)
+	me:deploy(1, 5, 40)
+	world:step(1)
+	eq(me:sees("Next"), nil)
+	battle:Next()
+	world:step(3)
+	eq(#me:match().Deployments, 1, "too late to change")
+	giveUp(me)
+	eq(me:sees("3 stars:"), nil)
+	world:check()
+end)
+
+test("giving up while the next opponent is being searched: home, and it stays home", function()
+	local me, world = raider(TWO_MINES)
+	me:search()
+	local screen = me.gui.RaidScreen.MainFrame
+	ok(screen.Visible)
+	me:press("Next")
+	world:step(0.05)
+	me:press("Btn", "GiveUpframe")
+	world:step(5)
+	eq(screen.Visible, false)
+	eq(me:sees("Looking for an opponent"), nil)
+	eq(next(me:controller("BattleController")._buildingModels), nil)
+	ok(me:search().Target, "and the next raid works")
+	ok(screen.Visible)
+	world:check()
+end)
+
+test("opponents have about as many trophies as we do", function()
+	local world = World.new()
+	for userId = 100, 199 do
+		world:rival(userId, { PlayerBuildings = TWO_MINES, Trophies = (userId - 100) * 30 }) -- 0 ถึง 2970
+	end
+	world:save(7, { Troops = World.army(1), Trophies = 1500 })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	for _ = 1, 6 do
+		local target = me:search().Target
+		ok(math.abs(target.Trophies - 1500) <= 810, `met someone with {target.Trophies}`)
+		giveUp(me)
+	end
+	world:check()
+end)
+
+test("ranking window: the best players of the whole game, by name", function()
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = TWO_MINES, Trophies = 900 })
+	world:rival(9, { PlayerBuildings = TWO_MINES, Trophies = 1200 })
+	world:save(7, { Trophies = 450 })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	me:press("450 trophies", "Menu")
+	world:step(1)
+	ok(me:sees("Silver league, 450 trophies"))
+	ok(me:sees("Gold league at 500 trophies"))
+	ok(me:sees("1. User9: 1,200"))
+	ok(me:sees("3. User7: 450"))
 	world:check()
 end)
 
@@ -468,7 +591,7 @@ test("an old save with missing fields can be raided", function()
 	world:rival(9, { PlayerBuildings = { a = { 10, 20, 10, 1 } } })
 	world:step(61)
 	local found = me:search()
-	eq(found.IsPractice, false)
+	ok(found.Target)
 	ok(found.Buildings.a)
 	world:check()
 end)
