@@ -16,7 +16,6 @@ local CONFIG = {
 
 	HEIGHT = 0.5,
 	GROUND_Y = -0.159,
-	HIDE_MODEL = 500,
 	DEFAULT_FOOTPRINT_COLOR = Color3.fromRGB(117, 161, 37),
 	STARTER_LEVEL = 0,
 	NEXT_LEVEL = 1,
@@ -63,6 +62,7 @@ function BuildingController.new()
 	self._moveIndicator = nil
 	self._Connetion = nil
 	self._moveSession = nil
+	self._BuildingFolder = nil :: Folder? -- ตึกของเราทุกหลัง ถอดออกจากโลกทั้งโฟลเดอร์ตอน raid
 	self._PlayerFolder = nil
 	self._RuntimeChecker = nil
 
@@ -92,22 +92,13 @@ function BuildingController:SetDependencies(locator)
 	self._MainDisplayController = locator:Get("MainDisplayController")
 end
 
+-- ซ่อนทั้งโฟลเดอร์ ไม่ขยับทีละตึก: ตึกที่วางหรือสร้างเสร็จระหว่าง raid จะถูกซ่อนไปด้วย และเรียกซ้ำได้
 function BuildingController:HideAllBuilding()
-	for _, building in pairs(self._BuildingStore:GetBuildings()) do
-		local model = building.BuildingModel
-		if model then
-			model:PivotTo(model:GetPivot() + Vector3.new(0, CONFIG.HIDE_MODEL, 0))
-		end
-	end
+	self._BuildingFolder.Parent = nil
 end
 
-function BuildingController:CancelAllBuildingMove()
-	for _, building in pairs(self._BuildingStore:GetBuildings()) do
-		local model = building.BuildingModel
-		if model then
-			model:PivotTo(model:GetPivot() - Vector3.new(0, CONFIG.HIDE_MODEL, 0))
-		end
-	end
+function BuildingController:ShowAllBuilding()
+	self._BuildingFolder.Parent = self._PlayerFolder
 end
 
 function BuildingController:_syncToserver(buildingId: string, gridx: number, gridz: number, position: Vector3)
@@ -151,7 +142,7 @@ function BuildingController:BuildingComplete(buildingId: string)
 		return
 	end
 
-	newModel.Parent = self._PlayerFolder
+	newModel.Parent = self._BuildingFolder
 	newModel.Name = buildingId
 	model.Parent = newModel
 	footPrint.Parent = newModel
@@ -422,7 +413,7 @@ function BuildingController:_startPlacement(buildType: string)
 	previewBuilding.Parent = previewModel
 	previewModel.PrimaryPart = previewFootprint
 	previewModel.Name = CONFIG.FAKE_ID
-	previewModel.Parent = self._PlayerFolder
+	previewModel.Parent = self._BuildingFolder
 	self._placePreviewModel = previewModel
 
 	self._BuildingStore:AddBuilding(
@@ -547,7 +538,7 @@ function BuildingController:_confirmPlacement()
 	modelUpgrade.Parent = model
 	modelCreate.Parent = model
 	model.PrimaryPart = footPrint
-	model.Parent = self._PlayerFolder
+	model.Parent = self._BuildingFolder
 
 	self:_requestPlaceBuilding(startX, startZ, buildingEnum, snapPos)
 	-- หักในเครื่องทันที กันกดสร้างหลังถัดไปด้วยเงินก้อนเดิม; server จะส่งยอดจริงตามมา
@@ -683,7 +674,7 @@ function BuildingController:RecreateBuildings(
 
 	footPrint.Parent = model
 	model.Name = buildingId
-	model.Parent = self._PlayerFolder
+	model.Parent = self._BuildingFolder
 	model.PrimaryPart = footPrint
 
 	self._BuildingStore:AddBuilding(
@@ -909,6 +900,9 @@ function BuildingController:_showPlaceBillderboards(buildingId: string)
 end
 
 function BuildingController:Init()
+	self._BuildingFolder = Instance.new("Folder")
+	self._BuildingFolder.Name = "Buildings"
+
 	self._BuildingTemplate = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Structure")
 	if not self._BuildingTemplate then
 		warn("[BuildingController] Building template folder not found in ReplicatedStorage.Assets")
@@ -926,6 +920,7 @@ end
 function BuildingController:Start()
 	EventBus:On(Events.LOCAL_FOLDER_READY, function(data)
 		self._PlayerFolder = data.Folder
+		self:ShowAllBuilding()
 	end)
 
 	EventBus:On(Events.LOCAL_TEST_BUILDING, function(building: string)
@@ -977,7 +972,7 @@ function BuildingController:Start()
 		if mode ~= "OwnHome" then
 			return
 		end
-		self:CancelAllBuildingMove()
+		self:ShowAllBuilding()
 	end)
 
 	self._PlayerDataController:WaitForDataReady():andThen(function(data)
