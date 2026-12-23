@@ -72,6 +72,19 @@ function GridService:CanPlace(folderName: string, position: Vector3): boolean
 	return true
 end
 
+-- พื้นที่ sizeX x sizeZ ที่เริ่มจากช่องนี้ อยู่ในเขตของผู้เล่นทั้งหมดไหม (พิกัดช่องนับจากมุมเขต)
+function GridService:IsInZone(player: Player, gridx: number, gridz: number, sizeX: number, sizeZ: number): boolean
+	local folderName = self._PlayerStore[player]
+	if not folderName then
+		return false
+	end
+	local size: Vector3 = self._GridStore[folderName].gridPart.Size
+	return gridx >= 0
+		and gridz >= 0
+		and gridx + sizeX <= math.ceil(size.X / CONFIG.CELL_SIZE)
+		and gridz + sizeZ <= math.ceil(size.Z / CONFIG.CELL_SIZE)
+end
+
 function GridService:_updateOccupy(position: Vector3, occupied: boolean)
 	local data = {
 		position = position,

@@ -26,6 +26,8 @@ export type Collectors = {
 	Capacity: number,
 }
 
+local LAST_COLLECTED_TIME = 6 -- ลำดับใน PlayerBuildings
+
 local ResourceService = {}
 ResourceService.__index = ResourceService
 function ResourceService.new()
@@ -166,14 +168,14 @@ function ResourceService:PlayerClieckCollector(player: Player, collectorType: Co
 
 		local newTimestamp = os.time() - math.floor(data.timeRemain / entry.ProductionRate)
 		entry.Timestamp = newTimestamp
-		self._PlayerDataService:Set(player, `PlayerBuildings.{entry.BuildingId}`, {
-			entry.Gridx,
-			entry.Gridz,
-			entry.BuildingEnum,
-			entry.BuildingLevel,
-			entry.EndTime or 0,
-			newTimestamp,
-		}, false)
+		-- แก้เฉพาะเวลาเก็บ ตำแหน่งใน entry อาจเก่าถ้าตึกถูกย้ายไปแล้ว
+		local key = `PlayerBuildings.{entry.BuildingId}`
+		local saved = self._PlayerDataService:Get(player, key) :: any
+		if saved then
+			local record = table.clone(saved)
+			record[LAST_COLLECTED_TIME] = newTimestamp
+			self._PlayerDataService:Set(player, key, record, false)
+		end
 		targetVale += data.amount
 		totalResource += data.amount
 	end

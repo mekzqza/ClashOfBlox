@@ -9,6 +9,7 @@ local Events = require(ReplicatedStorage.Shared.Events)
 
 local CONFIG = {
 	START_LEVEL = 1,
+	CANNOT_AFFORD_COLOR = Color3.fromRGB(255, 80, 80),
 }
 
 local ShopVisualize = {}
@@ -20,6 +21,7 @@ function ShopVisualize.new()
 	self._StructureModel = nil
 
 	--Cache
+	self._costLabels = {} :: { [string]: { label: TextLabel, color: Color3 } }
 	self._CardConn = {} :: { [string]: { MainButton: RBXScriptConnection, DetailBtn: RBXScriptConnection } }
 
 	-- Ui
@@ -61,6 +63,18 @@ local function setupBuildingViewport(viewPort: ViewportFrame, modelTemplate: Mod
 	camera.CFrame = CFrame.lookAt(boundsCF.Position + offset, boundsCF.Position)
 end
 
+function ShopVisualize:_canAfford(buildingType: string): boolean
+	local cost = BuildingConfig:GetUpgradeCost(GameEnum:GetBuildingTypeIdByName(buildingType), CONFIG.START_LEVEL)
+	return cost ~= nil and (self._PlayerDataController:Get(cost.Resource) or 0) >= cost.Amount
+end
+
+-- ราคาที่จ่ายไม่ไหวเป็นสีแดง
+function ShopVisualize:_refreshCosts()
+	for buildingType, cost in self._costLabels do
+		cost.label.TextColor3 = if self:_canAfford(buildingType) then cost.color else CONFIG.CANNOT_AFFORD_COLOR
+	end
+end
+
 function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model)
 	local mainBtn = frameName:FindFirstChild("MainButton")
 	if not mainBtn then
@@ -97,10 +111,13 @@ function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model
 	time.Text = tostring(buildingData.UpgradeTime) .. "s"
 	Cost.Text = tostring(buildingData.UpgradeCost)
 	buildingName.Text = frameName.Name
+	self._costLabels[frameName.Name] = { label = Cost, color = Cost.TextColor3 }
 
 	self._CardConn[frameName.Name] = {
 		MainButton = mainBtn.MouseButton1Click:Connect(function()
-			--@TODO logic check currencry
+			if not self:_canAfford(frameName.Name) then
+				return
+			end
 
 			EventBus:Emit(Events.LOCAL_TEST_BUILDING, frameName.Name)
 
@@ -186,12 +203,14 @@ function ShopVisualize:Start()
 		elseif data.Key == "Gems" then
 			self:_updateResourceDisplay("Gems", data.Value)
 		end
+		self:_refreshCosts()
 	end)
 
 	self._PlayerDataController:WaitForDataReady():andThen(function(data)
 		self:_updateResourceDisplay("Crystals", data.Crystals)
 		self:_updateResourceDisplay("Aethers", data.Aethers)
 		self:_updateResourceDisplay("Gems", data.Gems)
+		self:_refreshCosts()
 	end)
 end
 
