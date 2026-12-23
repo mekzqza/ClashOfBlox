@@ -29,12 +29,18 @@ export type BuildingLevelData = {
 
 export type BuildingData = { [string]: { Width: number, Length: number, Category: Category?,ResourceType:string?,
     CollectorType:string?,
+    UpgradeResourceType: number?,
     [number]: BuildingLevelData } }
 
 
 local UpgradeResourceType = {
     Crystals = 1,
     Aethers = 2,
+}
+
+local ResourceNameByType: { [number]: ResourceType } = {
+    [UpgradeResourceType.Crystals] = "Crystals",
+    [UpgradeResourceType.Aethers] = "Aethers",
 }
 
 local Buildings: BuildingData = {
@@ -169,6 +175,7 @@ local Buildings: BuildingData = {
 	["ArtificerHut"] = {
 		Width = 2,
 		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
 		[1] = {
             UpgradeCost = 150,
             UpgradeTime = 10,
@@ -295,6 +302,20 @@ function BuildingConfig:GetBuildingDataByEnum(buildingEnum:number,level:number):
         return nil
     end
     return BuildingConfig:GetBuildingData(buildingType,level)
+end
+
+-- ราคาของการขึ้นไป level นี้ (สร้างใหม่ = level 1); nil = ไม่มี config
+function BuildingConfig:GetUpgradeCost(buildingEnum: number, level: number): { Resource: ResourceType, Amount: number }?
+    local building = Buildings[GameEnum:GetBuildingTypeById(buildingEnum)]
+    local levelData = building and building[level]
+    if not levelData then
+        return nil
+    end
+    return {
+        -- สิ่งกีดขวางไม่ระบุชนิดเพราะฟรี
+        Resource = ResourceNameByType[building.UpgradeResourceType or UpgradeResourceType.Crystals],
+        Amount = levelData.UpgradeCost,
+    }
 end
 
 function BuildingConfig:GetBuildingMaxDataByEnum(buildingEnum:number)

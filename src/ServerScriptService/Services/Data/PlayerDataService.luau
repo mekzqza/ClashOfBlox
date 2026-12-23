@@ -70,8 +70,9 @@ function PlayerDataService.new()
 			},
 		},
 		BuildingCount = 4,
-		Crystals = 0,
-		Aethers = 0,
+		-- ทุนตั้งต้น พอสร้างได้ราว 3 หลังต่อชนิดทรัพยากร
+		Crystals = 500,
+		Aethers = 500,
 		Gems = 0,
 		Level = 1,
 		Experience = 0,

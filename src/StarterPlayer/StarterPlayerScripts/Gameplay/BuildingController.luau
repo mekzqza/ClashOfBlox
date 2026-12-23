@@ -487,11 +487,6 @@ function BuildingController:_confirmPlacement()
 		return
 	end
 
-	self._MainDisplayController:UpdateBuilderHutSlots(
-		self._currentBuilder + 1,
-		self._PlayerDataController:GetAll().BuilderHutSlot
-	)
-
 	local dimension = session.dimension
 	local snapPos = session.currentPosition :: Vector3
 	if not self._GridController:CanPlace(snapPos, dimension.Length, dimension.Width) then
@@ -501,6 +496,13 @@ function BuildingController:_confirmPlacement()
 
 	local startX, startZ = self._GridController:GetFootPrintStart(snapPos, dimension.Length, dimension.Width)
 	local buildingEnum = GameEnum:GetBuildingTypeIdByName(session.buildType)
+
+	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, CONFIG.NEXT_LEVEL)
+	local balance = if cost then self._PlayerDataController:Get(cost.Resource) or 0 else 0
+	if not cost or balance < cost.Amount then
+		warn(`[BuildingController] Not enough resources to place {session.buildType}`)
+		return
+	end
 
 	local footPrint = self:_createFootPrints(snapPos, dimension.Length * dimension.Width)
 	local modelUpgrade = self:_CloneConstructionVisual(
@@ -548,8 +550,12 @@ function BuildingController:_confirmPlacement()
 	model.Parent = self._PlayerFolder
 
 	self:_requestPlaceBuilding(startX, startZ, buildingEnum, snapPos)
+	-- หักในเครื่องทันที กันกดสร้างหลังถัดไปด้วยเงินก้อนเดิม; server จะส่งยอดจริงตามมา
+	self._PlayerDataController:Set(cost.Resource, balance - cost.Amount)
 	self._GridController:occupyCell(snapPos, dimension.Length, dimension.Width)
 
+	-- เก็บ preview ก่อนนับ ไม่งั้นจะนับ FAKE_ID ด้วยแล้ว id ไม่ตรงกับที่ server ออกให้
+	self:_stopPlacement()
 	local buildingCount = self._BuildingStore:GetbuildingCount() :: number
 	local nextbuildingId = `n{buildingCount + 1}`
 	local builTime = os.time() + buildingData.UpgradeTime
@@ -566,8 +572,6 @@ function BuildingController:_confirmPlacement()
 	)
 	self:_RegisterBuilderStore(nextbuildingId, startX, startZ, buildingEnum, CONFIG.STARTER_LEVEL, builTime, 0, model)
 	model.Name = nextbuildingId
-
-	self:_stopPlacement()
 end
 
 function BuildingController:RecreateBuildings(

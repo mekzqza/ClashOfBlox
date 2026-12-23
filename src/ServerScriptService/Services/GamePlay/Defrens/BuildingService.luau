@@ -52,7 +52,6 @@ BuildingService.__index = BuildingService
 function BuildingService.new()
 	local self = setmetatable({}, BuildingService)
 	self._BuildingCache = {} :: { [Player]: { [string]: BuildingCache } }
-	self._PlayerBuilderSlot = {} :: { [Player]: number }
 	self._LookBack = {
 		[8] = "AetherWell",
 		[9] = "AetherSiphon",
@@ -63,8 +62,51 @@ function BuildingService.new()
 	self._BuildingTemplate = nil
 	self._PlayerDataService = nil
 	self._ResourceService = nil
+	self._GridService = nil
 
 	return self
+end
+
+-- ช่างไม่ว่างจนกว่าตึกจะครบเวลา นับจากตึกจริงทุกครั้ง ไม่เก็บตัวนับแยกให้เพี้ยน
+function BuildingService:_busyBuilders(player: Player): number
+	local busy = 0
+	local buildings: { [string]: BuildingCache } = self._BuildingCache[player] or {}
+	for _, building in buildings do
+		if building.EndTime ~= CONFIG.BUILDING_DONE and os.time() < building.EndTime - CONFIG.COMPLETE_GRACE then
+			busy += 1
+		end
+	end
+	return busy
+end
+
+-- อยู่ในเขตและไม่ทับตึกอื่น (ignoreBuildingId = ตึกที่กำลังย้าย)
+function BuildingService:_canOccupy(
+	player: Player,
+	gridx: number,
+	gridz: number,
+	buildingEnum: number,
+	ignoreBuildingId: string?
+): boolean
+	local size = BuildingConfig:GetBuildingDimensionByEnum(buildingEnum)
+	if not size or not self._GridService:IsInZone(player, gridx, gridz, size.Length, size.Width) then
+		return false
+	end
+
+	local buildings: { [string]: BuildingCache } = self._BuildingCache[player] or {}
+	for id, other in buildings do
+		local otherSize = BuildingConfig:GetBuildingDimensionByEnum(other.BuildingEnum)
+		if
+			id ~= ignoreBuildingId
+			and otherSize
+			and gridx < other.Gridx + otherSize.Length
+			and other.Gridx < gridx + size.Length
+			and gridz < other.Gridz + otherSize.Width
+			and other.Gridz < gridz + size.Width
+		then
+			return false
+		end
+	end
+	return true
 end
 
 -- BoardCast to all client about building changes
@@ -84,14 +126,24 @@ function BuildingService:_buildingChanges(player: Player, buildingId: string, gr
 		return
 	end
 
-	self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, {
-		gridx,
-		gridz,
-		buildingcache.BuildingEnum,
-		buildingcache.BuildingLevel,
-		buildingcache.EndTime,
-		buildingcache.LastCollectedTime,
-	}, false)
+	if not self:_canOccupy(player, gridx, gridz, buildingcache.BuildingEnum, buildingId) then
+		warn(`[BuildingService] {player.Name} cannot move {buildingId} to {gridx},{gridz}`)
+		return
+	end
+
+	-- แก้เฉพาะตำแหน่ง เวลาเก็บทรัพยากรใน cache อาจเก่ากว่าที่ ResourceService เซฟไว้
+	local key = `PlayerBuildings.{buildingId}`
+	local saved = self._PlayerDataService:Get(player, key)
+	if not saved then
+		return
+	end
+	local record = table.clone(saved)
+	record[CONFIG.KEYSTORE.Gridx] = gridx
+	record[CONFIG.KEYSTORE.Gridz] = gridz
+	if self._PlayerDataService:Set(player, key, record, false) then
+		buildingcache.Gridx = gridx
+		buildingcache.Gridz = gridz
+	end
 end
 
 -- Deleted
@@ -140,8 +192,6 @@ function BuildingService:_OnbuilingDone(player: Player, buildingId: string)
 		CONFIG.BUILDING_DONE,
 		buildingdata.LastCollectedTime,
 	}, false)
-
-	self._PlayerBuilderSlot[player] = -1
 
 	self._BuildingCache[player][buildingId].EndTime = CONFIG.BUILDING_DONE
 	self._BuildingCache[player][buildingId].BuildingLevel = level
@@ -208,8 +258,7 @@ function BuildingService:_PlaceBuilding(
 		return
 	end
 
-	local builderHutSlot = playerData.BuilderHutSlot
-	if self._PlayerBuilderSlot[player] >= builderHutSlot then
+	if self:_busyBuilders(player) >= playerData.BuilderHutSlot then
 		warn(`[BuildingService] Player {player.Name} has no available builder slots to place new building`)
 		return
 	end
@@ -222,7 +271,20 @@ function BuildingService:_PlaceBuilding(
 		return
 	end
 
-	-- ทรัพยาการที่ต้องใช้ในการสร้าง
+	if not self:_canOccupy(player, gridx, gridz, buildingEnum) then
+		warn(`[BuildingService] {player.Name} cannot place building {buildingEnum} at {gridx},{gridz}`)
+		return
+	end
+
+	-- หักเงินเป็นขั้นสุดท้าย หลังผ่านทุกเงื่อนไขแล้ว
+	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, CONFIG.STARTER_LEVEL + CONFIG.NEXT_LEVEL)
+	if not cost or playerData[cost.Resource] < cost.Amount then
+		warn(`[BuildingService] {player.Name} cannot afford building {buildingEnum}`)
+		return
+	end
+	if not self._PlayerDataService:Increment(player, cost.Resource, -cost.Amount) then
+		return
+	end
 
 	-- อาคารที่เพิ่งวางเริ่มที่ 0 เสมอ — ResourceService ตีความ 0 ว่า "เริ่มนับเวลาผลิต ณ ตอนสร้างเสร็จ"
 	-- (buildingData เป็น level-data จึงไม่มี CollectorType ให้เช็ก ฟิลด์นั้นอยู่ที่ตัวอาคาร)
@@ -249,8 +311,6 @@ function BuildingService:_PlaceBuilding(
 		endtime,
 		lastCollectedTime
 	)
-
-	self._PlayerBuilderSlot[player] = self._PlayerBuilderSlot[player] + 1
 
 	-- self:_BroadCastBuilding(player, buildingEnum, position)
 end
@@ -279,6 +339,12 @@ function BuildingService:Init()
 		warn("[BuildingService] ❌ ERROR: ResourceService not found in ServiceLocator")
 		return
 	end
+
+	self._GridService = ServiceLocaltor:Get("GridService")
+	if not self._GridService then
+		warn("[BuildingService] ❌ ERROR: GridService not found in ServiceLocator")
+		return
+	end
 end
 
 function BuildingService:Start()
@@ -293,12 +359,7 @@ function BuildingService:Start()
 				local PlayerData = self._PlayerDataService:GetAll(player)
 				local playerBuildings = PlayerData.PlayerBuildings
 
-				local BuilderHutSlot = 0
 				for buildingId, buildingData in pairs(playerBuildings) do
-					if buildingData[CONFIG.KEYSTORE["EndTime"]] ~= 0 then
-						BuilderHutSlot = BuilderHutSlot + 1
-					end
-
 					self:_RegisterBuildingCache(
 						player,
 						buildingId,
@@ -323,7 +384,6 @@ function BuildingService:Start()
 						)
 					end
 				end
-				self._PlayerBuilderSlot[player] = BuilderHutSlot
 				self._ResourceService:MarkRegistrationComplete(player)
 			end)
 			:catch(function()
@@ -332,10 +392,6 @@ function BuildingService:Start()
 	end)
 
 	EventBus:On(Events.LOCAL_PLAYER_REQUIRE_PLACE, function(data)
-		--[=[
-		    @Bug
-		    ตอนนี้ยังไม่มี การเช็ค cell ว่าถูกใช้ไปไหม ทำให้สามารถว่า วางทับกันได้ถ้ามีแฮค foce remote แต่ในอนาคตจะมีการเช็ค cell ก่อนที่จะsave
-		--]=]
 		self:_PlaceBuilding(data.Player, data.Gridx, data.Gridz, data.BuildingEnum, data.Position)
 	end)
 
