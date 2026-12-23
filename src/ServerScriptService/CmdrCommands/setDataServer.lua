@@ -12,6 +12,8 @@ local VALID_KEYS = {
     "Level",
     "Aethers",
     "Experience",
+    "Trophies",
+    "ShieldUntil",
 
 }
 

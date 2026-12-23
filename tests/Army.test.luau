@@ -201,7 +201,7 @@ test("first raid: train ten goblins with the starting money, win, end up richer"
 	world:step(1)
 	eq(ended[1].Stars, 3)
 	eq(me:data().Aethers, aethers - 50 + 300)
-	eq(me:data().Crystals, crystals + 300)
+	ok(me:data().Crystals >= crystals + 300)
 	eq(me:data().Experience, 30)
 	inSync(me)
 end)

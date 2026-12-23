@@ -18,11 +18,13 @@ local TARGET = {
 }
 local TWO_MINES = { a = { 10, 20, 10, 1, 0, 0 }, b = { 20, 20, 10, 1, 0, 0 } }
 
--- ผู้เล่นที่มีทหารเต็ม กับคู่ต่อสู้ออฟไลน์หนึ่งคน
-local function raider(target, options)
+-- ผู้เล่นที่มีทหารเต็ม กับคู่ต่อสู้ออฟไลน์ (คนที่โดนตีแล้วมีโล่ ตีหลายรอบต้องมีหลายคน)
+local function raider(target, options, rivals)
 	local world = World.new(options)
 	if target then
-		world:rival(8, { PlayerBuildings = target, MapSkin = 3, Crystals = 777 })
+		for userId = 8, 7 + (rivals or 1) do
+			world:rival(userId, { PlayerBuildings = target, MapSkin = 3, Crystals = 777 })
+		end
 	end
 	world:save(7, { Troops = World.army(10, 5, 20) })
 	local server = world:server()
@@ -58,7 +60,11 @@ local function agree(me, moneyBefore)
 	eq(result.Stars, shown.Stars)
 	eq(result.DestroyedPercent, shown.DestroyedPercent)
 	local target = me:match().Target
-	eq(me:data().Crystals - moneyBefore, target.StarBonus * result.Stars, "loot")
+	local loot = target.StarBonus * result.Stars
+	for _, id in result.Destroyed do
+		loot += if target.Loot[id] then target.Loot[id].Crystals else 0
+	end
+	eq(me:data().Crystals - moneyBefore, loot, "loot")
 	me.trophies += if result.Stars > 0 then target.Win * result.Stars // 3 else -target.Lose
 	eq(me:data().Trophies, me.trophies, "trophies")
 	eq(me:controller("PlayerDataController"):Get("Crystals"), me:data().Crystals)
@@ -184,7 +190,7 @@ test("losing every troop ends the raid early", function()
 end)
 
 test("scouting and leaving is not a raid; raids in a row start fresh", function()
-	local me, world = raider(TWO_MINES)
+	local me, world = raider(TWO_MINES, nil, 3)
 	me:search()
 	ok(me:match())
 	giveUp(me)
@@ -257,9 +263,10 @@ test("a lag spike on the first deploy does not reject the next ones", function()
 end)
 
 test("honest raids back to back all count, even after a lag spike", function()
-	local me, world = raider(TWO_MINES, { latency = 0.1 })
+	local me, world = raider(TWO_MINES, { latency = 0.1 }, 4)
 	for index = 1, 4 do
 		me:give("Troops", World.army(10))
+		me:give("Crystals", 500) -- คลังไม่เต็ม
 		local money = me:data().Crystals
 		me:search()
 		me.lag = if index == 1 then 2.5 else nil
@@ -455,7 +462,8 @@ test("trophies: stake is taken at the first troop, returned with the prize, lost
 	eq(target.Win, 32)
 	eq(target.Lose, 14)
 	ok(me:sees("Bob, level 1, 300 trophies"))
-	ok(me:sees("3 stars: +600 Crystals, +600 Aethers, +32 trophies"), "260 trophies = Silver league")
+	ok(me:sees("3 stars: +32 trophies. No stars: -14"))
+	eq(target.StarBonus, 200, "260 trophies = Silver league")
 	eq(me:data().Trophies, 260, "looking is free")
 	deployAll(me, 1, 5, 8, 20)
 	deployAll(me, 1, 5, 18, 20)
@@ -467,7 +475,9 @@ test("trophies: stake is taken at the first troop, returned with the prize, lost
 	ok(me:sees("+32 trophies"))
 	eq(world.stores["ordered:COB_Trophies_v1"]["7"], 292)
 
-	me:search()
+	world:rival(9, { PlayerBuildings = TWO_MINES, Trophies = 300 })
+	world:step(61)
+	eq(me:search().Target.UserId, 9)
 	me:deploy(2, 40, 40)
 	world:step(0.5)
 	server:leave(me)

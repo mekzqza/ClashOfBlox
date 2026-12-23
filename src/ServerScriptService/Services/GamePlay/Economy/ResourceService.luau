@@ -13,10 +13,6 @@ local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("ResourceService", true)
 
 local FIELD = BaseStats.FIELD
-local RESOURCE_OF: { [string]: string } = {
-	CrystalCollector = "Crystals",
-	AetherCollector = "Aethers",
-}
 
 local ResourceService = {}
 ResourceService.__index = ResourceService
@@ -44,7 +40,7 @@ end
 
 -- เก็บจากเหมืองชนิดนี้ทุกหลังพร้อมกัน ส่วนที่คลังรับไม่ไหวค้างอยู่ในเหมือง
 function ResourceService:Collect(player: Player, collectorType: string)
-	local resource = RESOURCE_OF[collectorType]
+	local resource = BaseStats.RESOURCE_OF[collectorType]
 	local buildings: BaseStats.Buildings? = self._PlayerDataService:Get(player, "PlayerBuildings")
 	if not resource or not buildings then
 		return

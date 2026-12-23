@@ -25,6 +25,14 @@ local ENUM, LEVEL, END_TIME = BaseStats.FIELD.BuildingEnum, BaseStats.FIELD.Buil
 local LAST_COLLECTED = BaseStats.FIELD.LastCollectedTime
 
 local SECONDS_PER_GEM = 60
+-- ตึกที่เก็บทรัพยากรแต่ละอย่าง นอกจาก Nexus ที่เก็บได้ทุกอย่าง
+local STORAGE_OF: { [string]: string } = { Crystals = "CrystalVault", Aethers = "AetherWell" }
+
+-- เหมืองชนิดนี้ผลิตทรัพยากรอะไร
+BaseStats.RESOURCE_OF = {
+	CrystalCollector = "Crystals",
+	AetherCollector = "Aethers",
+} :: { [string]: string }
 
 -- ── ตึกชนิดหนึ่งในฐาน ────────────────────────────────────────────
 function BaseStats.Count(buildings: Buildings, buildingType: string): number
@@ -64,13 +72,26 @@ function BaseStats.ArmySpace(buildings: Buildings): number
 	return sum(buildings, "HeroCamp", "ArmySpace")
 end
 
--- ความจุคลังรวม แยกตามทรัพยากร (คลังที่กำลังอัปเกรดยังเก็บของได้)
+-- ตึกหลังนี้เก็บทรัพยากรนี้ได้เท่าไหร่ (คลังที่กำลังอัปเกรดยังเก็บของได้)
+function BaseStats.Capacity(record: Record, resource: string): number
+	local buildingType = GameEnum:GetBuildingTypeById(record[ENUM])
+	if buildingType ~= "Nexus" and buildingType ~= STORAGE_OF[resource] then
+		return 0
+	end
+	local data = BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL])
+	return if data then data.Capacity or 0 else 0
+end
+
+-- ความจุคลังรวม แยกตามทรัพยากร
 function BaseStats.Storage(buildings: Buildings): { [string]: number }
-	local nexus = sum(buildings, "Nexus", "Capacity")
-	return {
-		Crystals = nexus + sum(buildings, "CrystalVault", "Capacity"),
-		Aethers = nexus + sum(buildings, "AetherWell", "Capacity"),
-	}
+	local storage = {}
+	for resource in STORAGE_OF do
+		storage[resource] = 0
+		for _, record in buildings do
+			storage[resource] += BaseStats.Capacity(record, resource)
+		end
+	end
+	return storage
 end
 
 -- ── งานก่อสร้าง ──────────────────────────────────────────────────
@@ -117,7 +138,13 @@ end
 -- ── เหมือง ───────────────────────────────────────────────────────
 
 -- เหมืองที่กำลังผลิต: มีของรอเก็บเท่าไหร่; nil = ไม่ใช่เหมือง หรือกำลังสร้าง/อัปเกรดอยู่
-export type Mine = { CollectorType: string, Amount: number, Capacity: number, ProductionRate: number }
+export type Mine = {
+	CollectorType: string,
+	Resource: string,
+	Amount: number,
+	Capacity: number,
+	ProductionRate: number,
+}
 function BaseStats.Mine(record: Record, now: number): Mine?
 	local collectorType = BuildingConfig:GetCollectorType(GameEnum:GetBuildingTypeById(record[ENUM]))
 	local data = BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL])
@@ -127,6 +154,7 @@ function BaseStats.Mine(record: Record, now: number): Mine?
 	local capacity = data.Capacity or 0
 	return {
 		CollectorType = collectorType,
+		Resource = BaseStats.RESOURCE_OF[collectorType],
 		Amount = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity) // 1,
 		Capacity = capacity,
 		ProductionRate = data.ProductionRate,

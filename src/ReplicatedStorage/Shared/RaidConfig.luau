@@ -1,5 +1,9 @@
 --!strict
--- กติกาถ้วยและรางวัลของ raid: server ใช้คิดของจริง หน้าจอใช้แสดงเลขเดียวกัน
+-- กติกาถ้วย ของที่ปล้นได้ และโล่: server ใช้คิดของจริง หน้าจอใช้แสดงเลขเดียวกัน
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
+
 local RaidConfig = {}
 
 -- เรียงจากต่ำไปสูง; StarBonus = Crystals และ Aethers อย่างละเท่านี้ต่อดาว
@@ -13,6 +17,12 @@ RaidConfig.LEAGUES = {
 	{ Name = "Champion", Trophies = 3000, StarBonus = 3000 },
 } :: { League }
 
+RaidConfig.STORAGE_SHARE = 0.2 -- ส่วนของในคลังที่เสี่ยงโดนปล้น แบ่งไปตามตึกที่เก็บ ตามความจุ
+RaidConfig.MINE_SHARE = 0.5 -- ส่วนของที่ยังไม่ได้เก็บจากเหมือง
+RaidConfig.SHIELD_SECONDS = { 4 * 3600, 8 * 3600, 12 * 3600 } -- โล่ที่ได้หลังโดนตี 1, 2, 3 ดาว
+
+export type Bag = { Crystals: number, Aethers: number }
+
 -- คู่ต่อสู้และสิ่งที่เดิมพันกัน server คิดครั้งเดียวตอนหาเจอ แล้วใช้ชุดนี้จนจบ
 export type Target = {
 	UserId: number,
@@ -22,6 +32,7 @@ export type Target = {
 	StarBonus: number,
 	Win: number, -- ถ้วยที่ได้เมื่อได้ครบ 3 ดาว
 	Lose: number, -- ถ้วยที่เสียเมื่อไม่ได้สักดาว
+	Loot: { [string]: Bag }, -- key = id ตึก: พังหลังไหนได้ของในหลังนั้น
 }
 
 -- league ของถ้วยเท่านี้ และ league ถัดไป (nil = สูงสุดแล้ว)
@@ -35,30 +46,74 @@ function RaidConfig.League(trophies: number): (League, League?)
 	return RaidConfig.LEAGUES[index], RaidConfig.LEAGUES[index + 1]
 end
 
--- theirs = เซฟของคู่ต่อสู้ (เซฟเก่าอาจขาดบาง field)
-function RaidConfig.NewTarget(myTrophies: number, userId: number, theirs: any): Target
-	local trophies = theirs.Trophies or 0
+-- owner = เซฟของเจ้าของฐาน, buildings = ฐาน ณ เวลา now
+function RaidConfig.LootIn(buildings: BaseStats.Buildings, owner: any, now: number): { [string]: Bag }
+	local storage: any = BaseStats.Storage(buildings)
+	local loot: { [string]: Bag } = {}
+	for buildingId, record in buildings do
+		local bag: any = { Crystals = 0, Aethers = 0 }
+		for resource in bag do
+			local capacity = BaseStats.Capacity(record, resource)
+			if capacity > 0 then
+				local atRisk = (owner[resource] or 0) * RaidConfig.STORAGE_SHARE
+				bag[resource] = atRisk * capacity // storage[resource]
+			end
+		end
+		local mine = BaseStats.Mine(record, now)
+		if mine then
+			bag[mine.Resource] += mine.Amount * RaidConfig.MINE_SHARE // 1
+		end
+		if bag.Crystals + bag.Aethers > 0 then
+			loot[buildingId] = bag
+		end
+	end
+	return loot
+end
+
+-- รวมของในตึกที่พัง; ไม่ระบุตึก = ทั้งฐาน
+function RaidConfig.Sum(loot: { [string]: Bag }, buildingIds: { string }?): Bag
+	local total = { Crystals = 0, Aethers = 0 }
+	for buildingId, bag in loot do
+		if not buildingIds or table.find(buildingIds, buildingId) then
+			total.Crystals += bag.Crystals
+			total.Aethers += bag.Aethers
+		end
+	end
+	return total
+end
+
+-- owner = เซฟของคู่ต่อสู้ (เซฟเก่าอาจขาดบาง field)
+function RaidConfig.NewTarget(
+	myTrophies: number,
+	userId: number,
+	owner: any,
+	buildings: BaseStats.Buildings,
+	now: number
+): Target
+	local trophies = owner.Trophies or 0
 	local harder = (trophies - myTrophies) // 20 -- ตีคนที่ถ้วยสูงกว่า ได้มากกว่าและเสียน้อยกว่า
 	local league = RaidConfig.League(myTrophies)
 	return {
 		UserId = userId,
-		Name = theirs.Name or "Unknown",
-		Level = theirs.Level or 1,
+		Name = owner.Name or "Unknown",
+		Level = owner.Level or 1,
 		Trophies = trophies,
 		StarBonus = league.StarBonus,
 		Win = math.clamp(30 + harder, 6, 60),
 		Lose = math.min(myTrophies, math.clamp(15 - harder // 2, 3, 30)),
+		Loot = RaidConfig.LootIn(buildings, owner, now),
 	}
 end
 
-export type Reward = { Loot: { [string]: number }, Trophies: number }
-function RaidConfig.Reward(target: Target, stars: number): Reward
+-- สิ่งที่คนตีได้; Trophies ติดลบ = แพ้
+export type Reward = { Stolen: Bag, Total: Bag, Trophies: number }
+function RaidConfig.Reward(target: Target, result: Simulation.Result): Reward
+	local stolen = RaidConfig.Sum(target.Loot, result.Destroyed)
+	local bonus = target.StarBonus * result.Stars
 	return {
-		Loot = {
-			Crystals = target.StarBonus * stars,
-			Aethers = target.StarBonus * stars,
-		},
-		Trophies = if stars > 0 then target.Win * stars // 3 else -target.Lose,
+		Stolen = stolen,
+		Total = { Crystals = stolen.Crystals + bonus, Aethers = stolen.Aethers + bonus },
+		Trophies = if result.Stars > 0 then target.Win * result.Stars // 3 else -target.Lose,
 	}
 end
 

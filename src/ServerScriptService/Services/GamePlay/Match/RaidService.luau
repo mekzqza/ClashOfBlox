@@ -19,7 +19,7 @@ local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local CONFIG = {
 	NEAREST = 50, -- สุ่มจากคนที่ถ้วยใกล้เราสุดกี่คน
 	ENOUGH_PLAYERS = 5, -- หาได้น้อยกว่านี้ เอาคนในเซิร์ฟเวอร์เดียวกันมาด้วยไม่ว่าถ้วยเท่าไหร่
-	MAX_TRIES = 5, -- เจอเซฟหายหรือฐานว่าง ลองคนถัดไปได้กี่ครั้ง
+	MAX_TRIES = 5, -- เจอเซฟหาย ฐานว่าง หรือมีโล่ ลองคนถัดไปได้กี่ครั้ง
 	SEARCH_COOLDOWN = 2, -- วินาที; ทุกครั้งที่หาอ่าน DataStore ซึ่งใช้โควตาร่วมกับการเซฟ
 	SEARCH_TIMEOUT = 8, -- วินาที; เกินนี้ให้ซ้อมกับฐานตัวเองแทน ไม่ปล่อยให้ผู้เล่นค้างหน้าว่าง
 }
@@ -33,12 +33,13 @@ function RaidService.new()
 	self._TroopService = nil
 	self._TrophyService = nil
 	self._lastOpponent = {} :: { [Player]: number } -- UserId
+	self._shieldUntil = {} :: { [number]: number } -- UserId ที่รู้ว่ามีโล่ จะได้ไม่อ่านเซฟซ้ำ
 	self._searching = {} :: { [Player]: true }
 	self._nextSearchAt = {} :: { [Player]: number }
 	return self
 end
 
--- คนที่ถ้วยใกล้เรา ไม่รวมตัวเองและคนที่เพิ่งเจอไป
+-- คนที่ถ้วยใกล้เรา สุ่มลำดับ คนที่เพิ่งเจอไปอยู่ท้ายสุด
 function RaidService:_candidates(player: Player): { number }
 	local ids: { number } = {}
 	for _, entry in self._TrophyService:Near(self._PlayerDataService:Get(player, "Trophies") or 0) do
@@ -54,26 +55,40 @@ function RaidService:_candidates(player: Player): { number }
 			end
 		end
 	end
+	for i = #ids, 2, -1 do
+		local j = math.random(i)
+		ids[i], ids[j] = ids[j], ids[i]
+	end
 	local last = table.find(ids, self._lastOpponent[player] or 0)
-	if last and #ids > 1 then
-		table.remove(ids, last)
+	if last then
+		table.insert(ids, table.remove(ids, last) :: number)
 	end
 	return ids
 end
 
 -- yield; nil = ไม่มีใครให้ตี
 function RaidService:_findOpponent(player: Player): (number?, any)
-	local candidates: { number } = self:_candidates(player)
-	for _ = 1, math.min(CONFIG.MAX_TRIES, #candidates) do
-		local userId = table.remove(candidates, math.random(#candidates)) :: number
+	local triesLeft = CONFIG.MAX_TRIES
+	for _, userId: number in self:_candidates(player) do
+		if (self._shieldUntil[userId] or 0) > os.time() then
+			continue
+		end
+		if triesLeft == 0 then
+			break
+		end
+		triesLeft -= 1
 		local ok, data = pcall(function()
 			return self._PlayerDataService:ViewData(userId)
 		end)
 		if not ok then
 			warn(`[RaidService] could not read the base of {userId}: {data}`)
 		elseif data and data.PlayerBuildings and next(data.PlayerBuildings) then
-			self._lastOpponent[player] = userId
-			return userId, data
+			local shieldUntil = data.ShieldUntil or 0
+			self._shieldUntil[userId] = shieldUntil
+			if shieldUntil <= os.time() then
+				self._lastOpponent[player] = userId
+				return userId, data
+			end
 		end
 	end
 	return nil, nil
@@ -107,11 +122,12 @@ function RaidService:FoundTarget(player: Player)
 			if not target or not player.Parent then
 				return -- ออกไประหว่างหา
 			end
+			local now = os.time()
 			local buildings: BaseStats.Buildings = {}
 			for buildingId, record in target.PlayerBuildings :: BaseStats.Buildings do
 				-- ต้นไม้กับหินไม่ขวางทางและตีไม่ได้; งานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
 				if BuildingConfig:GetCategoryByEnum(record[BaseStats.FIELD.BuildingEnum]) ~= "Obstacle" then
-					buildings[buildingId] = BaseStats.Finish(record, os.time()) or record
+					buildings[buildingId] = BaseStats.Finish(record, now) or record
 				end
 			end
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
@@ -123,7 +139,9 @@ function RaidService:FoundTarget(player: Player)
 					then RaidConfig.NewTarget(
 						self._PlayerDataService:Get(player, "Trophies") or 0,
 						opponentId,
-						opponent
+						opponent,
+						buildings,
+						now
 					)
 					else nil, -- nil = ไม่มีใครให้ตี ซ้อมกับฐานตัวเอง
 			})
