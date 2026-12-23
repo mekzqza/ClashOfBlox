@@ -156,10 +156,6 @@ function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simul
 	})
 
 	local unitModel = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unitEnum), unitLevel)
-	if not unitModel then
-		warn("[BattleController] Failed to create unit model for unitId: " .. unitId)
-		return
-	end
 	unitModel.Name = unitId
 	unitModel.Parent = self._BattleFolder
 	self._unitOffsets[unitId] = offset or Vector3.zero

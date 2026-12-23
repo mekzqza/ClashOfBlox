@@ -25,7 +25,6 @@ local CONFIG = {
 
 	CELL_SIZE = 4,
 	HEIGHT = 0.5,
-	GROW_PER_LEVEL = 0.05, -- level ที่ยังไม่มีโมเดลของตัวเอง ใช้ของ level ก่อนหน้าขยายขึ้นทีละเท่านี้
 	DEFAULT_FOOTPRINT_COLOR = Color3.fromRGB(117, 161, 37),
 	GRID_KEY = {
 		[1] = "1*1Grid",
@@ -90,13 +89,11 @@ end
 
 -- ── โมเดล ────────────────────────────────────────────────────────
 
--- วางให้ก้นของ PrimaryPart อยู่บนพื้น
+-- วางให้ก้นของ PrimaryPart (ไม่ได้ตั้งไว้ = ก้นของทั้งโมเดล) อยู่บนพื้น
 local function standOn(model: Model, position: Vector3, rotation: CFrame?)
-	local primaryPart = model.PrimaryPart
-	if primaryPart then
-		local y = position.Y + primaryPart.Size.Y / 2 + CONFIG.HEIGHT
-		model:PivotTo(CFrame.new(position.X, y, position.Z) * (rotation or CFrame.identity))
-	end
+	local height = if model.PrimaryPart then model.PrimaryPart.Size.Y else model:GetExtentsSize().Y
+	local y = position.Y + height / 2 + CONFIG.HEIGHT
+	model:PivotTo(CFrame.new(position.X, y, position.Z) * (rotation or CFrame.identity))
 end
 
 function BuildingController:_template(folderName: string, name: string): Instance?
@@ -131,31 +128,20 @@ function BuildingController:_createFootPrints(position: Vector3, size: BuildingC
 	return footPrint
 end
 
--- โมเดลของ level นี้ ถ้ายังไม่ได้ทำใช้ของ level ที่ต่ำกว่า; ไม่มีเลย = กล่องติดชื่อ
 function BuildingController:_createBuilding(
 	buildingType: string,
 	position: Vector3,
-	buildingLevel: number,
+	level: number,
 	size: BuildingConfig.Dimensions
 ): Model
-	local model: any = nil
-	local rotation = nil
-	for level: number = buildingLevel, 1, -1 do
-		local template: any = self:_template(buildingType, tostring(level))
-		if template and template:IsA("Model") and template.PrimaryPart then
-			model = template:Clone()
-			rotation = template:GetPivot().Rotation
-			model:ScaleTo(template:GetScale() * (1 + (buildingLevel - level) * CONFIG.GROW_PER_LEVEL))
-			break
-		end
-	end
-	local building: Model = model
-		or Placeholder.create(
-			buildingType,
-			Vector3.new(size.Length * CONFIG.CELL_SIZE * 0.7, 4 + buildingLevel, size.Width * CONFIG.CELL_SIZE * 0.7)
-		)
-	building.Name = tostring(buildingLevel)
-	standOn(building, position, rotation)
+	local building = Placeholder.forLevel(
+		self._BuildingTemplate:FindFirstChild(buildingType, true),
+		buildingType,
+		level,
+		Vector3.new(size.Length * CONFIG.CELL_SIZE * 0.7, 4 + level, size.Width * CONFIG.CELL_SIZE * 0.7)
+	)
+	building.Name = tostring(level)
+	standOn(building, position, building:GetPivot().Rotation)
 	return building
 end
 

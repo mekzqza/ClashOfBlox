@@ -1,12 +1,14 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 
 local UnitConfig = {}
 
 export type UnitLevelData = {
 	TrainCost: number, -- ต่อตัว จ่ายเป็น Army.RESOURCE
 	TrainTime: number, -- วินาทีต่อตัว
+	-- ราคาและเวลาของการขึ้นมา level นี้; ของ level 1 ไม่มีใครจ่าย เป็นแค่ฐานให้ GROWTH คูณ
 	UpgradeCost: number,
 	UpgradeTime: number,
 	MaxHp: number,
@@ -20,10 +22,15 @@ export type UnitLevelData = {
 -- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
 export type AnimationId = { [number]: string }
 
-export type UnitData = { [string]: { UnitLevelData }, AnimationId: AnimationId }
+export type UnitData = {
+	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้; 0 = ฝึกได้เลย
+	AnimationId: AnimationId,
+	[number]: UnitLevelData, -- เขียนแค่ level 1 ที่เหลือคิดจาก GROWTH
+}
 
-local Units = {
+local Units: { [string]: UnitData } = {
 	["Goblin"] = {
+		UnlockLevel = 0,
 		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		AnimationId = {},
 		[1] = {
@@ -40,6 +47,7 @@ local Units = {
 		},
 	},
 	["Barbarian"] = {
+		UnlockLevel = 0,
 		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		--   ตอนนี้ใช้ id เดียวกับ Goblin ไปก่อน
 		AnimationId = {},
@@ -57,6 +65,7 @@ local Units = {
 		},
 	},
 	["Zombie"] = {
+		UnlockLevel = 1,
 		AnimationId = {
 			[2] = "rbxassetid://125749145", -- Moving
 		},
@@ -74,6 +83,16 @@ local Units = {
 		},
 	},
 }
+
+local GROWTH = { TrainCost = 1.3, UpgradeCost = 3, UpgradeTime = 5, MaxHp = 1.2, Damage = 1.2 }
+local MAX_LEVEL = 5
+
+UnitConfig.ALL = {} :: { number } -- UnitEnum ทุกชนิด เรียงตามเลข
+for unitType, unitData in Units do
+	growLevels(unitData, GROWTH, MAX_LEVEL)
+	table.insert(UnitConfig.ALL, GameEnum:GetUnitTypeIdByName(unitType))
+end
+table.sort(UnitConfig.ALL)
 
 function UnitConfig:GetUnitLevelData(unitType: string, level: number): UnitLevelData?
 	local unitData = Units[unitType]

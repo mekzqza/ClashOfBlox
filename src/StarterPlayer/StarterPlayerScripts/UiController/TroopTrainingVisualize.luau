@@ -1,5 +1,5 @@
 --!strict
--- หน้าต่างฝึกทหาร แสดงตามข้อมูลที่ server ส่งมาเท่านั้น ไม่หักเงินหรือเพิ่มทหารเอง
+-- หน้าต่างฝึกและอัปเกรดทหาร แสดงตามข้อมูลที่ server ส่งมาเท่านั้น ไม่หักเงินหรือเพิ่มทหารเอง
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Army = require(ReplicatedStorage.Shared.Army)
@@ -9,13 +9,13 @@ local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
+local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local TroopTrainingVisualize = {}
 TroopTrainingVisualize.__index = TroopTrainingVisualize
 function TroopTrainingVisualize.new()
 	local self = setmetatable({}, TroopTrainingVisualize)
 	self._PlayerDataController = nil
-	self._window = nil :: Ui.Window?
 	return self
 end
 
@@ -27,13 +27,23 @@ function TroopTrainingVisualize:_troops(): { Army.Troop }
 	return self._PlayerDataController:Get("Troops") or {}
 end
 
-function TroopTrainingVisualize:_space(): number
-	return BaseStats.ArmySpace(self._PlayerDataController:Get("PlayerBuildings") or {})
+function TroopTrainingVisualize:_troopLevels(): Army.TroopLevels
+	return self._PlayerDataController:Get("TroopLevels") or {}
+end
+
+function TroopTrainingVisualize:_buildings(): BaseStats.Buildings
+	return self._PlayerDataController:Get("PlayerBuildings") or {}
+end
+
+local function ask(unitEnum: number, action: string): () -> ()
+	return function()
+		EventBus:Emit(Events.C2S_TROOP_ACTION, { UnitEnum = unitEnum, Action = action })
+	end
 end
 
 function TroopTrainingVisualize:_status(): string
 	local troops: { Army.Troop } = self:_troops()
-	local text = `{#troops}/{self:_space()} troops`
+	local text = `{#troops}/{BaseStats.ArmySpace(self:_buildings())} troops`
 	if #troops == 0 then
 		return "You need troops to raid"
 	end
@@ -46,34 +56,63 @@ function TroopTrainingVisualize:_status(): string
 	return text
 end
 
-function TroopTrainingVisualize:_rows(): { Ui.Row }
+-- "Summon Altar level 2" ถ้ายังไม่ถึง; nil = ถึงแล้ว
+function TroopTrainingVisualize:_missingAltar(unitEnum: number, level: number): string?
+	local altarNeeded = Army.AltarNeeded(unitEnum, level)
+	return if altarNeeded > BaseStats.LevelOf(self:_buildings(), "SummonAltar")
+		then `Summon Altar level {altarNeeded}`
+		else nil
+end
+
+function TroopTrainingVisualize:_trainRows(): { Ui.Row }
+	local now = workspace:GetServerTimeNow()
 	local troops = self:_troops()
 	local balance = self._PlayerDataController:Get(Army.RESOURCE) or 0
-	local ready = Army.CountReady(troops, workspace:GetServerTimeNow())
+	local hasSpace = #troops < BaseStats.ArmySpace(self:_buildings())
+	local ready = Army.CountReady(troops, now)
 	local all = Army.CountReady(troops, math.huge)
 
 	local rows: { Ui.Row } = { { Text = self:_status(), IsTitle = true } }
-	local unitEnum = 1
-	local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, Army.TROOP_LEVEL)
-	while unitData do
+	for _, unitEnum in UnitConfig.ALL do
+		local level = Army.LevelOf(self:_troopLevels(), unitEnum, now)
+		local cost = (UnitConfig:GetUnitLevelDataByEnum(unitEnum, level) :: any).TrainCost
 		local readyCount = ready[unitEnum] or 0
 		local training = (all[unitEnum] or 0) - readyCount
-		local id = unitEnum
+		local missingAltar = self:_missingAltar(unitEnum, level)
 		table.insert(rows, {
 			Text = `{GameEnum:GetUnitTypeById(unitEnum)}: {readyCount} ready`
 				.. (if training > 0 then `, {training} training` else ""),
 			Buttons = {
 				{
-					Text = `{unitData.TrainCost} {Army.RESOURCE}`,
-					Enabled = balance >= unitData.TrainCost and #troops < self:_space(),
-					OnClick = function()
-						EventBus:Emit(Events.C2S_TRAIN_TROOP, { UnitEnum = id })
-					end,
+					Text = if missingAltar then `Needs {missingAltar}` else `{cost} {Army.RESOURCE}`,
+					Enabled = not missingAltar and hasSpace and balance >= cost,
+					OnClick = ask(unitEnum, "Train"),
 				},
 			},
 		})
-		unitEnum += 1
-		unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, Army.TROOP_LEVEL)
+	end
+	return rows
+end
+
+function TroopTrainingVisualize:_levelRows(): { Ui.Row }
+	local now = workspace:GetServerTimeNow()
+	local rows: { Ui.Row } = { { Text = "One troop at a time", IsTitle = true } }
+	for _, unitEnum in UnitConfig.ALL do
+		local level = Army.LevelOf(self:_troopLevels(), unitEnum, now)
+		table.insert(
+			rows,
+			upgradeRow({
+				Name = GameEnum:GetUnitTypeById(unitEnum),
+				Level = level,
+				Now = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level),
+				Next = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level + 1),
+				DoneAt = Army.UpgradeDoneAt(self:_troopLevels(), unitEnum, now),
+				Resource = Army.RESOURCE,
+				Needs = self:_missingAltar(unitEnum, level + 1),
+				OnUpgrade = ask(unitEnum, "Upgrade"),
+				OnFinishNow = ask(unitEnum, "FinishNow"),
+			}, self._PlayerDataController)
+		)
 	end
 	return rows
 end
@@ -87,18 +126,22 @@ function TroopTrainingVisualize:_readyTotal(): number
 end
 
 function TroopTrainingVisualize:Start()
-	local window = Ui.window("Train Troops", function()
-		return self:_rows()
+	local training = Ui.window("Train Troops", function()
+		return self:_trainRows()
 	end)
-	self._window = window
 	Ui.menuButton(1, function()
-		return `Army {self:_readyTotal()}/{self:_space()}`
-	end, window.Toggle)
+		return `Army {self:_readyTotal()}/{BaseStats.ArmySpace(self:_buildings())}`
+	end, training.Toggle)
+
+	local levels = Ui.window("Troop Levels", function()
+		return self:_levelRows()
+	end)
+	Ui.menuButton(2, "Troop levels", levels.Toggle)
 
 	-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าฝึกแทน
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
 		if targetWindow == "Test_Raid" and self:_readyTotal() == 0 then
-			window.Open()
+			training.Open()
 		end
 	end)
 end

@@ -1,6 +1,7 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 
 --[[
     @ Building Config Eack Level
@@ -284,30 +285,13 @@ local GROWTH: { [string]: number } = {
 	ArmySpace = 1.2,
 }
 
--- ปัดให้เหลือเลขนำสองหลัก: 938 → 940, 2345 → 2300
--- ไม่ใช้ math.log10: ผลอาจต่างกันในแต่ละเครื่อง แล้ว HP ของ client กับ server จะไม่เท่ากัน
-local function roundNicely(value: number): number
-	local unit = 1
-	while value >= unit * 100 do
-		unit *= 10
-	end
-	return math.round(value / unit) * unit
-end
-
 for _, building: any in Buildings do
 	if building.Category ~= "Obstacle" then
-		for level = 2, MAX_LEVEL do
-			local data: any = table.clone(building[level - 1])
-			for key, factor in GROWTH do
-				if data[key] then
-					data[key] = roundNicely(data[key] * (building.Growth and building.Growth[key] or factor))
-				end
-			end
-			for key, value in building[level] or {} do
-				data[key] = value
-			end
-			building[level] = data
+		local growth = table.clone(GROWTH)
+		for key, factor in building.Growth or {} do
+			growth[key] = factor
 		end
+		growLevels(building, growth, MAX_LEVEL)
 	end
 end
 

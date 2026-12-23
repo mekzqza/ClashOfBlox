@@ -92,7 +92,7 @@ function ShopVisualize:_refreshCards()
 	for buildingType, card in self._cards do
 		card.cost.TextColor3 = if self:_whyNot(buildingType) then CONFIG.CANNOT_AFFORD_COLOR else card.color
 		local count, max = BaseStats.Count(buildings, buildingType), TownHallConfig.MaxCount(buildingType, nexusLevel)
-		card.name.Text = `{buildingType} {count}/{max}`
+		card.name.Text = `{GameEnum.Display(buildingType)} {count}/{max}`
 	end
 end
 

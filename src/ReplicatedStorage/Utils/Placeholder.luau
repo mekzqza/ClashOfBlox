@@ -1,6 +1,7 @@
 --!strict
--- กล่องติดชื่อ ใช้แทนโมเดลที่ยังไม่ได้ทำใน Studio: ทุกอย่างในเกมจึงเล่นได้ก่อนมีภาพจริง
--- ใส่โมเดลชื่อเดียวกันใน Assets เมื่อไหร่ กล่องนี้ก็ไม่ถูกใช้อีก
+-- ของแทนโมเดลที่ยังไม่ได้ทำใน Studio: ทุกอย่างในเกมจึงเล่นได้ก่อนมีภาพจริง
+-- ใส่โมเดลชื่อเดียวกันใน Assets เมื่อไหร่ ของแทนก็ไม่ถูกใช้อีก
+local GROW_PER_LEVEL = 0.05 -- level ที่ยังไม่มีโมเดลของตัวเอง ใช้ของ level ก่อนหน้าขยายขึ้นทีละเท่านี้
 local COLORS = {
 	Color3.fromRGB(196, 116, 84),
 	Color3.fromRGB(108, 140, 196),
@@ -12,7 +13,7 @@ local COLORS = {
 
 local Placeholder = {}
 
--- คืน Model ที่ก้นอยู่ที่พื้นของ PrimaryPart และมี Attachment ด้านบนไว้แขวนป้ายเหมือนโมเดลจริง
+-- กล่องติดชื่อ มี Attachment ด้านบนไว้แขวนป้ายเหมือนโมเดลจริง
 function Placeholder.create(name: string, size: Vector3): Model
 	local model = Instance.new("Model")
 	model.Name = name
@@ -48,6 +49,19 @@ function Placeholder.create(name: string, size: Vector3): Model
 	label.Text = name
 	label.Parent = sign
 	return model
+end
+
+-- โฟลเดอร์ของแต่ละชนิดมีโมเดลชื่อ "1", "2", ... ตาม level; ไม่มีสักอัน = กล่องติดชื่อขนาด size
+function Placeholder.forLevel(folder: Instance?, name: string, level: number, size: Vector3): Model
+	for existing = level, 1, -1 do
+		local template: any = folder and folder:FindFirstChild(tostring(existing), true)
+		if template and template:IsA("Model") then
+			local model: Model = template:Clone()
+			model:ScaleTo(model:GetScale() * (1 + (level - existing) * GROW_PER_LEVEL))
+			return model
+		end
+	end
+	return Placeholder.create(name, size)
 end
 
 return Placeholder

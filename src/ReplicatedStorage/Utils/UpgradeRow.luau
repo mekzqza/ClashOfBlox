@@ -1,0 +1,75 @@
+--!strict
+-- แถวของสิ่งที่อัปเกรดได้ (ตึก ทหาร): level ถัดไปได้อะไรเพิ่ม ปุ่มอัปเกรด หรือปุ่มจ่าย Gems ให้เสร็จทันที
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local Ui = require(ReplicatedStorage.Utils.Ui)
+
+local STATS = {
+	{ Key = "MaxHp", Name = "HP" },
+	{ Key = "Damage", Name = "damage" },
+	{ Key = "ProductionRate", Name = "per second" },
+	{ Key = "Capacity", Name = "storage" },
+	{ Key = "ArmySpace", Name = "troops" },
+	{ Key = "TrainCost", Name = "to train" },
+}
+
+export type Item = {
+	Name: string,
+	Level: number,
+	Now: any, -- ตัวเลขของ level นี้; nil = ยังสร้างไม่เสร็จ
+	Next: any, -- ตัวเลขของ level ถัดไป; nil = สูงสุดแล้ว
+	DoneAt: number, -- เวลาที่งานซึ่งทำอยู่จะเสร็จ; 0 = ว่าง
+	Resource: string,
+	Needs: string?, -- เงื่อนไขที่ยังขาด เช่น "Nexus level 3"
+	OnUpgrade: () -> (),
+	OnFinishNow: () -> (),
+}
+
+-- เช่น "400 > 500 HP, 50 > 60 damage"
+local function describeChange(now: any, nextLevel: any): string
+	local parts = {}
+	for _, stat in STATS do
+		local before, after = now[stat.Key], nextLevel[stat.Key]
+		if after and before ~= after then
+			table.insert(parts, `{Ui.number(before or 0)} > {Ui.number(after)} {stat.Name}`)
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
+-- save อ่านจำนวนเงินที่มี
+return function(item: Item, save: { Get: (any, string) -> any? }): Ui.Row
+	if item.DoneAt ~= 0 then
+		local left = item.DoneAt - workspace:GetServerTimeNow()
+		local price = BaseStats.FinishPrice(left)
+		return {
+			Text = `{item.Name}: level {item.Level + 1} ready in {Ui.time(left)}`,
+			Buttons = {
+				{
+					Text = `Finish now: {price} Gems`,
+					Enabled = (save:Get("Gems") :: any or 0) >= price,
+					OnClick = item.OnFinishNow,
+				},
+			},
+		}
+	end
+
+	local title = `{item.Name}, level {item.Level}`
+	if not item.Next then
+		return { Text = `{title} (highest level)\n{item.Now and item.Now.Description or ""}` }
+	end
+	return {
+		Text = `{title}\n{describeChange(item.Now, item.Next)}`,
+		Buttons = {
+			{
+				Text = if item.Needs
+					then `Needs {item.Needs}`
+					else `Upgrade: {Ui.number(item.Next.UpgradeCost)} {item.Resource}, {Ui.time(
+						item.Next.UpgradeTime
+					)}`,
+				Enabled = not item.Needs and (save:Get(item.Resource) :: any or 0) >= item.Next.UpgradeCost,
+				OnClick = item.OnUpgrade,
+			},
+		},
+	}
+end

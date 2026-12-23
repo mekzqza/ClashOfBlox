@@ -37,6 +37,11 @@ for id, name in BuildingTypeById do
 	BuildingTypeIdByName[name] = id
 end
 
+-- ชื่อที่ผู้เล่นเห็น: "SummonAltar" → "Summon Altar"
+function GameEnum.Display(name: string): string
+	return (string.gsub(name, "(%l)(%u)", "%1 %2"))
+end
+
 function GameEnum:GetBuildingTypeById(id: number): string
 	return BuildingTypeById[id] or "Unknown"
 end

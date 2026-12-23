@@ -9,16 +9,9 @@ local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local TownHallConfig = require(ReplicatedStorage.Shared.TownHallConfig)
 local Ui = require(ReplicatedStorage.Utils.Ui)
+local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local FIELD = BaseStats.FIELD
-local STATS = {
-	{ Key = "MaxHp", Name = "HP" },
-	{ Key = "Damage", Name = "damage" },
-	{ Key = "ProductionRate", Name = "per second" },
-	{ Key = "Capacity", Name = "storage" },
-	{ Key = "ArmySpace", Name = "troops" },
-}
-
 local BuildingPanelVisualize = {}
 BuildingPanelVisualize.__index = BuildingPanelVisualize
 function BuildingPanelVisualize.new()
@@ -38,18 +31,6 @@ local function ask(buildingId: string, action: string): () -> ()
 	end
 end
 
--- เช่น "400 > 500 HP, 50 > 60 damage"
-local function describeChange(now: any, nextLevel: any): string
-	local parts = {}
-	for _, stat in STATS do
-		local before, after = now[stat.Key], nextLevel[stat.Key]
-		if after and before ~= after then
-			table.insert(parts, `{Ui.number(before or 0)} > {Ui.number(after)} {stat.Name}`)
-		end
-	end
-	return table.concat(parts, ", ")
-end
-
 -- nil = ไม่มีตึกที่เลือกอยู่
 function BuildingPanelVisualize:_row(): Ui.Row?
 	local buildingId: any = self._selected
@@ -63,44 +44,20 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 
 	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
 	local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
-	if record[FIELD.EndTime] ~= 0 then
-		local left = record[FIELD.EndTime] - workspace:GetServerTimeNow()
-		local price = BaseStats.FinishPrice(left)
-		return {
-			Text = `{buildingType}: level {level + 1} ready in {Ui.time(left)}`,
-			Buttons = {
-				{
-					Text = `Finish now: {price} Gems`,
-					Enabled = (self._PlayerDataController:Get("Gems") or 0) >= price,
-					OnClick = ask(buildingId, "FinishNow"),
-				},
-			},
-		}
-	end
-
-	local title = `{buildingType}, level {level}`
-	local now = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level)
-	local nextLevel = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1)
 	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level + 1)
 	local nexusNeeded = TownHallConfig.NexusNeeded(buildingType, 1, level + 1)
-	if not now or not nextLevel or not cost or not nexusNeeded then
-		return { Text = `{title} (highest level)\n{if now then now.Description or "" else ""}` }
-	end
-
-	local buildings: any = self._PlayerDataController:Get("PlayerBuildings")
-	local isUnlocked = nexusNeeded <= BaseStats.LevelOf(buildings, "Nexus")
-	return {
-		Text = `{title}\n{describeChange(now, nextLevel)}`,
-		Buttons = {
-			{
-				Text = if isUnlocked
-					then `Upgrade: {Ui.number(cost.Amount)} {cost.Resource}, {Ui.time(nextLevel.UpgradeTime)}`
-					else `Needs Nexus level {nexusNeeded}`,
-				Enabled = isUnlocked and (self._PlayerDataController:Get(cost.Resource) or 0) >= cost.Amount,
-				OnClick = ask(buildingId, "Upgrade"),
-			},
-		},
-	}
+	local nexusLevel = BaseStats.LevelOf(self._PlayerDataController:Get("PlayerBuildings") :: any, "Nexus")
+	return upgradeRow({
+		Name = GameEnum.Display(buildingType),
+		Level = level,
+		Now = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level),
+		Next = if nexusNeeded then BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1) else nil,
+		DoneAt = record[FIELD.EndTime],
+		Resource = if cost then cost.Resource else "",
+		Needs = if nexusNeeded and nexusNeeded > nexusLevel then `Nexus level {nexusNeeded}` else nil,
+		OnUpgrade = ask(buildingId, "Upgrade"),
+		OnFinishNow = ask(buildingId, "FinishNow"),
+	}, self._PlayerDataController)
 end
 
 function BuildingPanelVisualize:_select(buildingId: any)
