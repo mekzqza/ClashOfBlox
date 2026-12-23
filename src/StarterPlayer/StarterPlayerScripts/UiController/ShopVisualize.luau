@@ -61,22 +61,6 @@ local function setupBuildingViewport(viewPort: ViewportFrame, modelTemplate: Mod
 	camera.CFrame = CFrame.lookAt(boundsCF.Position + offset, boundsCF.Position)
 end
 
-function ShopVisualize:_updateResourceDisplay(key: string, value: number)
-	local target = self._DisplayFrame:WaitForChild(key)
-	if not target then
-		warn(`[ShopVisualize] Cannot find resource container with name ${key}`)
-		return
-	end
-
-	local frameValue: TextLabel = target:FindFirstChild("Value", true)
-	if not frameValue then
-		warn(`[ShopVisualize] Cannot find Value label in ${key} container`)
-		return
-	end
-
-	frameValue.Text = tostring(value)
-end
-
 function ShopVisualize:_setupBuildingCard(frameName: Frame, modelTemplate: Model)
 	local mainBtn = frameName:FindFirstChild("MainButton")
 	if not mainBtn then

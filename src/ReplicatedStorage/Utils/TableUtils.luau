@@ -1,6 +1,6 @@
 -- สร้างไฟล์ Utils/TableUtils.lua ก็ได้
-local function Dump(value, depth)
-	depth = depth or 0
+local function Dump(value: any, depth: number?): string
+	local depth: number = depth or 0
 	local t = typeof(value)
 
 	if t == "table" then

@@ -293,7 +293,10 @@ function BuildingConfig:GetBuildingMaxDataByEnum(buildingEnum:number)
     if not building then
         return nil
     end
-    local maxLevel = math.max(table.unpack(table.keys(building)))
+    local maxLevel = 0
+    for level in building do
+        maxLevel = math.max(maxLevel, level)
+    end
     return BuildingConfig:GetBuildingData(buildingType, maxLevel)
 end
 
