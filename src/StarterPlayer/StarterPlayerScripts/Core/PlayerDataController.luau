@@ -114,12 +114,12 @@ end
 
 function PlayerDataController:Init()
 	-- Receive first snapshot Frome Server
-	EventBus:On(Events.LOCAL_PLAYER_DATA_FIRST_LOAD, function(data)
-		self:_setData(data)
+	EventBus:On(Events.S2C_PLAYER_DATA_FIRST_LOAD, function(data)
+		self:_setData(data.Data)
 	end)
 end
 function PlayerDataController:Start()
-	EventBus:On(Events.LOCAL_PLAYER_DATA_UPDATE, function(data)
+	EventBus:On(Events.S2C_PLAYER_DATA_UPDATE, function(data)
 		self:Set(tostring(data.Key), data.Value)
 	end)
 end

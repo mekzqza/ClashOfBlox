@@ -1200,7 +1200,7 @@ end
 -- กดปุ่ม raid แล้วรอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย
 function Client:search(): any
 	local found = nil
-	local connection = self.bus:On(self.events.LOCAL_FOUND_RAID_TARGET, function(data)
+	local connection = self.bus:On(self.events.S2C_FOUND_RAID_TARGET, function(data)
 		found = data
 	end)
 	self:press("Test_Raid")

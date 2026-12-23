@@ -258,6 +258,20 @@ function PlayerDataService:GetAll(player: Player): PlayerData?
 	return self:_deepClone(profile.Data)
 end
 
+-- เซฟส่วนที่ส่งให้เจ้าของเห็นได้: ทุก field ยกเว้นชื่อที่ขึ้นต้นด้วย _ (ใช้ภายใน server)
+function PlayerDataService:GetPublic(player: Player): { [string]: any }?
+	local save: any = self:GetAll(player)
+	if not save then
+		return nil
+	end
+	for key in save do
+		if string.sub(key, 1, 1) == "_" then
+			save[key] = nil
+		end
+	end
+	return save
+end
+
 -- อ่านอย่างเดียว ใช้กับผู้เล่นที่ออฟไลน์หรืออยู่เซิร์ฟเวอร์อื่นได้ (yield, error ถ้า DataStore ล่ม); nil = ไม่มีเซฟ
 -- ไม่ใช้ ViewProfileAsync: มันเข้าคิวเดียวกับการเซฟของคนนั้น (รอ 7 วินาทีต่อครั้ง)
 -- และถ้าโดน timeout ระหว่างรอ คิวจะค้างถาวร พอเจ้าของเข้าเซิร์ฟเวอร์นี้จะโหลดเซฟไม่ได้
@@ -302,8 +316,8 @@ function PlayerDataService:Set(player: Player, key: string, value: any, sendTocl
 		return true
 	end
 
-	if #keys == 1 then
-		EventBus:Emit(Events.S2C_PLAYER_DATA_UPDATE, player, { Key = key, newValue = finalValue })
+	if #keys == 1 and string.sub(key, 1, 1) ~= "_" then
+		EventBus:Emit(Events.S2C_PLAYER_DATA_UPDATE, { Player = player, Key = key, Value = finalValue })
 	end
 	return true
 end

@@ -134,67 +134,39 @@ if not RunService:IsRunning() then
 	local noop = function() end
 	return table.freeze({
 		SendEvents = noop,
-		UpdateBuildingPosition = table.freeze({
-			SetCallback = noop
-		}),
-		TrainTroop = table.freeze({
-			SetCallback = noop
-		}),
-		RaidEnded = table.freeze({
-			SetCallback = noop
-		}),
-		PlayersCreateBuilding = table.freeze({
+		ServerMessage = table.freeze({
 			Fire = noop,
 			FireAll = noop,
 			FireExcept = noop,
 			FireList = noop,
 			FireSet = noop
 		}),
-		PlayerRquestRaid = table.freeze({
+		C2S_UPDATE_BUILDING_POSITION = table.freeze({
 			SetCallback = noop
 		}),
-		PlayerRequestPalceBulidings = table.freeze({
+		C2S_TRAIN_TROOP = table.freeze({
 			SetCallback = noop
 		}),
-		PlayerDataUpdate = table.freeze({
-			Fire = noop,
-			FireAll = noop,
-			FireExcept = noop,
-			FireList = noop,
-			FireSet = noop
-		}),
-		PlayerClickCollector = table.freeze({
+		C2S_REQUEST_FINDING_RAID = table.freeze({
 			SetCallback = noop
 		}),
-		LoadSnapshot = table.freeze({
-			Fire = noop,
-			FireAll = noop,
-			FireExcept = noop,
-			FireList = noop,
-			FireSet = noop
-		}),
-		FoundRaid = table.freeze({
-			Fire = noop,
-			FireAll = noop,
-			FireExcept = noop,
-			FireList = noop,
-			FireSet = noop
-		}),
-		DeployTroop = table.freeze({
+		C2S_RAID_ENDED = table.freeze({
 			SetCallback = noop
 		}),
-		ConstructionComplete = table.freeze({
+		C2S_PLAYER_REQUEST_PLACE = table.freeze({
 			SetCallback = noop
 		}),
-		ClientReady = table.freeze({
+		C2S_PLAYER_CLICK_COLLECTOR = table.freeze({
 			SetCallback = noop
 		}),
-		AssingZoneOwner = table.freeze({
-			Fire = noop,
-			FireAll = noop,
-			FireExcept = noop,
-			FireList = noop,
-			FireSet = noop
+		C2S_DEPLOY_TROOP = table.freeze({
+			SetCallback = noop
+		}),
+		C2S_CLIENT_READY = table.freeze({
+			SetCallback = noop
+		}),
+		C2S_BUILDING_CONSTRUCTION_COMPLETE = table.freeze({
+			SetCallback = noop
 		}),
 	}) :: Events
 end
@@ -226,42 +198,6 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	player_map[player] = nil
 end)
-export type BuildingEntry = ({
-	["BuildingId"]: (string),
-	["Gridx"]: (number),
-	["Gridz"]: (number),
-	["BuildingEnum"]: (number),
-	["BuildingLevel"]: (number),
-	["EndTime"]: (number),
-	["LastCollectedTime"]: (number),
-})
-export type TrainedTroop = ({
-	["UnitEnum"]: (number),
-	["DoneAt"]: (number),
-})
-export type CollectorData = ({
-	["Timestamp"]: (number),
-	["ProductionRate"]: (number),
-	["Capacity"]: (number),
-})
-export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops")
-export type Collector = ({
-	["CrystalCollector"]: ({
-		["Timestamp"]: (number),
-		["ProductionRate"]: (number),
-		["Capacity"]: (number),
-	}),
-	["AetherCollector"]: ({
-		["Timestamp"]: (number),
-		["ProductionRate"]: (number),
-		["Capacity"]: (number),
-	}),
-})
-export type TroopEntry = ({
-	["UnitEnum"]: (number),
-	["TroopCount"]: (number),
-	["TroopLevel"]: (number),
-})
 
 local function SendEvents()
 	for player, outgoing in player_map do
@@ -290,7 +226,7 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 	local len = buffer.len(buff)
 	while incoming_read < len do
 		local id = buffer.readu8(buff, read(1))
-		if id == 8 then -- UpdateBuildingPosition
+		if id == 2 then -- C2S_UPDATE_BUILDING_POSITION
 			local value
 			value = {  }
 			local len_1 = buffer.readu16(incoming_buff, read(2))
@@ -298,71 +234,69 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			assert(utf8.len(value["BuildingId"]) ~= nil, "value is not valid utf-8")
 			value["Gridx"] = buffer.readu16(incoming_buff, read(2))
 			value["Gridz"] = buffer.readu16(incoming_buff, read(2))
-			value["Position"] = Vector3.new(buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)))
-			if reliable_events[8] then
-				task.spawn(reliable_events[8], player, value)
+			if reliable_events[2] then
+				task.spawn(reliable_events[2], player, value)
 			end
-		elseif id == 1 then -- TrainTroop
+		elseif id == 5 then -- C2S_TRAIN_TROOP
 			local value
 			value = {  }
 			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
-			if reliable_events[1] then
-				task.spawn(reliable_events[1], player, value)
+			if reliable_events[5] then
+				task.spawn(reliable_events[5], player, value)
 			end
-		elseif id == 3 then -- RaidEnded
+		elseif id == 6 then -- C2S_REQUEST_FINDING_RAID
+			local value
+			if reliable_events[6] then
+				task.spawn(reliable_events[6], player, value)
+			end
+		elseif id == 8 then -- C2S_RAID_ENDED
 			local value
 			value = {  }
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[3] then
-				task.spawn(reliable_events[3], player, value)
+			if reliable_events[8] then
+				task.spawn(reliable_events[8], player, value)
 			end
-		elseif id == 4 then -- PlayerRquestRaid
-			local value
-			if reliable_events[4] then
-				task.spawn(reliable_events[4], player, value)
-			end
-		elseif id == 0 then -- PlayerRequestPalceBulidings
+		elseif id == 1 then -- C2S_PLAYER_REQUEST_PLACE
 			local value
 			value = {  }
 			value["Gridx"] = buffer.readu16(incoming_buff, read(2))
 			value["Gridz"] = buffer.readu16(incoming_buff, read(2))
 			value["BuildingEnum"] = buffer.readu8(incoming_buff, read(1))
-			value["Position"] = Vector3.new(buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)))
-			if reliable_events[0] then
-				task.spawn(reliable_events[0], player, value)
+			if reliable_events[1] then
+				task.spawn(reliable_events[1], player, value)
 			end
-		elseif id == 6 then -- PlayerClickCollector
+		elseif id == 4 then -- C2S_PLAYER_CLICK_COLLECTOR
 			local value
 			value = {  }
 			local len_2 = buffer.readu16(incoming_buff, read(2))
 			value["CollectorType"] = buffer.readstring(incoming_buff, read(len_2), len_2)
 			assert(utf8.len(value["CollectorType"]) ~= nil, "value is not valid utf-8")
-			if reliable_events[6] then
-				task.spawn(reliable_events[6], player, value)
+			if reliable_events[4] then
+				task.spawn(reliable_events[4], player, value)
 			end
-		elseif id == 2 then -- DeployTroop
+		elseif id == 7 then -- C2S_DEPLOY_TROOP
 			local value
 			value = {  }
 			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridx"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridz"] = buffer.readu8(incoming_buff, read(1))
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[2] then
-				task.spawn(reliable_events[2], player, value)
+			if reliable_events[7] then
+				task.spawn(reliable_events[7], player, value)
 			end
-		elseif id == 7 then -- ConstructionComplete
+		elseif id == 0 then -- C2S_CLIENT_READY
+			local value
+			if reliable_events[0] then
+				task.spawn(reliable_events[0], player, value)
+			end
+		elseif id == 3 then -- C2S_BUILDING_CONSTRUCTION_COMPLETE
 			local value
 			value = {  }
 			local len_3 = buffer.readu16(incoming_buff, read(2))
 			value["BuildingId"] = buffer.readstring(incoming_buff, read(len_3), len_3)
 			assert(utf8.len(value["BuildingId"]) ~= nil, "value is not valid utf-8")
-			if reliable_events[7] then
-				task.spawn(reliable_events[7], player, value)
-			end
-		elseif id == 5 then -- ClientReady
-			local value
-			if reliable_events[5] then
-				task.spawn(reliable_events[5], player, value)
+			if reliable_events[3] then
+				task.spawn(reliable_events[3], player, value)
 			end
 		else
 			error("Unknown event id")
@@ -374,1199 +308,153 @@ table.freeze(polling_queues_unreliable)
 
 local returns = {
 	SendEvents = SendEvents,
-	UpdateBuildingPosition = {
+	ServerMessage = {
+		Fire = function(Player: Player, Value: ({
+			["Event"]: (string),
+			["Data"]: ((unknown)),
+		}))
+			load_player(Player)
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+			local bool_1 = 0
+			local bool_1_pos_1 = alloc(1)
+			local len_4 = #Value["Event"]
+			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_4)
+			alloc(len_4)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_4)
+			if Value["Data"] ~= nil then
+				bool_1 = bit32.bor(bool_1, 0b0000000000000001)
+				table.insert(outgoing_inst, Value["Data"])
+			end
+			buffer.writeu8(outgoing_buff, bool_1_pos_1, bool_1)
+			player_map[Player] = save()
+		end,
+		FireAll = function(Value: ({
+			["Event"]: (string),
+			["Data"]: ((unknown)),
+		}))
+			load_empty()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+			local bool_2 = 0
+			local bool_2_pos_1 = alloc(1)
+			local len_5 = #Value["Event"]
+			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_5)
+			alloc(len_5)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_5)
+			if Value["Data"] ~= nil then
+				bool_2 = bit32.bor(bool_2, 0b0000000000000001)
+				table.insert(outgoing_inst, Value["Data"])
+			end
+			buffer.writeu8(outgoing_buff, bool_2_pos_1, bool_2)
+			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
+			for _, player in Players:GetPlayers() do
+				load_player(player)
+				alloc(used)
+				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+				player_map[player] = save()
+			end
+		end,
+		FireExcept = function(Except: Player, Value: ({
+			["Event"]: (string),
+			["Data"]: ((unknown)),
+		}))
+			load_empty()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+			local bool_3 = 0
+			local bool_3_pos_1 = alloc(1)
+			local len_6 = #Value["Event"]
+			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_6)
+			alloc(len_6)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_6)
+			if Value["Data"] ~= nil then
+				bool_3 = bit32.bor(bool_3, 0b0000000000000001)
+				table.insert(outgoing_inst, Value["Data"])
+			end
+			buffer.writeu8(outgoing_buff, bool_3_pos_1, bool_3)
+			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
+			for _, player in Players:GetPlayers() do
+				if player ~= Except then
+					load_player(player)
+					alloc(used)
+					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+					player_map[player] = save()
+				end
+			end
+		end,
+		FireList = function(List: { [unknown]: Player }, Value: ({
+			["Event"]: (string),
+			["Data"]: ((unknown)),
+		}))
+			load_empty()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+			local bool_4 = 0
+			local bool_4_pos_1 = alloc(1)
+			local len_7 = #Value["Event"]
+			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_7)
+			alloc(len_7)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_7)
+			if Value["Data"] ~= nil then
+				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
+				table.insert(outgoing_inst, Value["Data"])
+			end
+			buffer.writeu8(outgoing_buff, bool_4_pos_1, bool_4)
+			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
+			for _, player in List do
+				load_player(player)
+				alloc(used)
+				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+				player_map[player] = save()
+			end
+		end,
+		FireSet = function(Set: { [Player]: any }, Value: ({
+			["Event"]: (string),
+			["Data"]: ((unknown)),
+		}))
+			load_empty()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+			local bool_5 = 0
+			local bool_5_pos_1 = alloc(1)
+			local len_8 = #Value["Event"]
+			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_8)
+			alloc(len_8)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_8)
+			if Value["Data"] ~= nil then
+				bool_5 = bit32.bor(bool_5, 0b0000000000000001)
+				table.insert(outgoing_inst, Value["Data"])
+			end
+			buffer.writeu8(outgoing_buff, bool_5_pos_1, bool_5)
+			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
+			for player in Set do
+				load_player(player)
+				alloc(used)
+				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+				player_map[player] = save()
+			end
+		end,
+	},
+	C2S_UPDATE_BUILDING_POSITION = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["BuildingId"]: (string),
 			["Gridx"]: (number),
 			["Gridz"]: (number),
-			["Position"]: (Vector3),
-		})) -> ()): () -> ()
-			reliable_events[8] = Callback
-			return function()
-				reliable_events[8] = nil
-			end
-		end,
-	},
-	TrainTroop = {
-		SetCallback = function(Callback: (Player: Player, Value: ({
-			["UnitEnum"]: (number),
-		})) -> ()): () -> ()
-			reliable_events[1] = Callback
-			return function()
-				reliable_events[1] = nil
-			end
-		end,
-	},
-	RaidEnded = {
-		SetCallback = function(Callback: (Player: Player, Value: ({
-			["Tick"]: (number),
-		})) -> ()): () -> ()
-			reliable_events[3] = Callback
-			return function()
-				reliable_events[3] = nil
-			end
-		end,
-	},
-	PlayersCreateBuilding = {
-		Fire = function(Player: Player, Value: ({
-			["BuildingTypeEnum"]: (number),
-			["Position"]: (Vector3),
-		}))
-			load_player(Player)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingTypeEnum"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-			player_map[Player] = save()
-		end,
-		FireAll = function(Value: ({
-			["BuildingTypeEnum"]: (number),
-			["Position"]: (Vector3),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingTypeEnum"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireExcept = function(Except: Player, Value: ({
-			["BuildingTypeEnum"]: (number),
-			["Position"]: (Vector3),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingTypeEnum"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				if player ~= Except then
-					load_player(player)
-					alloc(used)
-					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-					player_map[player] = save()
-				end
-			end
-		end,
-		FireList = function(List: { [unknown]: Player }, Value: ({
-			["BuildingTypeEnum"]: (number),
-			["Position"]: (Vector3),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingTypeEnum"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in List do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireSet = function(Set: { [Player]: any }, Value: ({
-			["BuildingTypeEnum"]: (number),
-			["Position"]: (Vector3),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingTypeEnum"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for player in Set do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-	},
-	PlayerRquestRaid = {
-		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
-			reliable_events[4] = Callback
-			return function()
-				reliable_events[4] = nil
-			end
-		end,
-	},
-	PlayerRequestPalceBulidings = {
-		SetCallback = function(Callback: (Player: Player, Value: ({
-			["Gridx"]: (number),
-			["Gridz"]: (number),
-			["BuildingEnum"]: (number),
-			["Position"]: (Vector3),
-		})) -> ()): () -> ()
-			reliable_events[0] = Callback
-			return function()
-				reliable_events[0] = nil
-			end
-		end,
-	},
-	PlayerDataUpdate = {
-		Fire = function(Player: Player, Value: ({
-			["Key"]: ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops"),
-			["Value"]: ((unknown)),
-		}))
-			load_player(Player)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
-			local bool_1 = 0
-			local bool_1_pos_1 = alloc(2)
-			if Value["Key"] == "Crystals" then
-				bool_1 = bit32.bor(bool_1, 0b0000000000000001)
-			elseif Value["Key"] == "Aethers" then
-				bool_1 = bit32.bor(bool_1, 0b0000000000000010)
-			elseif Value["Key"] == "Gems" then
-				bool_1 = bit32.bor(bool_1, 0b0000000000000100)
-			elseif Value["Key"] == "Level" then
-				bool_1 = bit32.bor(bool_1, 0b0000000000001000)
-			elseif Value["Key"] == "Experience" then
-				bool_1 = bit32.bor(bool_1, 0b0000000000010000)
-			elseif Value["Key"] == "BuildingCount" then
-				bool_1 = bit32.bor(bool_1, 0b0000000000100000)
-			elseif Value["Key"] == "BuilderHutSlot" then
-				bool_1 = bit32.bor(bool_1, 0b0000000001000000)
-			elseif Value["Key"] == "MapSkin" then
-				bool_1 = bit32.bor(bool_1, 0b0000000010000000)
-			elseif Value["Key"] == "Troops" then
-				bool_1 = bit32.bor(bool_1, 0b0000000100000000)
-			else
-				error("Invalid enumerator")
-			end
-			if Value["Value"] ~= nil then
-				bool_1 = bit32.bor(bool_1, 0b0000001000000000)
-				table.insert(outgoing_inst, Value["Value"])
-			end
-			buffer.writeu16(outgoing_buff, bool_1_pos_1, bool_1)
-			player_map[Player] = save()
-		end,
-		FireAll = function(Value: ({
-			["Key"]: ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops"),
-			["Value"]: ((unknown)),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
-			local bool_2 = 0
-			local bool_2_pos_1 = alloc(2)
-			if Value["Key"] == "Crystals" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000000001)
-			elseif Value["Key"] == "Aethers" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000000010)
-			elseif Value["Key"] == "Gems" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000000100)
-			elseif Value["Key"] == "Level" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000001000)
-			elseif Value["Key"] == "Experience" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000010000)
-			elseif Value["Key"] == "BuildingCount" then
-				bool_2 = bit32.bor(bool_2, 0b0000000000100000)
-			elseif Value["Key"] == "BuilderHutSlot" then
-				bool_2 = bit32.bor(bool_2, 0b0000000001000000)
-			elseif Value["Key"] == "MapSkin" then
-				bool_2 = bit32.bor(bool_2, 0b0000000010000000)
-			elseif Value["Key"] == "Troops" then
-				bool_2 = bit32.bor(bool_2, 0b0000000100000000)
-			else
-				error("Invalid enumerator")
-			end
-			if Value["Value"] ~= nil then
-				bool_2 = bit32.bor(bool_2, 0b0000001000000000)
-				table.insert(outgoing_inst, Value["Value"])
-			end
-			buffer.writeu16(outgoing_buff, bool_2_pos_1, bool_2)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireExcept = function(Except: Player, Value: ({
-			["Key"]: ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops"),
-			["Value"]: ((unknown)),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
-			local bool_3 = 0
-			local bool_3_pos_1 = alloc(2)
-			if Value["Key"] == "Crystals" then
-				bool_3 = bit32.bor(bool_3, 0b0000000000000001)
-			elseif Value["Key"] == "Aethers" then
-				bool_3 = bit32.bor(bool_3, 0b0000000000000010)
-			elseif Value["Key"] == "Gems" then
-				bool_3 = bit32.bor(bool_3, 0b0000000000000100)
-			elseif Value["Key"] == "Level" then
-				bool_3 = bit32.bor(bool_3, 0b0000000000001000)
-			elseif Value["Key"] == "Experience" then
-				bool_3 = bit32.bor(bool_3, 0b0000000000010000)
-			elseif Value["Key"] == "BuildingCount" then
-				bool_3 = bit32.bor(bool_3, 0b0000000000100000)
-			elseif Value["Key"] == "BuilderHutSlot" then
-				bool_3 = bit32.bor(bool_3, 0b0000000001000000)
-			elseif Value["Key"] == "MapSkin" then
-				bool_3 = bit32.bor(bool_3, 0b0000000010000000)
-			elseif Value["Key"] == "Troops" then
-				bool_3 = bit32.bor(bool_3, 0b0000000100000000)
-			else
-				error("Invalid enumerator")
-			end
-			if Value["Value"] ~= nil then
-				bool_3 = bit32.bor(bool_3, 0b0000001000000000)
-				table.insert(outgoing_inst, Value["Value"])
-			end
-			buffer.writeu16(outgoing_buff, bool_3_pos_1, bool_3)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				if player ~= Except then
-					load_player(player)
-					alloc(used)
-					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-					player_map[player] = save()
-				end
-			end
-		end,
-		FireList = function(List: { [unknown]: Player }, Value: ({
-			["Key"]: ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops"),
-			["Value"]: ((unknown)),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
-			local bool_4 = 0
-			local bool_4_pos_1 = alloc(2)
-			if Value["Key"] == "Crystals" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
-			elseif Value["Key"] == "Aethers" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000010)
-			elseif Value["Key"] == "Gems" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000100)
-			elseif Value["Key"] == "Level" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000001000)
-			elseif Value["Key"] == "Experience" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000010000)
-			elseif Value["Key"] == "BuildingCount" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000100000)
-			elseif Value["Key"] == "BuilderHutSlot" then
-				bool_4 = bit32.bor(bool_4, 0b0000000001000000)
-			elseif Value["Key"] == "MapSkin" then
-				bool_4 = bit32.bor(bool_4, 0b0000000010000000)
-			elseif Value["Key"] == "Troops" then
-				bool_4 = bit32.bor(bool_4, 0b0000000100000000)
-			else
-				error("Invalid enumerator")
-			end
-			if Value["Value"] ~= nil then
-				bool_4 = bit32.bor(bool_4, 0b0000001000000000)
-				table.insert(outgoing_inst, Value["Value"])
-			end
-			buffer.writeu16(outgoing_buff, bool_4_pos_1, bool_4)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in List do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireSet = function(Set: { [Player]: any }, Value: ({
-			["Key"]: ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops"),
-			["Value"]: ((unknown)),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
-			local bool_5 = 0
-			local bool_5_pos_1 = alloc(2)
-			if Value["Key"] == "Crystals" then
-				bool_5 = bit32.bor(bool_5, 0b0000000000000001)
-			elseif Value["Key"] == "Aethers" then
-				bool_5 = bit32.bor(bool_5, 0b0000000000000010)
-			elseif Value["Key"] == "Gems" then
-				bool_5 = bit32.bor(bool_5, 0b0000000000000100)
-			elseif Value["Key"] == "Level" then
-				bool_5 = bit32.bor(bool_5, 0b0000000000001000)
-			elseif Value["Key"] == "Experience" then
-				bool_5 = bit32.bor(bool_5, 0b0000000000010000)
-			elseif Value["Key"] == "BuildingCount" then
-				bool_5 = bit32.bor(bool_5, 0b0000000000100000)
-			elseif Value["Key"] == "BuilderHutSlot" then
-				bool_5 = bit32.bor(bool_5, 0b0000000001000000)
-			elseif Value["Key"] == "MapSkin" then
-				bool_5 = bit32.bor(bool_5, 0b0000000010000000)
-			elseif Value["Key"] == "Troops" then
-				bool_5 = bit32.bor(bool_5, 0b0000000100000000)
-			else
-				error("Invalid enumerator")
-			end
-			if Value["Value"] ~= nil then
-				bool_5 = bit32.bor(bool_5, 0b0000001000000000)
-				table.insert(outgoing_inst, Value["Value"])
-			end
-			buffer.writeu16(outgoing_buff, bool_5_pos_1, bool_5)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for player in Set do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-	},
-	PlayerClickCollector = {
-		SetCallback = function(Callback: (Player: Player, Value: ({
-			["CollectorType"]: (string),
-		})) -> ()): () -> ()
-			reliable_events[6] = Callback
-			return function()
-				reliable_events[6] = nil
-			end
-		end,
-	},
-	LoadSnapshot = {
-		Fire = function(Player: Player, Value: ({
-			["Crystals"]: (number),
-			["Aethers"]: (number),
-			["Gems"]: (number),
-			["Level"]: (number),
-			["Experience"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["BuildingCount"]: (number),
-			["BuilderHutSlot"]: (number),
-			["MapSkin"]: (number),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["DoneAt"]: (number),
-			}) }),
-		}))
-			load_player(Player)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Crystals"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Aethers"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Gems"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Level"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Experience"])
-			local len_4 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_4)
-			for i_1 = 1, len_4 do
-				local val_1 = Value["Buildings"][i_1]
-				local len_5 = #val_1["BuildingId"]
-				assert(utf8.len(val_1["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_5)
-				alloc(len_5)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_1["BuildingId"], len_5)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_1["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_1["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_1["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_1["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_1["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_1["LastCollectedTime"])
-			end
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["BuildingCount"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuilderHutSlot"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_6 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_6)
-			for i_2 = 1, len_6 do
-				local val_2 = Value["Troops"][i_2]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_2["UnitEnum"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_2["DoneAt"])
-			end
-			player_map[Player] = save()
-		end,
-		FireAll = function(Value: ({
-			["Crystals"]: (number),
-			["Aethers"]: (number),
-			["Gems"]: (number),
-			["Level"]: (number),
-			["Experience"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["BuildingCount"]: (number),
-			["BuilderHutSlot"]: (number),
-			["MapSkin"]: (number),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["DoneAt"]: (number),
-			}) }),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Crystals"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Aethers"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Gems"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Level"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Experience"])
-			local len_7 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_7)
-			for i_3 = 1, len_7 do
-				local val_3 = Value["Buildings"][i_3]
-				local len_8 = #val_3["BuildingId"]
-				assert(utf8.len(val_3["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_8)
-				alloc(len_8)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_3["BuildingId"], len_8)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_3["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_3["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_3["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_3["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_3["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_3["LastCollectedTime"])
-			end
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["BuildingCount"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuilderHutSlot"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_9 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_9)
-			for i_4 = 1, len_9 do
-				local val_4 = Value["Troops"][i_4]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_4["UnitEnum"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_4["DoneAt"])
-			end
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireExcept = function(Except: Player, Value: ({
-			["Crystals"]: (number),
-			["Aethers"]: (number),
-			["Gems"]: (number),
-			["Level"]: (number),
-			["Experience"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["BuildingCount"]: (number),
-			["BuilderHutSlot"]: (number),
-			["MapSkin"]: (number),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["DoneAt"]: (number),
-			}) }),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Crystals"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Aethers"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Gems"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Level"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Experience"])
-			local len_10 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_10)
-			for i_5 = 1, len_10 do
-				local val_5 = Value["Buildings"][i_5]
-				local len_11 = #val_5["BuildingId"]
-				assert(utf8.len(val_5["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_11)
-				alloc(len_11)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_5["BuildingId"], len_11)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_5["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_5["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_5["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_5["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_5["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_5["LastCollectedTime"])
-			end
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["BuildingCount"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuilderHutSlot"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_12 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_12)
-			for i_6 = 1, len_12 do
-				local val_6 = Value["Troops"][i_6]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_6["UnitEnum"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_6["DoneAt"])
-			end
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				if player ~= Except then
-					load_player(player)
-					alloc(used)
-					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-					player_map[player] = save()
-				end
-			end
-		end,
-		FireList = function(List: { [unknown]: Player }, Value: ({
-			["Crystals"]: (number),
-			["Aethers"]: (number),
-			["Gems"]: (number),
-			["Level"]: (number),
-			["Experience"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["BuildingCount"]: (number),
-			["BuilderHutSlot"]: (number),
-			["MapSkin"]: (number),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["DoneAt"]: (number),
-			}) }),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Crystals"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Aethers"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Gems"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Level"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Experience"])
-			local len_13 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_13)
-			for i_7 = 1, len_13 do
-				local val_7 = Value["Buildings"][i_7]
-				local len_14 = #val_7["BuildingId"]
-				assert(utf8.len(val_7["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_14)
-				alloc(len_14)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_7["BuildingId"], len_14)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_7["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_7["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_7["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_7["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_7["LastCollectedTime"])
-			end
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["BuildingCount"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuilderHutSlot"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_15 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_15)
-			for i_8 = 1, len_15 do
-				local val_8 = Value["Troops"][i_8]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_8["UnitEnum"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_8["DoneAt"])
-			end
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in List do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireSet = function(Set: { [Player]: any }, Value: ({
-			["Crystals"]: (number),
-			["Aethers"]: (number),
-			["Gems"]: (number),
-			["Level"]: (number),
-			["Experience"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["BuildingCount"]: (number),
-			["BuilderHutSlot"]: (number),
-			["MapSkin"]: (number),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["DoneAt"]: (number),
-			}) }),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Crystals"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Aethers"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Gems"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Level"])
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["Experience"])
-			local len_16 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_16)
-			for i_9 = 1, len_16 do
-				local val_9 = Value["Buildings"][i_9]
-				local len_17 = #val_9["BuildingId"]
-				assert(utf8.len(val_9["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_17)
-				alloc(len_17)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_9["BuildingId"], len_17)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_9["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_9["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_9["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_9["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_9["LastCollectedTime"])
-			end
-			alloc(4)
-			buffer.writeu32(outgoing_buff, outgoing_apos, Value["BuildingCount"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuilderHutSlot"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_18 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_18)
-			for i_10 = 1, len_18 do
-				local val_10 = Value["Troops"][i_10]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_10["UnitEnum"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_10["DoneAt"])
-			end
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for player in Set do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-	},
-	FoundRaid = {
-		Fire = function(Player: Player, Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["TroopCount"]: (number),
-				["TroopLevel"]: (number),
-			}) }),
-			["IsPractice"]: (boolean),
-		}))
-			load_player(Player)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			local bool_6 = 0
-			local bool_6_pos_1 = alloc(1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_19 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_19)
-			for i_11 = 1, len_19 do
-				local val_11 = Value["Buildings"][i_11]
-				local len_20 = #val_11["BuildingId"]
-				assert(utf8.len(val_11["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_20)
-				alloc(len_20)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_11["BuildingId"], len_20)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_11["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_11["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_11["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_11["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_11["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_11["LastCollectedTime"])
-			end
-			local len_21 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_21)
-			for i_12 = 1, len_21 do
-				local val_12 = Value["Troops"][i_12]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_12["UnitEnum"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_12["TroopCount"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_12["TroopLevel"])
-			end
-			if Value["IsPractice"] then
-				bool_6 = bit32.bor(bool_6, 0b0000000000000001)
-			end
-			buffer.writeu8(outgoing_buff, bool_6_pos_1, bool_6)
-			player_map[Player] = save()
-		end,
-		FireAll = function(Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["TroopCount"]: (number),
-				["TroopLevel"]: (number),
-			}) }),
-			["IsPractice"]: (boolean),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			local bool_7 = 0
-			local bool_7_pos_1 = alloc(1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_22 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_22)
-			for i_13 = 1, len_22 do
-				local val_13 = Value["Buildings"][i_13]
-				local len_23 = #val_13["BuildingId"]
-				assert(utf8.len(val_13["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_23)
-				alloc(len_23)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_13["BuildingId"], len_23)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_13["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_13["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_13["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_13["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_13["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_13["LastCollectedTime"])
-			end
-			local len_24 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_24)
-			for i_14 = 1, len_24 do
-				local val_14 = Value["Troops"][i_14]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_14["UnitEnum"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_14["TroopCount"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_14["TroopLevel"])
-			end
-			if Value["IsPractice"] then
-				bool_7 = bit32.bor(bool_7, 0b0000000000000001)
-			end
-			buffer.writeu8(outgoing_buff, bool_7_pos_1, bool_7)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireExcept = function(Except: Player, Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["TroopCount"]: (number),
-				["TroopLevel"]: (number),
-			}) }),
-			["IsPractice"]: (boolean),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			local bool_8 = 0
-			local bool_8_pos_1 = alloc(1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_25 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_25)
-			for i_15 = 1, len_25 do
-				local val_15 = Value["Buildings"][i_15]
-				local len_26 = #val_15["BuildingId"]
-				assert(utf8.len(val_15["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_26)
-				alloc(len_26)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_15["BuildingId"], len_26)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_15["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_15["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_15["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_15["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_15["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_15["LastCollectedTime"])
-			end
-			local len_27 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_27)
-			for i_16 = 1, len_27 do
-				local val_16 = Value["Troops"][i_16]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_16["UnitEnum"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_16["TroopCount"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_16["TroopLevel"])
-			end
-			if Value["IsPractice"] then
-				bool_8 = bit32.bor(bool_8, 0b0000000000000001)
-			end
-			buffer.writeu8(outgoing_buff, bool_8_pos_1, bool_8)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				if player ~= Except then
-					load_player(player)
-					alloc(used)
-					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-					player_map[player] = save()
-				end
-			end
-		end,
-		FireList = function(List: { [unknown]: Player }, Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["TroopCount"]: (number),
-				["TroopLevel"]: (number),
-			}) }),
-			["IsPractice"]: (boolean),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			local bool_9 = 0
-			local bool_9_pos_1 = alloc(1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_28 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_28)
-			for i_17 = 1, len_28 do
-				local val_17 = Value["Buildings"][i_17]
-				local len_29 = #val_17["BuildingId"]
-				assert(utf8.len(val_17["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_29)
-				alloc(len_29)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_17["BuildingId"], len_29)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_17["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_17["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_17["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_17["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_17["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_17["LastCollectedTime"])
-			end
-			local len_30 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_30)
-			for i_18 = 1, len_30 do
-				local val_18 = Value["Troops"][i_18]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_18["UnitEnum"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_18["TroopCount"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_18["TroopLevel"])
-			end
-			if Value["IsPractice"] then
-				bool_9 = bit32.bor(bool_9, 0b0000000000000001)
-			end
-			buffer.writeu8(outgoing_buff, bool_9_pos_1, bool_9)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in List do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireSet = function(Set: { [Player]: any }, Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["TroopCount"]: (number),
-				["TroopLevel"]: (number),
-			}) }),
-			["IsPractice"]: (boolean),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			local bool_10 = 0
-			local bool_10_pos_1 = alloc(1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["MapSkin"])
-			local len_31 = #Value["Buildings"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_31)
-			for i_19 = 1, len_31 do
-				local val_19 = Value["Buildings"][i_19]
-				local len_32 = #val_19["BuildingId"]
-				assert(utf8.len(val_19["BuildingId"]) ~= nil, "value is not valid utf-8")
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, len_32)
-				alloc(len_32)
-				buffer.writestring(outgoing_buff, outgoing_apos, val_19["BuildingId"], len_32)
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_19["Gridx"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_19["Gridz"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_19["BuildingEnum"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_19["BuildingLevel"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_19["EndTime"])
-				alloc(4)
-				buffer.writeu32(outgoing_buff, outgoing_apos, val_19["LastCollectedTime"])
-			end
-			local len_33 = #Value["Troops"]
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_33)
-			for i_20 = 1, len_33 do
-				local val_20 = Value["Troops"][i_20]
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_20["UnitEnum"])
-				alloc(2)
-				buffer.writeu16(outgoing_buff, outgoing_apos, val_20["TroopCount"])
-				alloc(1)
-				buffer.writeu8(outgoing_buff, outgoing_apos, val_20["TroopLevel"])
-			end
-			if Value["IsPractice"] then
-				bool_10 = bit32.bor(bool_10, 0b0000000000000001)
-			end
-			buffer.writeu8(outgoing_buff, bool_10_pos_1, bool_10)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for player in Set do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-	},
-	DeployTroop = {
-		SetCallback = function(Callback: (Player: Player, Value: ({
-			["UnitEnum"]: (number),
-			["Gridx"]: (number),
-			["Gridz"]: (number),
-			["Tick"]: (number),
 		})) -> ()): () -> ()
 			reliable_events[2] = Callback
 			return function()
@@ -1574,9 +462,62 @@ local returns = {
 			end
 		end,
 	},
-	ConstructionComplete = {
+	C2S_TRAIN_TROOP = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
-			["BuildingId"]: (string),
+			["UnitEnum"]: (number),
+		})) -> ()): () -> ()
+			reliable_events[5] = Callback
+			return function()
+				reliable_events[5] = nil
+			end
+		end,
+	},
+	C2S_REQUEST_FINDING_RAID = {
+		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
+			reliable_events[6] = Callback
+			return function()
+				reliable_events[6] = nil
+			end
+		end,
+	},
+	C2S_RAID_ENDED = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["Tick"]: (number),
+		})) -> ()): () -> ()
+			reliable_events[8] = Callback
+			return function()
+				reliable_events[8] = nil
+			end
+		end,
+	},
+	C2S_PLAYER_REQUEST_PLACE = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["Gridx"]: (number),
+			["Gridz"]: (number),
+			["BuildingEnum"]: (number),
+		})) -> ()): () -> ()
+			reliable_events[1] = Callback
+			return function()
+				reliable_events[1] = nil
+			end
+		end,
+	},
+	C2S_PLAYER_CLICK_COLLECTOR = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["CollectorType"]: (string),
+		})) -> ()): () -> ()
+			reliable_events[4] = Callback
+			return function()
+				reliable_events[4] = nil
+			end
+		end,
+	},
+	C2S_DEPLOY_TROOP = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["UnitEnum"]: (number),
+			["Gridx"]: (number),
+			["Gridz"]: (number),
+			["Tick"]: (number),
 		})) -> ()): () -> ()
 			reliable_events[7] = Callback
 			return function()
@@ -1584,113 +525,21 @@ local returns = {
 			end
 		end,
 	},
-	ClientReady = {
+	C2S_CLIENT_READY = {
 		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
-			reliable_events[5] = Callback
+			reliable_events[0] = Callback
 			return function()
-				reliable_events[5] = nil
+				reliable_events[0] = nil
 			end
 		end,
 	},
-	AssingZoneOwner = {
-		Fire = function(Player: Player, Value: ({
-			["FolderName"]: (string),
-		}))
-			load_player(Player)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_34 = #Value["FolderName"]
-			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_34)
-			alloc(len_34)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_34)
-			player_map[Player] = save()
-		end,
-		FireAll = function(Value: ({
-			["FolderName"]: (string),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_35 = #Value["FolderName"]
-			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_35)
-			alloc(len_35)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_35)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireExcept = function(Except: Player, Value: ({
-			["FolderName"]: (string),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_36 = #Value["FolderName"]
-			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_36)
-			alloc(len_36)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_36)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				if player ~= Except then
-					load_player(player)
-					alloc(used)
-					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-					player_map[player] = save()
-				end
-			end
-		end,
-		FireList = function(List: { [unknown]: Player }, Value: ({
-			["FolderName"]: (string),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_37 = #Value["FolderName"]
-			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_37)
-			alloc(len_37)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_37)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in List do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
-		end,
-		FireSet = function(Set: { [Player]: any }, Value: ({
-			["FolderName"]: (string),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local len_38 = #Value["FolderName"]
-			assert(utf8.len(Value["FolderName"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_38)
-			alloc(len_38)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["FolderName"], len_38)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for player in Set do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
+	C2S_BUILDING_CONSTRUCTION_COMPLETE = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["BuildingId"]: (string),
+		})) -> ()): () -> ()
+			reliable_events[3] = Callback
+			return function()
+				reliable_events[3] = nil
 			end
 		end,
 	},

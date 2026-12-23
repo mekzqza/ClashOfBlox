@@ -19,15 +19,8 @@ local guard = IdempotentGuard.new("BattleService")
 
 export type TroopEntry = { UnitEnum: number, TroopCount: number, TroopLevel: number }
 
-export type BuildingEntry = {
-	BuildingId: string,
-	Gridx: number,
-	Gridz: number,
-	BuildingEnum: number,
-	BuildingLevel: number,
-	EndTime: number,
-	LastCollectedTime: number,
-}
+-- รูปแบบเดียวกับในเซฟ: { Gridx, Gridz, BuildingEnum, BuildingLevel, EndTime, LastCollectedTime }
+export type BuildingRecord = { number }
 
 export type MatchData = {
 	State: Simulation.State, -- ฐาน ณ ตอนที่ส่งให้ client เจ้าของย้ายตึกทีหลังไม่มีผล
@@ -78,22 +71,15 @@ end
 
 function BattleService:RegisterMatch(
 	player: Player,
-	buildings: { BuildingEntry },
+	buildings: { [string]: BuildingRecord },
 	troops: { TroopEntry },
 	isPractice: boolean
 )
 	local buildingStates: { Simulation.BuildingState } = {}
-	for _, entry in buildings do
+	for buildingId, record in buildings do
 		-- nil = ตึกที่ยังสร้างไม่เสร็จ ฝั่ง client ก็ข้ามเหมือนกัน
-		local building = Simulation.RegisterBuilding(
-			entry.BuildingId,
-			entry.Gridx,
-			entry.Gridz,
-			entry.BuildingEnum,
-			entry.BuildingLevel,
-			entry.EndTime,
-			entry.LastCollectedTime
-		)
+		local building =
+			Simulation.RegisterBuilding(buildingId, record[1], record[2], record[3], record[4], record[5], record[6])
 		if building then
 			table.insert(buildingStates, building)
 		end
@@ -221,11 +207,11 @@ function BattleService:Start()
 		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.IsPractice)
 	end)
 
-	EventBus:On(Events.LOCAL_PLAYER_DEPLOY_TROOP, function(data)
+	EventBus:On(Events.C2S_DEPLOY_TROOP, function(data)
 		self:DeployTroop(data.Player, data.UnitEnum, data.Gridx, data.Gridz, data.Tick)
 	end)
 
-	EventBus:On(Events.LOCAL_PLAYER_RAID_END, function(data)
+	EventBus:On(Events.C2S_RAID_ENDED, function(data)
 		self:EndRaid(data.Player, data.Tick)
 	end)
 

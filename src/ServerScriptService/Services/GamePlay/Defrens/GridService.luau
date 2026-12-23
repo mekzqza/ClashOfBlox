@@ -90,7 +90,7 @@ function GridService:_updateOccupy(position: Vector3, occupied: boolean)
 		position = position,
 		occupied = occupied,
 	}
-	EventBus:Emit(Events.S2C_GRIDCELL_UPDATE, data)
+	EventBus:Emit(Events.LOCAL_GRIDCELL_UPDATE, data)
 end
 
 function GridService:OccupyCell(folderName: string, position: Vector3)
@@ -156,7 +156,8 @@ function GridService:Start()
 	--[[
 	    Inproduction User SnapShotService
 	]]
-	EventBus:On(Events.LOCAL_CLIENT_READY, function(player: Player)
+	EventBus:On(Events.C2S_CLIENT_READY, function(request)
+		local player: Player = request.Player
 		for folderName, data in pairs(self._GridStore) do
 			if not data.owner then
 				self:_AssignOwner(folderName, player)

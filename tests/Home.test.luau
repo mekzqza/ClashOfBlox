@@ -22,7 +22,7 @@ end
 
 -- ข้อความวางตึกที่ผู้เล่นโกงส่งเอง
 local function forgePlace(me, gridX: number, gridZ: number, buildingEnum: number)
-	me:forge("PlayerRequestPalceBulidings", {
+	me:forge("C2S_PLAYER_REQUEST_PLACE", {
 		Gridx = gridX,
 		Gridz = gridZ,
 		BuildingEnum = buildingEnum,
@@ -31,7 +31,7 @@ local function forgePlace(me, gridX: number, gridZ: number, buildingEnum: number
 end
 
 local function forgeMove(me, buildingId: string, gridX: number, gridZ: number)
-	me:forge("UpdateBuildingPosition", {
+	me:forge("C2S_UPDATE_BUILDING_POSITION", {
 		BuildingId = buildingId,
 		Gridx = gridX,
 		Gridz = gridZ,

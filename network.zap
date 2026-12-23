@@ -1,64 +1,18 @@
 opt server_output = "src/ServerScriptService/Services/Core/ZapServer.lua"
 opt client_output = "src/ReplicatedStorage/Shared/ZapClient.lua"
 
-type BuildingEntry = struct {
-    BuildingId: string.utf8,
-    Gridx: u16,
-    Gridz: u16,
+-- ชื่อ event ในไฟล์นี้ต้องตรงกับใน Events.luau: ตัวจัดการทั้งสองฝั่งจับคู่กันจากชื่อ
 
-    BuildingEnum: u8,
-    BuildingLevel: u8,
-    EndTime: u32,
-    LastCollectedTime : u32,
-}
+-- ── ผู้เล่น → server ─────────────────────────────────────────────
+-- ระบุชนิดของทุกช่อง: Zap ทิ้งข้อความที่ผิดรูปให้ก่อนถึง service
 
-type DataKey = enum {
-    Crystals,
-    Aethers,
-    Gems,
-    Level,
-    Experience,
-    BuildingCount,
-    BuilderHutSlot,
-    MapSkin,
-    Troops
-}
-
-type CollectorData = struct {
-   Timestamp: u32,
-    ProductionRate: u32,
-    Capacity: u32,
-}
-
-type Collector = struct {
-    CrystalCollector: CollectorData,
-    AetherCollector: CollectorData,
-}
-
-type TrainedTroop = struct {
-    UnitEnum: u8,
-    DoneAt: u32,
-}
-
-event LoadSnapshot = {
-    from: Server,
+event C2S_CLIENT_READY = {
+    from: Client,
     type: Reliable,
     call: SingleAsync,
-    data: struct {
-        Crystals: u32,
-        Aethers: u32,
-        Gems: u32,
-        Level: u32,
-        Experience: u32,
-        Buildings: BuildingEntry[],
-        BuildingCount: u32,
-        BuilderHutSlot: u8,
-        MapSkin: u8,
-        Troops: TrainedTroop[],
-    }
 }
 
-event PlayerRequestPalceBulidings = {
+event C2S_PLAYER_REQUEST_PLACE = {
     from: Client,
     type: Reliable,
     call: SingleAsync,
@@ -66,17 +20,39 @@ event PlayerRequestPalceBulidings = {
         Gridx: u16,
         Gridz: u16,
         BuildingEnum: u8,
-        Position: Vector3
     }
 }
 
-type TroopEntry = struct {
-    UnitEnum: u8,
-    TroopCount: u16,
-    TroopLevel: u8,
+event C2S_UPDATE_BUILDING_POSITION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        BuildingId: string.utf8,
+        Gridx: u16,
+        Gridz: u16,
+    }
 }
 
-event TrainTroop = {
+event C2S_BUILDING_CONSTRUCTION_COMPLETE = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        BuildingId: string.utf8,
+    }
+}
+
+event C2S_PLAYER_CLICK_COLLECTOR = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        CollectorType: string.utf8,
+    }
+}
+
+event C2S_TRAIN_TROOP = {
     from: Client,
     type: Reliable,
     call: SingleAsync,
@@ -85,19 +61,13 @@ event TrainTroop = {
     }
 }
 
-event FoundRaid = {
-    from: Server,
+event C2S_REQUEST_FINDING_RAID = {
+    from: Client,
     type: Reliable,
     call: SingleAsync,
-    data: struct {
-        MapSkin: u8,
-        Buildings: BuildingEntry[],
-        Troops: TroopEntry[],
-        IsPractice: boolean,
-    }
 }
 
-event DeployTroop = {
+event C2S_DEPLOY_TROOP = {
     from: Client,
     type: Reliable,
     call: SingleAsync,
@@ -109,7 +79,7 @@ event DeployTroop = {
     }
 }
 
-event RaidEnded = {
+event C2S_RAID_ENDED = {
     from: Client,
     type: Reliable,
     call: SingleAsync,
@@ -118,73 +88,15 @@ event RaidEnded = {
     }
 }
 
-event PlayerRquestRaid = {
-    from: Client,
-    type: Reliable,
-    call: SingleAsync,
-}
+-- ── server → ผู้เล่น ─────────────────────────────────────────────
+-- Events.S2C_* ทุกตัวใช้ช่องนี้ร่วมกัน เพิ่มข้อความใหม่จึงไม่ต้องแก้ไฟล์นี้
 
-event PlayersCreateBuilding = {
-    from: Server,
-    type: Reliable,
-    call: ManyAsync,
-    data: struct {
-        BuildingTypeEnum: u8,
-        Position: Vector3
-    }
-}
-
-event AssingZoneOwner = {
+event ServerMessage = {
     from: Server,
     type: Reliable,
     call: SingleAsync,
     data: struct {
-        FolderName:string.utf8 ,
-    }
-}
-
-event ClientReady = {
-    from: Client,
-    type: Reliable,
-    call: SingleAsync,
-}
-
-event PlayerDataUpdate = {
-    from: Server,
-    type: Reliable,
-    call: ManyAsync,
-    data: struct {
-        Key: DataKey,
-        Value: unknown
-    }
-}
-
-event PlayerClickCollector = {
-    from: Client,
-    type: Reliable,
-    call: SingleAsync,
-    data: struct {
-        CollectorType: string.utf8,
-    }
-}
-
-event ConstructionComplete = {
-    from:Client,
-    type: Reliable,
-    call: SingleAsync,
-    data: struct {
-    BuildingId: string.utf8,
-    }
-}
-
-event UpdateBuildingPosition = {
-    from: Client,
-    type: Reliable,
-    call: SingleAsync,
-    data: struct {
-        BuildingId: string.utf8,
-        Gridx: u16,
-        Gridz: u16,
-        Position: Vector3
+        Event: string.utf8,
+        Data: unknown,
     }
 }

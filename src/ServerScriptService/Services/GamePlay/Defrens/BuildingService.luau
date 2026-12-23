@@ -237,21 +237,7 @@ function BuildingService:_RegisterBuildingCache(
 	}
 end
 
-function BuildingService:_BroadCastBuilding(player: Player, buildingEnum: number, position: Vector3)
-	EventBus:Emit(Events.S2C_CREATE_BUILDING, {
-		Player = player,
-		BuildingEnum = buildingEnum,
-		Position = position,
-	})
-end
-
-function BuildingService:_PlaceBuilding(
-	player: Player,
-	gridx: number,
-	gridz: number,
-	buildingEnum: number,
-	position: Vector3
-)
+function BuildingService:_PlaceBuilding(player: Player, gridx: number, gridz: number, buildingEnum: number)
 	local playerData = self._PlayerDataService:GetAll(player)
 	if not playerData then
 		warn(`[BuildingService] Player data not found for player: {player.Name}`)
@@ -311,8 +297,6 @@ function BuildingService:_PlaceBuilding(
 		endtime,
 		lastCollectedTime
 	)
-
-	-- self:_BroadCastBuilding(player, buildingEnum, position)
 end
 
 function BuildingService:_UpdateBuilding() end
@@ -391,15 +375,15 @@ function BuildingService:Start()
 			end)
 	end)
 
-	EventBus:On(Events.LOCAL_PLAYER_REQUIRE_PLACE, function(data)
-		self:_PlaceBuilding(data.Player, data.Gridx, data.Gridz, data.BuildingEnum, data.Position)
+	EventBus:On(Events.C2S_PLAYER_REQUEST_PLACE, function(data)
+		self:_PlaceBuilding(data.Player, data.Gridx, data.Gridz, data.BuildingEnum)
 	end)
 
-	EventBus:On(Events.LOCAL_UPDATE_BUILDING_POSITION, function(data)
+	EventBus:On(Events.C2S_UPDATE_BUILDING_POSITION, function(data)
 		self:_buildingChanges(data.Player, data.BuildingId, data.Gridx, data.Gridz)
 	end)
 
-	EventBus:On(Events.LOCAL_BUILDING_CONSTRUCTION_COMPLETE, function(data)
+	EventBus:On(Events.C2S_BUILDING_CONSTRUCTION_COMPLETE, function(data)
 		local player = data.Player
 		local buildingId = data.BuildingId
 		local sucess = self:_IsbuilgIsComplete(player, buildingId)

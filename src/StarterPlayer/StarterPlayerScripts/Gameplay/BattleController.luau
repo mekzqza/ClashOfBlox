@@ -419,7 +419,7 @@ function BattleController:Init()
 end
 
 function BattleController:Start()
-	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function(data)
+	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
 		if not data then
 			warn("[BattleController] No player data received (timeout)")
 			return

@@ -101,12 +101,11 @@ function BuildingController:ShowAllBuilding()
 	self._BuildingFolder.Parent = self._PlayerFolder
 end
 
-function BuildingController:_syncToserver(buildingId: string, gridx: number, gridz: number, position: Vector3)
+function BuildingController:_syncToserver(buildingId: string, gridx: number, gridz: number)
 	EventBus:Emit(Events.C2S_UPDATE_BUILDING_POSITION, {
 		BuildingId = buildingId,
 		Gridx = gridx,
 		Gridz = gridz,
-		Position = position,
 	})
 end
 
@@ -192,12 +191,11 @@ function BuildingController:_ensureRuntimeChecker()
 	end)
 end
 
-function BuildingController:_requestPlaceBuilding(gridx: number, gridz: number, buildingEnum: number, position: Vector3)
+function BuildingController:_requestPlaceBuilding(gridx: number, gridz: number, buildingEnum: number)
 	EventBus:Emit(Events.C2S_PLAYER_REQUEST_PLACE, {
 		Gridx = gridx,
 		Gridz = gridz,
 		BuildingEnum = buildingEnum,
-		Position = position,
 	})
 end
 
@@ -540,7 +538,7 @@ function BuildingController:_confirmPlacement()
 	model.PrimaryPart = footPrint
 	model.Parent = self._BuildingFolder
 
-	self:_requestPlaceBuilding(startX, startZ, buildingEnum, snapPos)
+	self:_requestPlaceBuilding(startX, startZ, buildingEnum)
 	-- หักในเครื่องทันที กันกดสร้างหลังถัดไปด้วยเงินก้อนเดิม; server จะส่งยอดจริงตามมา
 	self._PlayerDataController:Set(cost.Resource, balance - cost.Amount)
 	self._GridController:occupyCell(snapPos, dimension.Length, dimension.Width)
@@ -845,7 +843,7 @@ function BuildingController:_confirmMove()
 	self._GridController:freeCell(session.oldPosition, session.dimension.Length, session.dimension.Width)
 	self._GridController:occupyCell(newsnapPos, session.dimension.Length, session.dimension.Width)
 
-	self:_syncToserver(session.buildingId, startX, startZ, newsnapPos)
+	self:_syncToserver(session.buildingId, startX, startZ)
 
 	if session.FootPrintTexture then
 		session.FootPrintTexture.Color3 = CONFIG.DEFAULT_FOOTPRINT_COLOR
@@ -981,7 +979,7 @@ function BuildingController:Start()
 			return
 		end
 
-		local buildings = data.Buildings
+		local buildings = data.PlayerBuildings
 		if not buildings then
 			warn("[BuildingController] No building data found for player")
 			return

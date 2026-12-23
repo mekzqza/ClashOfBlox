@@ -189,7 +189,7 @@ function GridController:WaitForGridPartReady(timeout: number?): any
 end
 
 function GridController:Start()
-	EventBus:On(Events.LOCAL_ASSING_ZONE_OWNER, function(data)
+	EventBus:On(Events.S2C_ASSING_ZONE_OWNER, function(data)
 		self._PlayerFolder = self._Structure:WaitForChild(data.FolderName, 30)
 		if not self._PlayerFolder or not self._PlayerFolder:IsA("Folder") then
 			warn(`[GridController] Player folder not found for folder: {data.FolderName}`)
