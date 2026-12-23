@@ -110,7 +110,9 @@ testkit.test("ตึกพังหมด = จบ แม้ทหารยั�
 	local mine = building("m", MINE, 10, 10)
 	local state = newState({ mine }, { goblin("u", 13, 10) }, 5)
 	testkit.isNil(Simulation.GetEndReason(state))
-	run(state, 40) -- Hp 400 / 10 ต่อ tick
+	run(state, 390)
+	testkit.eq(mine.Hp, 10, "Goblin ตีวินาทีละ 10")
+	run(state, 1)
 	testkit.eq(mine.Hp, 0)
 	testkit.eq(Simulation.GetEndReason(state), "AllDestroyed")
 end)
@@ -141,9 +143,9 @@ testkit.test("ฐานเปล่าไม่นับว่าชนะ", fun
 	testkit.eq(result.Stars, 0)
 end)
 
-testkit.test("หมดเวลาที่ tick 200 พอดี", function()
+testkit.test("หมดเวลาที่ MATCH_TICKS พอดี", function()
 	local state = newState({ building("m", MINE, 10, 10) }, {})
-	run(state, 199)
+	run(state, Simulation.MATCH_TICKS - 1)
 	testkit.isNil(Simulation.GetEndReason(state))
 	run(state, 1)
 	testkit.eq(Simulation.GetEndReason(state), "TimeUp")
@@ -309,9 +311,8 @@ testkit.test(
 	"ทหารที่เดินอยู่แล้วเปลี่ยนไปใช้ทางใหม่เมื่อตึกพัง",
 	function()
 		local mine = building("m", MINE, 10, 10)
-		mine.Hp = 30
+		mine.Hp = 10
 		local state = newState({ mine, building("n", NEXUS, 20, 10) }, {})
-		Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 11, GridZ = 9 }) -- ตีตึกพังที่ tick 3
 		local walker = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 5, GridZ = 11 })
 		walker.TargetId = "n"
 		run(state, 2)
@@ -319,6 +320,7 @@ testkit.test(
 			state.FlowFields.n,
 			"ต้องมีเส้นทางเดิมก่อนตึกพัง"
 		)
+		Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 11, GridZ = 9 }) -- ตีทีเดียวพัง
 		run(state, 10)
 		testkit.eq(mine.Hp, 0)
 		local pos = walker.Position -- ซากตึกคือช่อง 10-12; ทางเดิมอ้อมไปแถว 13

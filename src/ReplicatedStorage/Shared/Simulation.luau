@@ -120,7 +120,7 @@ Simulation.EVENT = {
 }
 
 Simulation.TICKS_PER_SECOND = 10
-Simulation.MATCH_TICKS = 200 -- 20 วินาที
+Simulation.MATCH_TICKS = 1200 -- 2 นาที
 
 -- ขอบสนามที่ unit เดินได้ (ช่อง)
 local BOUNDS: Pathfinding.Bounds = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 }

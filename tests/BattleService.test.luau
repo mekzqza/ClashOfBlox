@@ -9,6 +9,7 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local GOBLIN, BARBARIAN, MINE = 1, 2, 10
+local FULL_TIME = 1200 -- tick ของแมตช์เต็มเวลา
 local PLAYER: any = { Name = "tester" }
 
 local function setup(): any
@@ -82,8 +83,8 @@ testkit.test(
 		local service = setup()
 		local match = startRaid(service)
 		service:DeployTroop(PLAYER, GOBLIN, 5, 5, 0)
-		service:EndRaid(PLAYER, 200)
-		testkit.ok(match.EndTick < 200, `อ้างได้ถึง tick {match.EndTick}`)
+		service:EndRaid(PLAYER, FULL_TIME)
+		testkit.ok(match.EndTick < FULL_TIME, `อ้างได้ถึง tick {match.EndTick}`)
 		service:DeployTroop(PLAYER, GOBLIN, 5, 5, 1)
 		testkit.eq(#match.Deployments, 1)
 	end
@@ -95,20 +96,20 @@ testkit.test(
 		local service = setup()
 		local match = startRaid(service)
 		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0) -- ติดกับ mine ตีได้เลย
-		match.StartTime -= 20
-		service:EndRaid(PLAYER, 200)
+		match.StartTime -= FULL_TIME / 10
+		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(match.Result.Reason, "AllDestroyed")
 		testkit.eq(match.Result.Stars, 3)
 		testkit.eq(service.paid.Crystals, 300)
 		testkit.eq(service.paid.Aethers, 300)
-		service:EndRaid(PLAYER, 200)
+		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(service.paid.Crystals, 300, "จ่ายครั้งเดียวต่อ raid")
 
 		match = startRaid(service)
 		match.NotBefore = 0
 		service:DeployTroop(PLAYER, GOBLIN, 11, 11, 0) -- บนตัวตึก: ข้าม
-		match.StartTime -= 20
-		service:EndRaid(PLAYER, 200)
+		match.StartTime -= FULL_TIME / 10
+		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(match.Result.Stars, 0)
 		testkit.eq(match.Result.DestroyedPercent, 0)
 		testkit.eq(service.paid.Crystals, 300, "0 ดาว = ไม่ได้อะไร")
@@ -119,8 +120,8 @@ testkit.test("ซ้อมได้ดาว แต่ไม่ได้รา�
 	local service = setup()
 	local match = startRaid(service, true)
 	service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
-	match.StartTime -= 20
-	service:EndRaid(PLAYER, 200)
+	match.StartTime -= FULL_TIME / 10
+	service:EndRaid(PLAYER, FULL_TIME)
 	testkit.eq(match.Result.Stars, 3)
 	testkit.eq(service.paid.Crystals, 0)
 	testkit.eq(service.used, 0, "ซ้อมไม่เสียทหาร")
@@ -150,7 +151,7 @@ testkit.test("ยิง raid รัวๆ ไม่ได้รางวัล�
 	for _ = 1, 20 do
 		local match = startRaid(service)
 		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
-		service:EndRaid(PLAYER, 200)
+		service:EndRaid(PLAYER, FULL_TIME)
 		ticks += match.EndTick or 0
 		service:RegisterMatch(PLAYER, {}, {}, false)
 		service:EndRaid(PLAYER, 0) -- แวะดูฐานคั่น ต้องไม่ล้างคิวเวลา
