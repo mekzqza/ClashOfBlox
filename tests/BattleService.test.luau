@@ -73,6 +73,26 @@ testkit.test(
 	end
 )
 
+testkit.test(
+	"จบแล้ว server คิดผลเองจากทหารที่วางจริง",
+	function()
+		local service = setup()
+		local match = startRaid(service)
+		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0) -- ติดกับ mine ตีได้เลย
+		match.StartTime -= 20
+		service:EndRaid(PLAYER, 200)
+		testkit.eq(match.Result.Reason, "AllDestroyed")
+		testkit.eq(match.Result.Stars, 3)
+
+		match = startRaid(service)
+		service:DeployTroop(PLAYER, GOBLIN, 11, 11, 0) -- บนตัวตึก: ข้าม
+		match.StartTime -= 20
+		service:EndRaid(PLAYER, 200)
+		testkit.eq(match.Result.Stars, 0)
+		testkit.eq(match.Result.DestroyedPercent, 0)
+	end
+)
+
 testkit.test("แค่ดูฐานแล้วออก = ไม่มีการรบค้าง", function()
 	local service = setup()
 	startRaid(service)

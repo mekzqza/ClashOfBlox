@@ -33,11 +33,13 @@ export type MatchData = {
 	Deployments: { Simulation.Deployment },
 	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
 	EndTick: number?, -- nil = ยังรบอยู่
+	Result: Simulation.Result?, -- ผลที่ server คิดเอง; nil = ยังคิดไม่เสร็จ
 }
 
 local CONFIG = {
 	-- เน็ตกระตุกตอนวางตัวแรกทำให้ตัวถัดๆ ไปดูเหมือนมาก่อนเวลา ปรับขึ้นถ้าผู้เล่นปกติโดนปฏิเสธ
 	EARLY_SECONDS = 3,
+	REPLAY_BUDGET = 0.004, -- วินาทีต่อเฟรมที่ยอมให้การเล่นซ้ำใช้
 }
 
 local BattleService = {}
@@ -118,6 +120,17 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 	})
 end
 
+-- เล่นซ้ำทั้งแมตช์ โดยแบ่งทำหลายเฟรม server จะได้ไม่ค้าง
+local function replay(match: MatchData, endTick: number): Simulation.Result
+	local frameStart = os.clock()
+	return Simulation.runMathc(match.State, match.Deployments, endTick, function()
+		if os.clock() - frameStart >= CONFIG.REPLAY_BUDGET then
+			task.wait()
+			frameStart = os.clock()
+		end
+	end)
+end
+
 function BattleService:EndRaid(player: Player, tick: number)
 	local match: MatchData? = self._PlayerInmatch[player]
 	if not match or match.EndTick then
@@ -130,8 +143,12 @@ function BattleService:EndRaid(player: Player, tick: number)
 
 	local endTick = math.clamp(tick, lastDeployTick(match), latestTick(match))
 	match.EndTick = endTick
-	print(`[BattleService] {player.Name} raid ended at tick {endTick} with {#match.Deployments} troops deployed`)
-	-- @TODO ขั้นต่อไป: เล่นซ้ำด้วย Simulation.runMathc แล้วจ่ายรางวัลจากผลที่ server คิดเอง
+	local result = replay(match, endTick)
+	match.Result = result
+	print(
+		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
+	)
+	-- @TODO ขั้นต่อไป: จ่ายรางวัลจาก result นี้ (replay ใช้หลายเฟรม ผู้เล่นอาจออกไปแล้ว)
 end
 
 function BattleService:Init()
