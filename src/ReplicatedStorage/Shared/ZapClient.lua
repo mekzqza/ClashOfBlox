@@ -132,47 +132,35 @@ if not RunService:IsRunning() then
 	local noop = function() end
 	return table.freeze({
 		SendEvents = noop,
-		UpdateBuildingPosition = table.freeze({
-			Fire = noop
-		}),
-		TrainTroop = table.freeze({
-			Fire = noop
-		}),
-		RaidEnded = table.freeze({
-			Fire = noop
-		}),
-		PlayersCreateBuilding = table.freeze({
-			On = noop
-		}),
-		PlayerRquestRaid = table.freeze({
-			Fire = noop
-		}),
-		PlayerRequestPalceBulidings = table.freeze({
-			Fire = noop
-		}),
-		PlayerDataUpdate = table.freeze({
-			On = noop
-		}),
-		PlayerClickCollector = table.freeze({
-			Fire = noop
-		}),
-		LoadSnapshot = table.freeze({
+		ServerMessage = table.freeze({
 			SetCallback = noop
 		}),
-		FoundRaid = table.freeze({
-			SetCallback = noop
-		}),
-		DeployTroop = table.freeze({
+		C2S_UPDATE_BUILDING_POSITION = table.freeze({
 			Fire = noop
 		}),
-		ConstructionComplete = table.freeze({
+		C2S_TRAIN_TROOP = table.freeze({
 			Fire = noop
 		}),
-		ClientReady = table.freeze({
+		C2S_REQUEST_FINDING_RAID = table.freeze({
 			Fire = noop
 		}),
-		AssingZoneOwner = table.freeze({
-			SetCallback = noop
+		C2S_RAID_ENDED = table.freeze({
+			Fire = noop
+		}),
+		C2S_PLAYER_REQUEST_PLACE = table.freeze({
+			Fire = noop
+		}),
+		C2S_PLAYER_CLICK_COLLECTOR = table.freeze({
+			Fire = noop
+		}),
+		C2S_DEPLOY_TROOP = table.freeze({
+			Fire = noop
+		}),
+		C2S_CLIENT_READY = table.freeze({
+			Fire = noop
+		}),
+		C2S_BUILDING_CONSTRUCTION_COMPLETE = table.freeze({
+			Fire = noop
 		}),
 	}) :: Events
 end
@@ -181,42 +169,6 @@ local remotes = ReplicatedStorage:WaitForChild("ZAP")
 local reliable = remotes:WaitForChild("ZAP_RELIABLE")
 assert(reliable:IsA("RemoteEvent"), "Expected ZAP_RELIABLE to be a RemoteEvent")
 
-export type BuildingEntry = ({
-	["BuildingId"]: (string),
-	["Gridx"]: (number),
-	["Gridz"]: (number),
-	["BuildingEnum"]: (number),
-	["BuildingLevel"]: (number),
-	["EndTime"]: (number),
-	["LastCollectedTime"]: (number),
-})
-export type TrainedTroop = ({
-	["UnitEnum"]: (number),
-	["DoneAt"]: (number),
-})
-export type CollectorData = ({
-	["Timestamp"]: (number),
-	["ProductionRate"]: (number),
-	["Capacity"]: (number),
-})
-export type DataKey = ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops")
-export type Collector = ({
-	["CrystalCollector"]: ({
-		["Timestamp"]: (number),
-		["ProductionRate"]: (number),
-		["Capacity"]: (number),
-	}),
-	["AetherCollector"]: ({
-		["Timestamp"]: (number),
-		["ProductionRate"]: (number),
-		["Capacity"]: (number),
-	}),
-})
-export type TroopEntry = ({
-	["UnitEnum"]: (number),
-	["TroopCount"]: (number),
-	["TroopLevel"]: (number),
-})
 
 local function SendEvents()
 	if outgoing_used ~= 0 then
@@ -234,15 +186,9 @@ end
 
 RunService.Heartbeat:Connect(SendEvents)
 
-local reliable_events = table.create(5)
-local reliable_event_queue: { [number]: { any } } = table.create(5)
-reliable_events[2] = {}
-reliable_event_queue[2] = {}
-reliable_events[4] = {}
-reliable_event_queue[4] = {}
+local reliable_events = table.create(1)
+local reliable_event_queue: { [number]: { any } } = table.create(1)
 reliable_event_queue[0] = {}
-reliable_event_queue[1] = {}
-reliable_event_queue[3] = {}
 reliable.OnClientEvent:Connect(function(buff, inst)
 	incoming_buff = buff
 	incoming_inst = inst
@@ -251,156 +197,25 @@ reliable.OnClientEvent:Connect(function(buff, inst)
 	local len = buffer.len(buff)
 	while incoming_read < len do
 		local id = buffer.readu8(buff, read(1))
-		if id == 2 then -- PlayersCreateBuilding
+		if id == 0 then -- ServerMessage
 			local value
+			local bool_1 = buffer.readu8(incoming_buff, read(1))
 			value = {  }
-			value["BuildingTypeEnum"] = buffer.readu8(incoming_buff, read(1))
-			value["Position"] = Vector3.new(buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)), buffer.readf32(incoming_buff, read(4)))
-			if reliable_events[2][1] then
-				for _, cb in reliable_events[2] do
-					task.spawn(cb, value)
-				end
-			else
-				table.insert(reliable_event_queue[2], value)
-				if #reliable_event_queue[2] > 64 then
-					warn(`[ZAP] {#reliable_event_queue[2]} events in queue for PlayersCreateBuilding. Did you forget to attach a listener?`)
-				end
-			end
-		elseif id == 4 then -- PlayerDataUpdate
-			local value
-			local bool_1 = buffer.readu16(incoming_buff, read(2))
-			value = {  }
-			if bit32.btest(bool_1, 0b0000000000000001) then
-				value["Key"] = "Crystals"
-			elseif bit32.btest(bool_1, 0b0000000000000010) then
-				value["Key"] = "Aethers"
-			elseif bit32.btest(bool_1, 0b0000000000000100) then
-				value["Key"] = "Gems"
-			elseif bit32.btest(bool_1, 0b0000000000001000) then
-				value["Key"] = "Level"
-			elseif bit32.btest(bool_1, 0b0000000000010000) then
-				value["Key"] = "Experience"
-			elseif bit32.btest(bool_1, 0b0000000000100000) then
-				value["Key"] = "BuildingCount"
-			elseif bit32.btest(bool_1, 0b0000000001000000) then
-				value["Key"] = "BuilderHutSlot"
-			elseif bit32.btest(bool_1, 0b0000000010000000) then
-				value["Key"] = "MapSkin"
-			elseif bit32.btest(bool_1, 0b0000000100000000) then
-				value["Key"] = "Troops"
-			end
-			if bit32.btest(bool_1, 0b0000001000000000) then
-				incoming_ipos = incoming_ipos + 1
-				value["Value"] = incoming_inst[incoming_ipos]
-			else
-				value["Value"] = nil
-			end
-			if reliable_events[4][1] then
-				for _, cb in reliable_events[4] do
-					task.spawn(cb, value)
-				end
-			else
-				table.insert(reliable_event_queue[4], value)
-				if #reliable_event_queue[4] > 64 then
-					warn(`[ZAP] {#reliable_event_queue[4]} events in queue for PlayerDataUpdate. Did you forget to attach a listener?`)
-				end
-			end
-		elseif id == 0 then -- LoadSnapshot
-			local value
-			value = {  }
-			value["Crystals"] = buffer.readu32(incoming_buff, read(4))
-			value["Aethers"] = buffer.readu32(incoming_buff, read(4))
-			value["Gems"] = buffer.readu32(incoming_buff, read(4))
-			value["Level"] = buffer.readu32(incoming_buff, read(4))
-			value["Experience"] = buffer.readu32(incoming_buff, read(4))
 			local len_1 = buffer.readu16(incoming_buff, read(2))
-			value["Buildings"] = table.create(len_1)
-			for i_1 = 1, len_1 do
-				local val_1
-				val_1 = {  }
-				local len_2 = buffer.readu16(incoming_buff, read(2))
-				val_1["BuildingId"] = buffer.readstring(incoming_buff, read(len_2), len_2)
-				assert(utf8.len(val_1["BuildingId"]) ~= nil, "value is not valid utf-8")
-				val_1["Gridx"] = buffer.readu16(incoming_buff, read(2))
-				val_1["Gridz"] = buffer.readu16(incoming_buff, read(2))
-				val_1["BuildingEnum"] = buffer.readu8(incoming_buff, read(1))
-				val_1["BuildingLevel"] = buffer.readu8(incoming_buff, read(1))
-				val_1["EndTime"] = buffer.readu32(incoming_buff, read(4))
-				val_1["LastCollectedTime"] = buffer.readu32(incoming_buff, read(4))
-				value["Buildings"][i_1] = val_1
-			end
-			value["BuildingCount"] = buffer.readu32(incoming_buff, read(4))
-			value["BuilderHutSlot"] = buffer.readu8(incoming_buff, read(1))
-			value["MapSkin"] = buffer.readu8(incoming_buff, read(1))
-			local len_3 = buffer.readu16(incoming_buff, read(2))
-			value["Troops"] = table.create(len_3)
-			for i_2 = 1, len_3 do
-				local val_2
-				val_2 = {  }
-				val_2["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
-				val_2["DoneAt"] = buffer.readu32(incoming_buff, read(4))
-				value["Troops"][i_2] = val_2
+			value["Event"] = buffer.readstring(incoming_buff, read(len_1), len_1)
+			assert(utf8.len(value["Event"]) ~= nil, "value is not valid utf-8")
+			if bit32.btest(bool_1, 0b0000000000000001) then
+				incoming_ipos = incoming_ipos + 1
+				value["Data"] = incoming_inst[incoming_ipos]
+			else
+				value["Data"] = nil
 			end
 			if reliable_events[0] then
 				task.spawn(reliable_events[0], value)
 			else
 				table.insert(reliable_event_queue[0], value)
 				if #reliable_event_queue[0] > 64 then
-					warn(`[ZAP] {#reliable_event_queue[0]} events in queue for LoadSnapshot. Did you forget to attach a listener?`)
-				end
-			end
-		elseif id == 1 then -- FoundRaid
-			local value
-			local bool_2 = buffer.readu8(incoming_buff, read(1))
-			value = {  }
-			value["MapSkin"] = buffer.readu8(incoming_buff, read(1))
-			local len_4 = buffer.readu16(incoming_buff, read(2))
-			value["Buildings"] = table.create(len_4)
-			for i_3 = 1, len_4 do
-				local val_3
-				val_3 = {  }
-				local len_5 = buffer.readu16(incoming_buff, read(2))
-				val_3["BuildingId"] = buffer.readstring(incoming_buff, read(len_5), len_5)
-				assert(utf8.len(val_3["BuildingId"]) ~= nil, "value is not valid utf-8")
-				val_3["Gridx"] = buffer.readu16(incoming_buff, read(2))
-				val_3["Gridz"] = buffer.readu16(incoming_buff, read(2))
-				val_3["BuildingEnum"] = buffer.readu8(incoming_buff, read(1))
-				val_3["BuildingLevel"] = buffer.readu8(incoming_buff, read(1))
-				val_3["EndTime"] = buffer.readu32(incoming_buff, read(4))
-				val_3["LastCollectedTime"] = buffer.readu32(incoming_buff, read(4))
-				value["Buildings"][i_3] = val_3
-			end
-			local len_6 = buffer.readu16(incoming_buff, read(2))
-			value["Troops"] = table.create(len_6)
-			for i_4 = 1, len_6 do
-				local val_4
-				val_4 = {  }
-				val_4["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
-				val_4["TroopCount"] = buffer.readu16(incoming_buff, read(2))
-				val_4["TroopLevel"] = buffer.readu8(incoming_buff, read(1))
-				value["Troops"][i_4] = val_4
-			end
-			value["IsPractice"] = bit32.btest(bool_2, 0b0000000000000001)
-			if reliable_events[1] then
-				task.spawn(reliable_events[1], value)
-			else
-				table.insert(reliable_event_queue[1], value)
-				if #reliable_event_queue[1] > 64 then
-					warn(`[ZAP] {#reliable_event_queue[1]} events in queue for FoundRaid. Did you forget to attach a listener?`)
-				end
-			end
-		elseif id == 3 then -- AssingZoneOwner
-			local value
-			value = {  }
-			local len_7 = buffer.readu16(incoming_buff, read(2))
-			value["FolderName"] = buffer.readstring(incoming_buff, read(len_7), len_7)
-			assert(utf8.len(value["FolderName"]) ~= nil, "value is not valid utf-8")
-			if reliable_events[3] then
-				task.spawn(reliable_events[3], value)
-			else
-				table.insert(reliable_event_queue[3], value)
-				if #reliable_event_queue[3] > 64 then
-					warn(`[ZAP] {#reliable_event_queue[3]} events in queue for AssingZoneOwner. Did you forget to attach a listener?`)
+					warn(`[ZAP] {#reliable_event_queue[0]} events in queue for ServerMessage. Did you forget to attach a listener?`)
 				end
 			end
 		else
@@ -413,149 +228,10 @@ table.freeze(polling_queues_unreliable)
 
 local returns = {
 	SendEvents = SendEvents,
-	UpdateBuildingPosition = {
-		Fire = function(Value: ({
-			["BuildingId"]: (string),
-			["Gridx"]: (number),
-			["Gridz"]: (number),
-			["Position"]: (Vector3),
-		}))
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
-			local len_8 = #Value["BuildingId"]
-			assert(utf8.len(Value["BuildingId"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_8)
-			alloc(len_8)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_8)
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridx"])
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridz"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-		end,
-	},
-	TrainTroop = {
-		Fire = function(Value: ({
-			["UnitEnum"]: (number),
-		}))
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
-		end,
-	},
-	RaidEnded = {
-		Fire = function(Value: ({
-			["Tick"]: (number),
-		}))
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
-		end,
-	},
-	PlayersCreateBuilding = {
-		On = function(Callback: (Value: ({
-			["BuildingTypeEnum"]: (number),
-			["Position"]: (Vector3),
-		})) -> ())
-			table.insert(reliable_events[2], Callback)
-			for _, value in reliable_event_queue[2] do
-				task.spawn(Callback, value)
-			end
-			reliable_event_queue[2] = {}
-			return function()
-				table.remove(reliable_events[2], table.find(reliable_events[2], Callback))
-			end
-		end,
-	},
-	PlayerRquestRaid = {
-		Fire = function()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
-		end,
-	},
-	PlayerRequestPalceBulidings = {
-		Fire = function(Value: ({
-			["Gridx"]: (number),
-			["Gridz"]: (number),
-			["BuildingEnum"]: (number),
-			["Position"]: (Vector3),
-		}))
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridx"])
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridz"])
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingEnum"])
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].X)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Y)
-			alloc(4)
-			buffer.writef32(outgoing_buff, outgoing_apos, Value["Position"].Z)
-		end,
-	},
-	PlayerDataUpdate = {
-		On = function(Callback: (Value: ({
-			["Key"]: ("Crystals" | "Aethers" | "Gems" | "Level" | "Experience" | "BuildingCount" | "BuilderHutSlot" | "MapSkin" | "Troops"),
-			["Value"]: ((unknown)),
-		})) -> ())
-			table.insert(reliable_events[4], Callback)
-			for _, value in reliable_event_queue[4] do
-				task.spawn(Callback, value)
-			end
-			reliable_event_queue[4] = {}
-			return function()
-				table.remove(reliable_events[4], table.find(reliable_events[4], Callback))
-			end
-		end,
-	},
-	PlayerClickCollector = {
-		Fire = function(Value: ({
-			["CollectorType"]: (string),
-		}))
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
-			local len_9 = #Value["CollectorType"]
-			assert(utf8.len(Value["CollectorType"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_9)
-			alloc(len_9)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["CollectorType"], len_9)
-		end,
-	},
-	LoadSnapshot = {
+	ServerMessage = {
 		SetCallback = function(Callback: (Value: ({
-			["Crystals"]: (number),
-			["Aethers"]: (number),
-			["Gems"]: (number),
-			["Level"]: (number),
-			["Experience"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["BuildingCount"]: (number),
-			["BuilderHutSlot"]: (number),
-			["MapSkin"]: (number),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["DoneAt"]: (number),
-			}) }),
+			["Event"]: (string),
+			["Data"]: ((unknown)),
 		})) -> ()): () -> ()
 			reliable_events[0] = Callback
 			for _, value in reliable_event_queue[0] do
@@ -567,36 +243,83 @@ local returns = {
 			end
 		end,
 	},
-	FoundRaid = {
-		SetCallback = function(Callback: (Value: ({
-			["MapSkin"]: (number),
-			["Buildings"]: ({ ({
-				["BuildingId"]: (string),
-				["Gridx"]: (number),
-				["Gridz"]: (number),
-				["BuildingEnum"]: (number),
-				["BuildingLevel"]: (number),
-				["EndTime"]: (number),
-				["LastCollectedTime"]: (number),
-			}) }),
-			["Troops"]: ({ ({
-				["UnitEnum"]: (number),
-				["TroopCount"]: (number),
-				["TroopLevel"]: (number),
-			}) }),
-			["IsPractice"]: (boolean),
-		})) -> ()): () -> ()
-			reliable_events[1] = Callback
-			for _, value in reliable_event_queue[1] do
-				task.spawn(Callback, value)
-			end
-			reliable_event_queue[1] = {}
-			return function()
-				reliable_events[1] = nil
-			end
+	C2S_UPDATE_BUILDING_POSITION = {
+		Fire = function(Value: ({
+			["BuildingId"]: (string),
+			["Gridx"]: (number),
+			["Gridz"]: (number),
+		}))
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
+			local len_2 = #Value["BuildingId"]
+			assert(utf8.len(Value["BuildingId"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_2)
+			alloc(len_2)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_2)
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridx"])
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridz"])
 		end,
 	},
-	DeployTroop = {
+	C2S_TRAIN_TROOP = {
+		Fire = function(Value: ({
+			["UnitEnum"]: (number),
+		}))
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 5)
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
+		end,
+	},
+	C2S_REQUEST_FINDING_RAID = {
+		Fire = function()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
+		end,
+	},
+	C2S_RAID_ENDED = {
+		Fire = function(Value: ({
+			["Tick"]: (number),
+		}))
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
+		end,
+	},
+	C2S_PLAYER_REQUEST_PLACE = {
+		Fire = function(Value: ({
+			["Gridx"]: (number),
+			["Gridz"]: (number),
+			["BuildingEnum"]: (number),
+		}))
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 1)
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridx"])
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Gridz"])
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, Value["BuildingEnum"])
+		end,
+	},
+	C2S_PLAYER_CLICK_COLLECTOR = {
+		Fire = function(Value: ({
+			["CollectorType"]: (string),
+		}))
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 4)
+			local len_3 = #Value["CollectorType"]
+			assert(utf8.len(Value["CollectorType"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_3)
+			alloc(len_3)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["CollectorType"], len_3)
+		end,
+	},
+	C2S_DEPLOY_TROOP = {
 		Fire = function(Value: ({
 			["UnitEnum"]: (number),
 			["Gridx"]: (number),
@@ -604,7 +327,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 2)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
 			alloc(1)
@@ -615,38 +338,24 @@ local returns = {
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
 		end,
 	},
-	ConstructionComplete = {
+	C2S_CLIENT_READY = {
+		Fire = function()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+		end,
+	},
+	C2S_BUILDING_CONSTRUCTION_COMPLETE = {
 		Fire = function(Value: ({
 			["BuildingId"]: (string),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
-			local len_10 = #Value["BuildingId"]
+			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
+			local len_4 = #Value["BuildingId"]
 			assert(utf8.len(Value["BuildingId"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_10)
-			alloc(len_10)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_10)
-		end,
-	},
-	ClientReady = {
-		Fire = function()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 5)
-		end,
-	},
-	AssingZoneOwner = {
-		SetCallback = function(Callback: (Value: ({
-			["FolderName"]: (string),
-		})) -> ()): () -> ()
-			reliable_events[3] = Callback
-			for _, value in reliable_event_queue[3] do
-				task.spawn(Callback, value)
-			end
-			reliable_event_queue[3] = {}
-			return function()
-				reliable_events[3] = nil
-			end
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_4)
+			alloc(len_4)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_4)
 		end,
 	},
 }

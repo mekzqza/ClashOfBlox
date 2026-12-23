@@ -159,7 +159,7 @@ function InraidController:Start()
 		self._mainFrame.Visible = false
 	end)
 
-	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function(data: { Troops: { TroopCardField } })
+	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data: { Troops: { TroopCardField } })
 		-- if mode ~= "Raid" then
 		-- 	self._mainFrame.Visible = false
 		-- 	self._inraid = false

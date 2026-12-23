@@ -90,7 +90,7 @@ function TroopService:Start()
 		return
 	end
 
-	EventBus:On(Events.LOCAL_PLAYER_TRAIN_TROOP, function(data)
+	EventBus:On(Events.C2S_TRAIN_TROOP, function(data)
 		self:Train(data.Player, data.UnitEnum)
 	end)
 end

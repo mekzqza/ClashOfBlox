@@ -23,22 +23,6 @@ local CONFIG = {
 	SEARCH_TIMEOUT = 8, -- วินาที; เกินนี้ให้ซ้อมกับฐานตัวเองแทน ไม่ปล่อยให้ผู้เล่นค้างหน้าว่าง
 }
 
-local function MapTOArray(tbl: { [string]: any }): { [number]: any }
-	local arr = {}
-	for key, value in pairs(tbl) do
-		table.insert(arr, {
-			BuildingId = key,
-			Gridx = value[1],
-			Gridz = value[2],
-			BuildingEnum = value[3],
-			BuildingLevel = value[4],
-			EndTime = value[5] or 0, -- เซฟเก่าที่ยังไม่มีช่องนี้
-			LastCollectedTime = value[6] or 0,
-		})
-	end
-	return arr
-end
-
 local RaidService = {}
 RaidService.__index = RaidService
 function RaidService.new()
@@ -151,7 +135,7 @@ function RaidService:FoundTarget(player: Player)
 			end
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
-				Buildings = MapTOArray(target.PlayerBuildings),
+				Buildings = target.PlayerBuildings,
 				MapSkin = target.MapSkin or 1,
 				Troops = self._TroopService:GetArmy(player),
 				IsPractice = opponent == nil,
@@ -190,8 +174,8 @@ function RaidService:Start()
 		self:_refreshPool()
 	end)
 
-	EventBus:On(Events.LOCAL_REQUEST_FINDING_RAID, function(Attacker: Player)
-		self:FoundTarget(Attacker)
+	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function(data)
+		self:FoundTarget(data.Player)
 	end)
 end
 

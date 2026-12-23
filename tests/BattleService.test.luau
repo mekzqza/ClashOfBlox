@@ -35,8 +35,7 @@ local function setup(): any
 end
 
 local function startRaid(service: any, isPractice: boolean?): any
-	local mine = { BuildingId = "m", Gridx = 10, Gridz = 10, BuildingEnum = MINE, BuildingLevel = 1 }
-	service:RegisterMatch(PLAYER, { mine }, {
+	service:RegisterMatch(PLAYER, { m = { 10, 10, MINE, 1, 0, 0 } }, {
 		{ UnitEnum = GOBLIN, TroopCount = 2, TroopLevel = 1 },
 		{ UnitEnum = BARBARIAN, TroopCount = 1, TroopLevel = 1 },
 	}, isPractice == true)

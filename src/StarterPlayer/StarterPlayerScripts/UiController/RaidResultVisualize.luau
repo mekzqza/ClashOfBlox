@@ -132,7 +132,7 @@ function RaidResultVisualize:Start()
 		end
 	end)
 
-	EventBus:On(Events.LOCAL_FOUND_RAID_TARGET, function(data: { IsPractice: boolean })
+	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data: { IsPractice: boolean })
 		self._isPractice = data.IsPractice
 		self._gui.Enabled = false
 	end)

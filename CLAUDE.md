@@ -47,10 +47,13 @@ Both server and client follow the same **Init → Start** two-phase lifecycle wi
 **Server** (`Server.server.luau`): Services are instantiated and booted in layers via `Promise.all`. Layers execute sequentially; services within a layer execute in parallel.
 
 ```
-Layer 1 (Core):    ServerNetWorkHandler, CmdrService
-Layer 2 (Data):    PlayerDataService
-Layer 3 (GamePlay): GridService, BuildingService
+Layer 1 (Core):     CmdrService, ServerNetWorkHandler
+Layer 2 (Data):     PlayerDataService, FirstLoadService
+Layer 3 (GamePlay): BattleService, RaidService, TroopService, GridService, BuildingService
+Layer 4 (Economy):  ResourceService
 ```
+
+To add a service, add one line to `LAYERS` in `Server.server.luau`.
 
 **Client** (`Client.client.luau`): Same pattern but called "controllers". Categories: Core → Inputs → Gameplay → UI → Visuals → Dev (Dev skipped in production).
 
@@ -64,7 +67,16 @@ Layer 3 (GamePlay): GridService, BuildingService
 
 `network.zap` is the **source of truth** for all remote calls. Never edit `ZapServer.lua` or `ZapClient.lua` directly — regenerate them with `zap network.zap`.
 
-Flow: Client fires Zap remote → `ServerNetWorkHandler` receives it → emits on `EventBus` → relevant service handles it.
+Messages are wired **by name**, so `ServerNetWorkHandler` and `ClientNetworkController` never need editing:
+
+- `C2S_*` (player → server): declare it in `network.zap` with every field typed (Zap drops malformed messages) and add the same name to `Events.luau`. The client emits it, the server listens to it and finds the sender in `data.Player`.
+- `S2C_*` (server → player): add the name to `Events.luau` only. The server emits it with `Player = <who gets it>`, the client listens to the same name.
+- `LOCAL_*`: stays on one machine.
+
+```lua
+EventBus:Emit(Events.C2S_TRAIN_TROOP, { UnitEnum = 1 })                       -- client
+EventBus:On(Events.C2S_TRAIN_TROOP, function(data) ... data.Player ... end)   -- server
+```
 
 ### EventBus
 

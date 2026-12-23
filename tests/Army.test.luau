@@ -72,7 +72,7 @@ end)
 test("a full army, no money and unknown units cost nothing", function()
 	local me, world = player({ Troops = World.army(33) })
 	for _ = 1, 10 do
-		me:forge("TrainTroop", { UnitEnum = 1 })
+		me:forge("C2S_TRAIN_TROOP", { UnitEnum = 1 })
 	end
 	eq(#me:data().Troops, 35)
 	eq(me:data().Aethers, 490)
@@ -80,7 +80,7 @@ test("a full army, no money and unknown units cost nothing", function()
 
 	me, world = player({ Aethers = 12 })
 	for unitEnum = 0, 255 do
-		me.zap.TrainTroop.Fire({ UnitEnum = unitEnum })
+		me.zap.C2S_TRAIN_TROOP.Fire({ UnitEnum = unitEnum })
 	end
 	world:step(1)
 	eq(#me:data().Troops, 1)

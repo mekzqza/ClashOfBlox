@@ -306,13 +306,13 @@ end)
 test("forged messages are refused", function()
 	local me, world = raider(TARGET)
 	local function deploy(unitEnum, tick, x)
-		me:forge("DeployTroop", { UnitEnum = unitEnum, Gridx = x or 5, Gridz = 40, Tick = tick })
+		me:forge("C2S_DEPLOY_TROOP", { UnitEnum = unitEnum, Gridx = x or 5, Gridz = 40, Tick = tick })
 	end
 	local function total()
 		return #me:match().Deployments
 	end
 	deploy(1, 0)
-	me:forge("RaidEnded", { Tick = 0 })
+	me:forge("C2S_RAID_ENDED", { Tick = 0 })
 	eq(me:match(), nil, "no raid was searched")
 	me:search()
 	deploy(9, 0)
@@ -325,7 +325,7 @@ test("forged messages are refused", function()
 	deploy(2, 3)
 	deploy(2, 1)
 	eq(total(), 11, "time may not go back")
-	me:forge("RaidEnded", { Tick = 200 })
+	me:forge("C2S_RAID_ENDED", { Tick = 200 })
 	ok(me:match().EndTick < 60, "cannot claim the full time at once")
 	deploy(3, 5)
 	eq(total(), 11, "the raid is closed")
@@ -365,9 +365,9 @@ test("instant raids cannot earn more than their real time allows", function()
 			me:data().Troops = World.army(10)
 			battle:RegisterMatch(me.player, buildings, { { UnitEnum = 1, TroopCount = 10, TroopLevel = 1 } }, false)
 			for index = 0, 9 do
-				me.zap.DeployTroop.Fire({ UnitEnum = 1, Gridx = 8, Gridz = 20 + index % 3, Tick = 0 })
+				me.zap.C2S_DEPLOY_TROOP.Fire({ UnitEnum = 1, Gridx = 8, Gridz = 20 + index % 3, Tick = 0 })
 			end
-			me.zap.RaidEnded.Fire({ Tick = 200 })
+			me.zap.C2S_RAID_ENDED.Fire({ Tick = 200 })
 			world:step(0.05)
 		end
 		world:step(3)
@@ -432,7 +432,7 @@ test("request spam gets one answer every two seconds", function()
 	end)
 	local before = world.requests
 	for _ = 1, 500 do
-		me.zap.PlayerRquestRaid.Fire()
+		me.zap.C2S_REQUEST_FINDING_RAID.Fire()
 		world:step(0.02)
 	end
 	ok(answers >= 3 and answers <= 6, `{answers} answers in 10s`)

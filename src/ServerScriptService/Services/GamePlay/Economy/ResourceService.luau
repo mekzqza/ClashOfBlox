@@ -208,7 +208,7 @@ function ResourceService:Start()
 		self._PlayerResourceStorage[player] = nil
 	end)
 
-	EventBus:On(Events.LOCAL_PLAYER_CLICK_COLLECTOR, function(data)
+	EventBus:On(Events.C2S_PLAYER_CLICK_COLLECTOR, function(data)
 		self:PlayerClieckCollector(data.Player, data.CollectorType)
 	end)
 end
