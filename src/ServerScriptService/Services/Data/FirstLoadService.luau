@@ -83,6 +83,7 @@ function FirstLoadService:Start()
 					BuildingCount = playerData.BuildingCount or 0,
 					BuilderHutSlot = playerData.BuilderHutSlot or 2,
 					MapSkin = playerData.MapSkin or 1,
+					Troops = playerData.Troops or {},
 					-- Storage = storage,
 					-- Collectors = collectors,
 				}

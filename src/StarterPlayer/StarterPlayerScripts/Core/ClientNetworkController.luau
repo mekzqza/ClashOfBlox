@@ -47,6 +47,7 @@ local function DataLayer()
 			BuildingCount = data.BuildingCount,
 			BuilderHutSlot = data.BuilderHutSlot,
 			MapSkin = data.MapSkin,
+			Troops = data.Troops,
 		}
 		EventBus:Emit(Events.LOCAL_PLAYER_DATA_FIRST_LOAD, playload)
 	end)
@@ -82,6 +83,10 @@ local function BuildingSystem()
 			Gridz = data.Gridz,
 			Position = data.Position,
 		})
+	end)
+
+	EventBus:On(Events.C2S_TRAIN_TROOP, function(data)
+		ZapClient.TrainTroop.Fire({ UnitEnum = data.UnitEnum })
 	end)
 
 	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function()

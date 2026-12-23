@@ -15,6 +15,10 @@ local function DataLayer()
 		EventBus:Emit(Events.LOCAL_CLIENT_READY, player)
 	end)
 
+	ZapServer.TrainTroop.SetCallback(function(player, data)
+		EventBus:Emit(Events.LOCAL_PLAYER_TRAIN_TROOP, { Player = player, UnitEnum = data.UnitEnum })
+	end)
+
 	-- Finding Target Player but not attack yet
 	ZapServer.PlayerRquestRaid.SetCallback(function(player: Player)
 		EventBus:Emit(Events.LOCAL_REQUEST_FINDING_RAID, player)
@@ -54,6 +58,7 @@ local function DataLayer()
 			BuildingCount = data.BuildingCount,
 			BuilderHutSlot = data.BuilderHutSlot,
 			MapSkin = data.MapSkin,
+			Troops = data.Troops,
 		})
 	end)
 
@@ -67,6 +72,7 @@ local function DataLayer()
 			["BuildingCount"] = "BuildingCount",
 			["BuilderHutSlot"] = "BuilderHutSlot",
 			["MapSkin"] = "MapSkin",
+			["Troops"] = "Troops",
 			-- Add more mappings as needed
 		}
 

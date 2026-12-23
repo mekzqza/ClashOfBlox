@@ -23,13 +23,6 @@ local CONFIG = {
 	SEARCH_TIMEOUT = 8, -- วินาที; เกินนี้ให้ซ้อมกับฐานตัวเองแทน ไม่ปล่อยให้ผู้เล่นค้างหน้าว่าง
 }
 
--- @TODO ใช้กองทัพจริงของผู้เล่นเมื่อมีระบบฝึกทหาร ตอนนี้ทุกคนได้ชุดเดียวกัน
-local TEST_ARMY = {
-	{ UnitEnum = 1, TroopCount = 10, TroopLevel = 1 },
-	{ UnitEnum = 2, TroopCount = 5, TroopLevel = 1 },
-	{ UnitEnum = 3, TroopCount = 20, TroopLevel = 1 },
-}
-
 local function MapTOArray(tbl: { [string]: any }): { [number]: any }
 	local arr = {}
 	for key, value in pairs(tbl) do
@@ -52,6 +45,7 @@ function RaidService.new()
 	local self = setmetatable({}, RaidService)
 
 	self._PlayerDataService = nil
+	self._TroopService = nil
 	self._pool = {} :: { number } -- UserId ของคนที่เข้าเกมล่าสุด
 	self._poolExpiresAt = 0
 	self._searching = {} :: { [Player]: true }
@@ -159,7 +153,7 @@ function RaidService:FoundTarget(player: Player)
 				Player = player,
 				Buildings = MapTOArray(target.PlayerBuildings),
 				MapSkin = target.MapSkin or 1,
-				Troops = TEST_ARMY,
+				Troops = self._TroopService:GetArmy(player),
 				IsPractice = opponent == nil,
 			})
 		end)
@@ -177,6 +171,7 @@ function RaidService:Init()
 	end
 
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._TroopService = ServiceLocator:Get("TroopService")
 end
 
 function RaidService:Start()
