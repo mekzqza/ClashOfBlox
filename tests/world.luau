@@ -402,6 +402,17 @@ local function makeAssets(buildings: { string }, units: { string }, clips: any?)
 	for _, name in buildings do
 		gridModel(make("Folder", name, structure), "1")
 	end
+	-- ป้อมที่หันได้: ฐาน → แท่นหมุน (Aim) → ลำกล้อง (Recoil)
+	local turret = structure:FindFirstChild("ArcaneTurret")
+	if turret then
+		local base = turret["1"].PrimaryPart
+		local deck, barrel = make("Part", "Deck", base.Parent), make("Part", "Barrel", base.Parent)
+		local still = CFrame.new()
+		make("Motor6D", "Aim", base, { Part0 = base, Part1 = deck, C0 = still, C1 = still })
+		local recoil = make("Motor6D", "Recoil", deck, { Part0 = deck, Part1 = barrel, C0 = still, C1 = still })
+		recoil:SetAttribute("Kick", 1)
+		recoil:SetAttribute("Muzzle", roblox.Vector3.new(0, 0, -4))
+	end
 	local footprints = make("Folder", "FootPrints", structure)
 	for _, size in GRID_SIZES do
 		make("Texture", "Texture", make("Part", size, footprints), { Color3 = roblox.Color3.new() })

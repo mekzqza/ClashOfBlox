@@ -494,6 +494,92 @@ test(
 	end
 )
 
+test(
+	"ชิ้นส่วนของตึกขยับตาม attribute ป้อมหันทางที่ใกล้กว่า ถอยตอนยิง แล้วเลิกขยับเมื่อตึกถูกลบ",
+	function()
+		local me, world = World.solo()
+		local Motion = me.side.h:require("ReplicatedStorage.Utils.Motion")
+		local model = roblox.Instance.new("Model")
+		model.Parent = me.map
+		local base = World.make("Part", "Base", model)
+		local function joint(name: string, on, attributes)
+			local still = CFrame.new()
+			local part = World.make("Part", "Piece", model)
+			local motor = World.make("Motor6D", name, on, { Part0 = on, Part1 = part, C0 = still, C1 = still })
+			for key, value in attributes do
+				motor:SetAttribute(key, value)
+			end
+			return motor
+		end
+		local crystal = joint("Crystal", base, { Bob = 2, Speed = 3 })
+		local aim = joint("Aim", base, {})
+		local recoil = joint("Recoil", aim.Part1, { Kick = 1, Muzzle = Vector3.new(0, 0, -4) })
+		Motion.add(model)
+
+		local low, high = 0, 0
+		for _ = 1, 60 do
+			world:step(0.05)
+			local y = crystal.Transform.Position.Y
+			low, high = math.min(low, y), math.max(high, y)
+		end
+		ok(low < -1.9 and low >= -2 and high > 1.9 and high <= 2, `floats between -2 and 2, got {low} to {high}`)
+
+		Motion.aim(model, Vector3.new(10, 0, 0))
+		world:step(2)
+		near(aim.Transform.LookVector.X, 1, "looks at the target on the right")
+		-- เป้าถัดไปอยู่ข้างหลัง: ต้องหันผ่านด้านหลัง ไม่ใช่กวาดผ่านด้านหน้า
+		Motion.aim(model, Vector3.new(-1, 0, 10))
+		for _ = 1, 40 do
+			world:step(0.05)
+			ok(aim.Transform.LookVector.Z > -0.01, "takes the shorter way")
+		end
+		ok(aim.Transform.LookVector.Z > 0.99, "looks behind")
+
+		local muzzle = Motion.fire(model, Vector3.new(30, 0, 40))
+		near(muzzle.X, 4 * 0.6, "the shot leaves the muzzle, on the side of the target")
+		near(muzzle.Z, 4 * 0.8, "even when there was no time to turn")
+		world:step(0.05)
+		ok(recoil.Transform.Position.Z > 0.3, "kicked back")
+		world:step(1)
+		eq(recoil.Transform.Position.Z, 0, "and forward again")
+
+		model:RobloxDestroy()
+		local last = crystal.Transform
+		world:step(0.3)
+		eq(crystal.Transform, last, "a building that is gone does not move")
+
+		local plain = roblox.Instance.new("Model")
+		Motion.add(plain)
+		eq(Motion.fire(plain, Vector3.one), nil, "a tower without joints uses the old place")
+	end
+)
+
+test(
+	"ป้อมหันตามคนบุก และลำกล้องถอยตอนยิง",
+	function()
+		local me, world = raider({
+			turret = { 20, 20, TURRET, 1, 0, 0 },
+			mine = { 40, 40, MINE, 1, 0, 0 },
+		}, World.army(0, 1))
+		local model = me.battle._buildingModels.turret
+		local aim, recoil = model:FindFirstChild("Aim", true), model:FindFirstChild("Recoil", true)
+		me:deploy(BARBARIAN, 14, 21)
+		waitUntil(world, function()
+			return recoil.Transform.Position.Z > 0.1
+		end)
+		-- ในเทส PivotTo ไม่ย้าย part: ข้อต่ออยู่ที่จุด 0 ของโลก ทิศไปหาเป้าจึงเท่ากับตำแหน่งของเป้า
+		local _, attacker = next(me.battle._unitModels)
+		for _ = 1, 20 do
+			local to = attacker:GetPivot().Position
+			local look = aim.Transform.LookVector
+			local cos = (look.X * to.X + look.Z * to.Z) / math.sqrt(to.X ^ 2 + to.Z ^ 2)
+			ok(cos > 0.999, `follows the attacker, also between the shots: {cos}`)
+			world:step(0.1)
+		end
+		world:check()
+	end
+)
+
 -- ── ที่บ้าน ──────────────────────────────────────────────────────
 test(
 	"ฮีโร่เดินเล่นรอบค่าย ไม่เหยียบตึกหรือกำแพง ตามค่ายไป และไม่อยู่บ้านตอนเราไปบุก",

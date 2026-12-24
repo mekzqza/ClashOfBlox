@@ -12,6 +12,7 @@ local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Effects = require(ReplicatedStorage.Utils.Effects)
+local Motion = require(ReplicatedStorage.Utils.Motion)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
@@ -189,6 +190,7 @@ function BuildingController:CreateModel(record: BaseStats.Record): Model?
 			scaffold.Parent = model
 		end
 	end
+	Motion.add(model)
 	return model
 end
 

@@ -145,6 +145,8 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 
 - Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own.
 - `ReplicatedStorage/Utils/Effects.luau` draws parts that disappear by themselves. They are only for looking at and may never change a battle.
+- `ReplicatedStorage/Utils/Motion.luau` moves the parts of a building. Every `Motor6D` in a building model moves by its own attributes: `Spin` (radians per second), and `Bob` (studs), `Turn`, `Sway` (radians) as a wave with `Speed` and `Phase`. A waving flag needs no code.
+- In a tower, the joint `Aim` turns its -Z side to the target. `Kick` (studs) is the recoil, and `Muzzle` (Vector3, seen from the joint) is where the shot leaves. Only the parts that stand still are anchored; the rest hangs on them by joints and welds.
 - A troop without an animation for a state hops and lunges in code (`UnitController:Motion`). Put the id in `AnimationId` in `UnitConfig.luau` and the code version stops for that state.
 
 ### Grid & Building Systems

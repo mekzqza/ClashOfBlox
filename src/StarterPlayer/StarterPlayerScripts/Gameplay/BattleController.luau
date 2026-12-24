@@ -15,6 +15,7 @@ local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Army = require(ReplicatedStorage.Shared.Army)
 local Effects = require(ReplicatedStorage.Utils.Effects)
+local Motion = require(ReplicatedStorage.Utils.Motion)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Zones = require(ReplicatedStorage.Utils.Zones)
 
@@ -302,9 +303,11 @@ EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulatio
 	if building.Category ~= "Trap" then
 		local model = self._buildingModels[event.BuildingId]
 		local top = if model then model:FindFirstChildWhichIsA("Attachment", true) else nil
-		local from = if top and top.Parent:IsA("BasePart")
-			then top.Parent.CFrame:PointToWorldSpace(top.Position)
-			else center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0)
+		local muzzle = if model then Motion.fire(model, target) else nil
+		local from: Vector3 = muzzle
+			or if top and top.Parent:IsA("BasePart")
+				then top.Parent.CFrame:PointToWorldSpace(top.Position)
+				else center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0)
 		Effects.shot(self._BattleFolder, from, target)
 		Sounds.play("Shot")
 	end
@@ -457,7 +460,13 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 
 	for _, building in self._state.Buildings do
 		local buildingId = building.BuildingId
-		self:_drawHealth(buildingId, self._buildingModels[buildingId], building.Hp, building.MaxHp)
+		local model = self._buildingModels[buildingId]
+		self:_drawHealth(buildingId, model, building.Hp, building.MaxHp)
+		-- ป้อมหันตามเป้าตลอด กระสุนนัดต่อไปจะได้ออกจากลำกล้องที่ชี้ถูกทางแล้ว
+		local target = if model and building.TargetId then self:_aimAt(building.TargetId) else nil
+		if target then
+			Motion.aim(model, target)
+		end
 	end
 
 	for _, unit in self._state.Units do
