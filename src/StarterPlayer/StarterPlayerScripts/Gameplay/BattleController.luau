@@ -7,6 +7,7 @@
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
@@ -15,22 +16,16 @@ local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Army = require(ReplicatedStorage.Shared.Army)
 local Effects = require(ReplicatedStorage.Utils.Effects)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
+local Zones = require(ReplicatedStorage.Utils.Zones)
 
 local CONFIG = {
 	CELL_SIZE = 4, --stud
-	KEYSTORE = {
-		["Gridx"] = 1,
-		["Gridz"] = 2,
-		["BuildingEnum"] = 3,
-		["BuildingLevel"] = 4,
-		["EndTime"] = 5,
-		["LastCollectedTime"] = 6,
-	},
 	INTERVAL = 1 / Simulation.TICKS_PER_SECOND, -- วินาทีต่อ tick
 	REPLAY_END_PAUSE = 2, -- วินาทีที่ค้างภาพสุดท้ายไว้ก่อนกลับบ้าน
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
 
-	NO_DROP_SECONDS = 1.5,
+	NO_DROP = { Color = Color3.fromRGB(255, 40, 40), LineWidth = 0.5, HasGrid = true },
+	NO_DROP_FLASH = 1.5, -- วินาที
 
 	FLY_HEIGHT = 9, --stud เหนือพื้น
 
@@ -40,6 +35,7 @@ local CONFIG = {
 	SKY_HEIGHT = 60, --stud ที่สายฟ้าลงมา
 	RUBBLE_COLOR = Color3.fromRGB(92, 84, 76),
 	RUBBLE_FILL = 0.9, -- ของความกว้างตึก
+	RUBBLE_HEIGHT = 0.4, --stud จากพื้นของ grid ถึงกลางแผ่น ต่ำกว่านี้จมใต้หญ้า
 	SPELL_COLORS = {
 		Lightning = Color3.fromRGB(120, 170, 255),
 		Healing = Color3.fromRGB(255, 220, 90),
@@ -102,7 +98,8 @@ function BattleController.new()
 	self._raid = nil :: any -- ข้อมูลฐานที่ server ส่งมา; nil = ยังรออยู่
 	self._isRaiding = false -- วางทหารตัวแรกแล้ว
 	self._macthConnection = nil
-	self._noDropShownUntil = 0
+	self._noDropFolder = nil :: Folder? -- พื้นแดงที่วางทหารไม่ได้
+	self._noDropShown = nil :: any -- เขตที่วาดอยู่ตอนนี้
 	self._spellsDrawn = 0
 
 	self._isReady = false
@@ -220,29 +217,22 @@ function BattleController:_drawHealth(id: string, model: Model?, hp: number, max
 	Effects.setHealth(shown, hp / maxHp)
 end
 
--- พื้นแดงตรงที่วางทหารไม่ได้ ขึ้นให้เห็นครู่หนึ่ง
-function BattleController:FlashNoDropZone()
-	if os.clock() < self._noDropShownUntil then
-		return
+-- พื้นแดงตรงที่วางทหารไม่ได้ เล็กลงเมื่อตึกพัง และหายไปเมื่อวางทหารหมดแล้ว
+function BattleController:_drawNoDrop()
+	local cells = if self._state.TroopsLeft == 0 then {} else self._state.NoDrop
+	-- sim สร้างตารางใหม่ทุกครั้งที่เขตเปลี่ยน ตารางเดิม = เขตเดิม
+	if self._noDropFolder and cells ~= self._noDropShown then
+		self._noDropShown = cells
+		Zones.draw(self._noDropFolder, self, cells, CONFIG.NO_DROP)
 	end
-	self._noDropShownUntil = os.clock() + CONFIG.NO_DROP_SECONDS
+end
 
-	local bounds = Simulation.BOUNDS
-	for z = bounds.MinZ, bounds.MaxZ do
-		local from: number? = nil -- ช่องที่ติดกันในแถวเดียวกันรวมเป็นแผ่นเดียว
-		for x = bounds.MinX, bounds.MaxX + 1 do
-			local isClosed = x <= bounds.MaxX and not Simulation.CanDeploy(self._state, x, z)
-			if isClosed then
-				from = from or x
-			elseif from then
-				Effects.part(self._BattleFolder, {
-					Color = Color3.new(1, 0, 0),
-					Transparency = 0.7,
-					Size = Vector3.new((x - from) * CONFIG.CELL_SIZE, 0.2, CONFIG.CELL_SIZE),
-					Position = self:GridCoordsToWorld(from, z, x - from, 1),
-				}, CONFIG.NO_DROP_SECONDS)
-				from = nil
-			end
+-- เน้นให้เห็นครู่หนึ่ง เมื่อผู้เล่นแตะในเขต
+function BattleController:FlashNoDropZone()
+	for _, piece in (if self._noDropFolder then self._noDropFolder:GetChildren() else {}) :: { any } do
+		if piece:FindFirstChildOfClass("Texture") then
+			piece.Transparency = 0.4
+			TweenService:Create(piece, TweenInfo.new(CONFIG.NO_DROP_FLASH), { Transparency = 1 }):Play()
 		end
 	end
 end
@@ -321,8 +311,8 @@ EventHandler[Simulation.EVENT.Building_Destroyed] = function(self, event: Simula
 	Effects.part(self._BattleFolder, {
 		Color = CONFIG.RUBBLE_COLOR,
 		Size = Vector3.new(width * CONFIG.RUBBLE_FILL, 0.4, length * CONFIG.RUBBLE_FILL),
-		Position = center,
-	}, Simulation.MATCH_TICKS * CONFIG.INTERVAL + CONFIG.REPLAY_END_PAUSE)
+		Position = center + Vector3.new(0, CONFIG.RUBBLE_HEIGHT, 0),
+	})
 	Effects.burst(self._BattleFolder, center, width, CONFIG.RUBBLE_COLOR)
 	Sounds.play("Collapse")
 end
@@ -444,6 +434,7 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 		Sounds.play("Spell")
 	end
 	self._spellsDrawn = #self._state.Spells
+	self:_drawNoDrop()
 
 	for _, building in self._state.Buildings do
 		local buildingId = building.BuildingId
@@ -552,6 +543,8 @@ function BattleController:_clearBase()
 	end
 	self._buildingModels = {}
 	self._healthBars = {}
+	self._noDropFolder = nil
+	self._noDropShown = nil
 end
 
 -- ออกจากบ้านไปหาคู่ต่อสู้ หรือเปลี่ยนคู่ถ้ายังไม่เริ่มสู้
@@ -587,41 +580,28 @@ end
 -- เอาฐานคู่ต่อสู้ขึ้นจอและเข้าการจำลอง
 function BattleController:_showBase(data: any)
 	self._raid = data
-	local buildings = data.Buildings
-
-	local buildingStates: { Simulation.BuildingState } = {}
-	for buildingId, buildingdata in buildings do
-		local building = Simulation.RegisterBuilding(
-			buildingId,
-			buildingdata[CONFIG.KEYSTORE["Gridx"]],
-			buildingdata[CONFIG.KEYSTORE["Gridz"]],
-			buildingdata[CONFIG.KEYSTORE["BuildingEnum"]],
-			buildingdata[CONFIG.KEYSTORE["BuildingLevel"]],
-			buildingdata[CONFIG.KEYSTORE["EndTime"]],
-			buildingdata[CONFIG.KEYSTORE["LastCollectedTime"]]
-		)
-		if not building then
-			warn("[BattleController] Failed to register building with ID: " .. buildingId)
-			continue
-		end
-
-		self._buildings[buildingId] = building
-		table.insert(buildingStates, building)
-	end
-	self._state = Simulation.NewState(buildingStates)
+	self._state = Simulation.Load(data.Buildings)
 
 	-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
-	for _, building in buildingStates do
+	for _, building in self._state.Buildings do
+		self._buildings[building.BuildingId] = building
 		-- คนบุกไม่เห็นกับดัก; ไม่มี Target = เจ้าของฐานกำลังดูย้อนหลัง
 		if building.Category == "Trap" and data.Target then
 			continue
 		end
-		local model = self._BuildingController:CreateModel(buildings[building.BuildingId])
+		local model = self._BuildingController:CreateModel(data.Buildings[building.BuildingId])
 		if model then
 			model.Name = building.BuildingId
 			model.Parent = self._BattleFolder
 			self._buildingModels[building.BuildingId] = model
 		end
+	end
+	if not data.Replay then
+		local folder = Instance.new("Folder")
+		folder.Name = "NoDrop"
+		folder.Parent = self._BattleFolder
+		self._noDropFolder = folder
+		self:_drawNoDrop()
 	end
 	EventBus:Emit(Events.LOCAL_RAID_FOUND, data)
 end

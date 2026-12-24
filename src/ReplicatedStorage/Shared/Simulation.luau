@@ -287,6 +287,19 @@ function Simulation.NewState(buildings: { BuildingState }): State
 	return state
 end
 
+-- สถานะเริ่มต้นของฐานในรูปแบบเดียวกับในเซฟ; ตึกที่ไม่มีใน BuildingConfig ถูกข้ามเหมือนกันทุกเครื่อง
+function Simulation.Load(buildings: { [string]: { number } }): State
+	local states: { BuildingState } = {}
+	for buildingId, record in buildings do
+		local building =
+			Simulation.RegisterBuilding(buildingId, record[1], record[2], record[3], record[4], record[5], record[6])
+		if building then
+			table.insert(states, building)
+		end
+	end
+	return Simulation.NewState(states)
+end
+
 -- เวทมนตร์วางตรงไหนก็ได้ในสนาม
 function Simulation.CanDeploy(state: State, gridX: number, gridZ: number, unitEnum: number?): boolean
 	return gridX >= BOUNDS.MinX

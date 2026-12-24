@@ -10,7 +10,6 @@ local Promise = require(ReplicatedStorage.Packages.Promise)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
-local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("RaidService")
@@ -170,13 +169,7 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 			end
 			local target = opponent or newComputerBase(BaseStats.LevelOf(myBuildings, "Nexus"))
 			local now = os.time()
-			local buildings: BaseStats.Buildings = {}
-			for buildingId, record in target.PlayerBuildings :: BaseStats.Buildings do
-				-- ต้นไม้กับหินไม่ขวางทางและตีไม่ได้; งานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
-				if BuildingConfig:GetCategoryByEnum(record[BaseStats.FIELD.BuildingEnum]) ~= "Obstacle" then
-					buildings[buildingId] = BaseStats.Finish(record, now) or record
-				end
-			end
+			local buildings = BaseStats.AsRaided(target.PlayerBuildings, now)
 			local trophies = self._PlayerDataService:Get(player, "Trophies") or 0
 			local war = if wanted then wanted.War else nil
 			local raidTarget =

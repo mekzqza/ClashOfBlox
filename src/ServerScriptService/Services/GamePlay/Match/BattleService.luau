@@ -83,17 +83,7 @@ function BattleService:RegisterMatch(
 	target: RaidConfig.Target
 )
 	self:_abandon(player)
-	local buildingStates: { Simulation.BuildingState } = {}
-	for buildingId, record in buildings do
-		-- nil = ไม่มีใน BuildingConfig ฝั่ง client ก็ข้ามเหมือนกัน
-		local building =
-			Simulation.RegisterBuilding(buildingId, record[1], record[2], record[3], record[4], record[5], record[6])
-		if building then
-			table.insert(buildingStates, building)
-		end
-	end
-
-	local state = Simulation.NewState(buildingStates)
+	local state = Simulation.Load(buildings)
 	local troopsByEnum: { [number]: TroopEntry } = {}
 	local total = 0
 	for _, troop in troops do

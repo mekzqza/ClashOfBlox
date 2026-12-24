@@ -3,6 +3,7 @@
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local CONFIG = {
@@ -16,17 +17,23 @@ local CONFIG = {
 	CHUNK_TIME = 1,
 	PUFF_TIME = 0.4,
 
+	RANGE = "Range",
+	RANGE_LINE = 0.7, --stud
+	RANGE_COLOR = Color3.new(1, 1, 1),
+	TOO_CLOSE_COLOR = Color3.fromRGB(255, 80, 80), -- ข้างในวงนี้ยิงไม่ถึง (Mortar)
+
 	HEALTH_BAR = Vector2.new(5, 0.6), --stud
 	ATTACHMENT = "Attachment", -- จุดแขวนป้ายบนหัวโมเดล
 }
 
 local Effects = {}
 
+-- seconds = nil: อยู่จนกว่าผู้เรียกจะทำลายเอง
 -- goals = ค่าที่ค่อยๆ เปลี่ยนไปจนหมดเวลา เช่น { Transparency = 1 }
 function Effects.part(
 	parent: Instance?,
 	properties: { [string]: any },
-	seconds: number,
+	seconds: number?,
 	goals: { [string]: any }?
 ): BasePart
 	local part: any = Instance.new("Part")
@@ -39,10 +46,12 @@ function Effects.part(
 		part[key] = value
 	end
 	part.Parent = parent
-	if goals then
-		TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Linear), goals):Play()
+	if seconds then
+		if goals then
+			TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Linear), goals):Play()
+		end
+		Debris:AddItem(part, seconds)
 	end
-	Debris:AddItem(part, seconds)
 	return part
 end
 
@@ -67,6 +76,36 @@ function Effects.ring(parent: Instance?, center: Vector3, radius: number, color:
 		Size = Vector3.new(0.4, size, size),
 		CFrame = CFrame.new(center + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 	}, seconds, { Transparency = 1 })
+end
+
+-- วงบอกระยะยิงรอบตึก ติดไปกับโมเดล (ลากไปไหนก็ตาม); nil = ตึกนี้ไม่ยิง หรือมีวงอยู่แล้ว
+-- ponytail: ระยะจริงวัดจากขอบตึก จึงเป็นสี่เหลี่ยมมุมมนที่เลยวงกลมนี้ไปไม่ถึงช่องตรงทิศเฉียง
+function Effects.range(model: Model, buildingEnum: number, level: number): Folder?
+	local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, math.max(level, 1))
+	local size = BuildingConfig:GetBuildingDimensionByEnum(buildingEnum)
+	if not data or not data.FireRange or not size or model:FindFirstChild(CONFIG.RANGE) then
+		return nil
+	end
+	local folder: Folder = Ui.new("Folder", model, { Name = CONFIG.RANGE })
+	local function disc(cells: number, lineWidth: number?, color: Color3, transparency: number)
+		local radius = (size.Length / 2 + cells) * CONFIG.CELL_SIZE
+		Ui.new("CylinderHandleAdornment", folder, {
+			Adornee = model.PrimaryPart,
+			-- ต่ำกว่าลายพื้นใต้ตึกนิดหนึ่ง วงจึงอยู่บนหญ้าแต่ไม่ทับตึกอื่น
+			CFrame = CFrame.new(0, -0.15, 0) * CFrame.Angles(math.pi / 2, 0, 0),
+			Height = 0.1,
+			Radius = radius,
+			InnerRadius = if lineWidth then radius - lineWidth else 0,
+			Color3 = color,
+			Transparency = transparency,
+		})
+	end
+	disc(data.FireRange, nil, CONFIG.RANGE_COLOR, 0.88)
+	disc(data.FireRange, CONFIG.RANGE_LINE, CONFIG.RANGE_COLOR, 0.1)
+	if data.MinRange then
+		disc(data.MinRange - 1, CONFIG.RANGE_LINE, CONFIG.TOO_CLOSE_COLOR, 0.1)
+	end
+	return folder
 end
 
 -- ควันฟุ้งตรงที่ทหารหายไป

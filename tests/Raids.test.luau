@@ -271,12 +271,8 @@ test("tapping a building, outside the zone or with the right button costs nothin
 	me:search()
 	me:deploy(1, 23, 31)
 	ok(me:sees("further away from buildings"))
-	local folder = me:controller("BattleController")._BattleFolder
-	local shown = #folder:GetChildren()
 	me:tap(25, 31)
-	eq(#folder:GetChildren(), shown, "the red zone is shown once at a time")
 	world:step(2)
-	ok(#folder:GetChildren() < shown, "and goes away")
 	me:tap(-1, 5)
 	me:tap(51, 5)
 	me:tap(10, 40, "Keyboard")

@@ -14,6 +14,7 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local Effects = require(ReplicatedStorage.Utils.Effects)
 local Pointer = require(ReplicatedStorage.Utils.Pointer)
 
 local CONFIG = {
@@ -45,6 +46,7 @@ function BuildingVisualize.new()
 
 	self._currentBuildingId = nil
 	self._shownId = nil :: string? -- ตึกที่ป้ายชื่อกำลังบอกอยู่
+	self._range = nil :: any -- วงบอกระยะยิงของตึกนั้น
 	self._connInputBegan = nil
 	self._connInputChanged = nil
 	self._connInputEnded = nil
@@ -153,10 +155,18 @@ function BuildingVisualize:_updateBuildingDataBillVisibility(buildingId: string)
 	tween:Play()
 end
 
--- nil = ซ่อนป้ายชื่อ
+-- nil = ซ่อนป้ายชื่อและวงบอกระยะ
 function BuildingVisualize:_show(buildingId: any)
 	self._shownId = buildingId
 	self:_updateBuildingDataBill(buildingId)
+	local range: Folder? = self._range
+	if range then
+		range:Destroy()
+	end
+	local building = if buildingId then self._BuildingStore:GetBuildingData(buildingId) else nil
+	self._range = if building and building.BuildingModel
+		then Effects.range(building.BuildingModel, building.BuildingEnum, building.BuildingLevel)
+		else nil
 end
 
 function BuildingVisualize:_raycastFromInput(input: InputObject): RaycastResult?

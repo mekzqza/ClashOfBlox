@@ -11,6 +11,8 @@ local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
 local GOBLIN, BARBARIAN, ZOMBIE, HEALING = 1, 2, 3, 9
 local TURRET, MINE = 2, 10
+local TOWER, TREE, WALL, MORTAR, TRAP = 3, 4, 17, 18, 20
+local CELL = 4
 
 -- ออกไปเจอฐานนี้พร้อมกองทัพนี้
 local function raider(buildings, troops)
@@ -50,6 +52,43 @@ local function waitUntil(world, isDone: () -> boolean)
 		world:step(0.1)
 	end
 	error("it never happened", 2)
+end
+
+-- เขตที่ Zones วาดไว้ในโฟลเดอร์นี้ อ่านจากที่ที่แผ่นพื้นอยู่จริง: ช่องที่คลุม และขอบเขตยาวรวมกี่ช่อง
+local function drawnZone(me, folder)
+	local corner = me:controller("GridController"):GridCoordsToWorld(0, 0, 0, 0)
+	local cells, border = {}, 0
+	for _, piece in folder:GetChildren() do
+		local size = piece.Size
+		local from = piece.Position - size / 2 - corner
+		ok(from.Y > 0.32 and from.Y + size.Y < 0.5, "on the grass, under the plates of the buildings")
+		if piece:FindFirstChildOfClass("Texture") then
+			for x = from.X // CELL, (from.X + size.X) // CELL - 1 do
+				for z = from.Z // CELL, (from.Z + size.Z) // CELL - 1 do
+					ok(not cells[x * 100 + z], `{x},{z} is covered twice`)
+					cells[x * 100 + z] = true
+				end
+			end
+		else
+			border += (math.max(size.X, size.Z) - math.min(size.X, size.Z)) / CELL
+		end
+	end
+	return cells, border
+end
+
+-- ขอบของกลุ่มช่องยาวกี่ช่อง
+local function borderOf(cells): number
+	local border = 0
+	for key in cells do
+		for _, step in { 100, -100, 1, -1 } do
+			border += if cells[key + step] then 0 else 1
+		end
+	end
+	return border
+end
+
+local function near(actual: number, expected: number, message: string?)
+	ok(math.abs(actual - expected) < 0.01, `{message or ""} {actual}, expected {expected}`)
 end
 
 -- เสียงที่ได้ยินหลังวินาทีที่ since
@@ -230,7 +269,161 @@ test(
 	end
 )
 
+test(
+	"พื้นแดง = ทุกช่องที่วางทหารไม่ได้ ตลอดการรบ และไม่บอกใบ้กับดัก",
+	function()
+		local troops = World.army(0, 6)
+		table.insert(troops, { UnitEnum = HEALING, DoneAt = 0 })
+		local me, world = raider({
+			mine = { 20, 20, MINE, 1, 0, 0 },
+			wall = { 30, 30, WALL, 1, 0, 0 },
+			corner = { 0, 0, MINE, 1, 0, 0 },
+			trap = { 40, 10, TRAP, 1, 0, 0 },
+		}, troops)
+		local folder = me.battle._BattleFolder.NoDrop
+		local function check(): number
+			local cells, border = drawnZone(me, folder)
+			local count = 0
+			for x = -2, 52 do
+				for z = -2, 52 do
+					local isClosed = x >= 0 and z >= 0 and x <= 50 and z <= 50 and not me.battle:CanDeploy(x, z, GOBLIN)
+					eq(cells[x * 100 + z] == true, isClosed, `{x},{z}`)
+					count += if isClosed then 1 else 0
+				end
+			end
+			near(border, borderOf(cells), "the line goes all the way around")
+			return count
+		end
+		eq(check(), 7 * 7 + 5 * 5 + 5 * 5)
+		local kept = folder:FindFirstChild("28,28,5,1")
+		ok(kept, "the first strip around the wall")
+
+		me:deploy(BARBARIAN, 20, 20)
+		eq(kept.Transparency < 1, true, "a wrong tap lights it up")
+		me:deploy(BARBARIAN, 17, 20)
+		me:deploy(BARBARIAN, 17, 21)
+		waitUntil(world, function()
+			return not me.battle._buildingModels.mine
+		end)
+		eq(check(), 5 * 5 + 5 * 5, "smaller at once when a building falls")
+		eq(kept.Parent, folder, "what did not change was not drawn again")
+		for z = 20, 23 do
+			me:deploy(BARBARIAN, 10, z)
+		end
+		me:deploy(HEALING, 10, 20)
+		world:step(0.2)
+		eq(#folder:GetChildren(), 0, "nothing left to drop")
+		me:press("Btn", "GiveUpframe")
+		world:check()
+	end
+)
+
 -- ── ที่บ้าน ──────────────────────────────────────────────────────
+test(
+	"เส้นขาวที่บ้าน = เขตที่คนบุกวางทหารไม่ได้ ตามตึกไปทุกครั้งที่ฐานเปลี่ยน",
+	function()
+		local world = World.new()
+		world:rival(8, { PlayerBuildings = { mine = { 40, 40, MINE, 1, 0, 0 } } })
+		world:save(7, {
+			Crystals = 1000,
+			Troops = World.army(3),
+			PlayerBuildings = {
+				n2 = { 23, 20, 1, 5, 0, 0 },
+				tree = { 5, 40, TREE, 1, 0, 0 },
+				trap = { 40, 5, TRAP, 1, 0, 0 },
+				a = { 10, 40, WALL, 1, 0, 0 },
+				b = { 11, 40, WALL, 1, 0, 0 },
+			},
+		})
+		local me = world:server():join({ UserId = 7, Name = "Me" })
+		world:step(1)
+		local folder = me:controller("GridController"):GetPlayerFolder().BaseOutline
+		-- คิดเขตเองจากเซฟ ไม่ถามโค้ดที่กำลังทดสอบ
+		local function check()
+			local config = me.side.h:require("ReplicatedStorage.Shared.BuildingConfig")
+			local cells = {}
+			for id, record in me:data().PlayerBuildings do
+				local category = config:GetCategoryByEnum(record[3])
+				local size = config:GetBuildingDimensionByEnum(record[3]).Length
+				if category ~= "Obstacle" and category ~= "Trap" then
+					for x = math.max(record[1] - 2, 0), math.min(record[1] + size + 1, 50) do
+						for z = math.max(record[2] - 2, 0), math.min(record[2] + size + 1, 50) do
+							cells[x * 100 + z] = true
+						end
+					end
+				end
+			end
+			local covered, border = drawnZone(me, folder)
+			eq(next(covered), nil, "a line, not a floor")
+			near(border, borderOf(cells))
+		end
+		check()
+		me:move("b", 0, 49)
+		world:step(1)
+		check()
+		me:place("Mortar", 30, 5)
+		world:step(1)
+		check()
+
+		me:search()
+		eq(folder.Parent, nil, "away from home")
+		me:press("Btn", "GiveUpframe")
+		check()
+		eq(folder.Parent, me:controller("GridController"):GetPlayerFolder())
+		world:check()
+	end
+)
+
+test(
+	"วงระยะยิง: ขึ้นกับตึกที่เลือกหรือกำลังวาง กว้างเท่าที่ยิงถึงจริง",
+	function()
+		local me, world = World.solo({
+			Crystals = 5000,
+			PlayerBuildings = {
+				n2 = { 23, 20, 1, 5, 0, 0 },
+				tower = { 5, 5, TOWER, 1, 0, 0 },
+				mortar = { 5, 40, MORTAR, 1, 0, 0 },
+				mine = { 40, 5, MINE, 1, 0, 0 },
+			},
+		})
+		-- รัศมี (ช่อง) ของเส้นรอบวงทุกวงบนจอ จากวงนอกสุด
+		local function rings(): string
+			local radii = {}
+			for _, disc in me:controller("GridController"):GetPlayerFolder():GetDescendants() do
+				if disc:IsA("CylinderHandleAdornment") and disc.InnerRadius > 0 then
+					table.insert(radii, disc.Radius / CELL)
+				end
+			end
+			table.sort(radii, function(a, b)
+				return a > b
+			end)
+			return table.concat(radii, " ")
+		end
+		eq(rings(), "")
+		me:clickBuilding("tower")
+		eq(rings(), "9.5", "8 cells from the edge of a building of 3")
+		me:clickBuilding("mortar")
+		eq(rings(), "12.5 3.5", "and too close is out of reach")
+		me:clickBuilding("mine")
+		eq(rings(), "", "a mine does not shoot")
+
+		me:clickBuilding("tower")
+		me:pressRow("Archer Tower, level 1", "Upgrade")
+		world:step(1)
+		eq(rings(), "9.5", "still there after the model was replaced")
+
+		me:controller("BuildingController"):_startPlacement("ArcaneTurret")
+		eq(rings(), "9.5 6.5")
+		me:clickBuilding("fake_building_id_for_preview")
+		eq(rings(), "6.5", "the one being placed keeps its own")
+		me:clickBuilding("mine")
+		eq(rings(), "6.5")
+		me:controller("BuildingController"):_stopPlacement()
+		eq(rings(), "")
+		world:check()
+	end
+)
+
 test(
 	"ฐานของเรา: โหลดเสร็จเงียบๆ วางตึก สร้างเสร็จ และเก็บของ มีเสียง",
 	function()

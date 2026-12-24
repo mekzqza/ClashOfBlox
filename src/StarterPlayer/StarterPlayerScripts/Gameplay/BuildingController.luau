@@ -389,6 +389,7 @@ function BuildingController:_startPlacement(buildingType: string)
 	end
 	model.Name = CONFIG.PREVIEW_ID
 	model.Parent = self._BuildingFolder
+	Effects.range(model, buildingEnum, CONFIG.PREVIEW_LEVEL)
 
 	-- อยู่ใน store ด้วย จะได้จับลากได้เหมือนตึกจริง
 	self._BuildingStore:AddBuilding(CONFIG.PREVIEW_ID, gridx, gridz, buildingEnum, CONFIG.PREVIEW_LEVEL, 0, 0, model)
