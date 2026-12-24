@@ -74,6 +74,16 @@ function WarService:_entry(clanId: string): WarConfig.Entry?
 	return if list then list.Clans[clanId] else nil
 end
 
+local function warsIn(list: List): { [string]: boolean }
+	local ids = {}
+	for _, entry in list.Clans do
+		if entry.WarId then
+			ids[entry.WarId] = true
+		end
+	end
+	return ids
+end
+
 -- yield; จับคู่กับคลันที่รออยู่ซึ่งถ้วยรวมใกล้เราสุด ไม่มีใครรอ = ลงชื่อรอ; false = DataStore ล่ม
 function WarService:_match(clan: Clan): boolean
 	local trophies = ClanConfig.Trophies(clan)
@@ -98,8 +108,10 @@ function WarService:_match(clan: Clan): boolean
 	end
 
 	local now = os.time()
+	local before: { [string]: boolean } = {}
 	local list: List? = self:_change(CONFIG.LIST_KEY, function(old)
 		local latest: List = old or { Count = 0, Clans = {} }
+		before = warsIn(latest)
 		for clanId, entry in table.clone(latest.Clans) do
 			local isGone = not entry.WarId and table.find(gone, clanId)
 			if isGone or (entry.EndsAt and now > entry.EndsAt + CONFIG.KEEP_SECONDS) then
@@ -124,8 +136,23 @@ function WarService:_match(clan: Clan): boolean
 		end
 		return latest
 	end)
-	self._list = list or self._list
-	return list ~= nil
+	if not list then
+		return false
+	end
+	self._list = list
+
+	-- สงครามที่ทั้งสองคลันไปต่อแล้ว ไม่มีใครเปิดดูได้อีก
+	local after = warsIn(list)
+	for warId in before do
+		if not after[warId] then
+			task.spawn(function()
+				pcall(function()
+					store():RemoveAsync(warId)
+				end)
+			end)
+		end
+	end
+	return true
 end
 
 -- yield; ฝั่งละเท่ากัน เอาคนถ้วยสูงสุดก่อน
@@ -265,6 +292,27 @@ function WarService:_changeWar(warId: string, clanId: string, change: (war: War)
 	self._wars[warId] = war
 	self:_show(clanId)
 	return nil
+end
+
+-- yield, error ถ้า DataStore ล่ม; ลบคนนี้ออกจากสงครามล่าสุดของคลัน ดูคำสั่ง erasedata
+function WarService:Forget(clanId: string, userId: string, name: string)
+	local list: List? = store():GetAsync(CONFIG.LIST_KEY)
+	local entry: WarConfig.Entry? = if list then list.Clans[clanId] else nil
+	if not entry or not entry.WarId then
+		return
+	end
+	local problem = self:_changeWar(entry.WarId, clanId, function(war): string?
+		war.Sides[clanId][userId] = nil
+		for _, fighters in war.Sides do
+			for _, fighter in fighters do
+				if fighter.By == name then
+					fighter.By = nil
+				end
+			end
+		end
+		return nil
+	end)
+	assert(problem ~= CONFIG.BUSY_TEXT, problem)
 end
 
 -- ผลของการตีหนึ่งครั้ง; ออกจากเกมกลางคัน = 0 ดาว
