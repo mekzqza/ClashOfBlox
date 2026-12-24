@@ -40,6 +40,12 @@ local names = {
 	"C2S_REQUEST_LEADERBOARD",
 	"S2C_LEADERBOARD", -- { Entries = { { UserId, Name, Trophies } } }
 
+	-- คลัน
+	"C2S_CLAN_ACTION", -- ดู Actions ใน ClanService
+	"S2C_CLAN", -- { Clan } ดู ClanConfig.Clan; nil = ไม่ได้อยู่ในคลันไหน
+	"C2S_REQUEST_TOP_CLANS",
+	"S2C_CLAN_LIST", -- { Entries = { { Name, Members, Trophies } } }
+
 	-- หน้าจอ
 	"S2C_NOTICE", -- { Text } ข้อความสั้นๆ บอกผู้เล่น เช่นเหตุผลที่ server ไม่ทำตามคำขอ
 	"LOCAL_TOGGLE_UI",
