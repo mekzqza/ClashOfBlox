@@ -117,10 +117,11 @@ event C2S_CLAN_ACTION = {
     type: Reliable,
     call: SingleAsync,
     data: struct {
-        Action: enum { Search, Create, Join, Leave, Kick, Promote, Demote, MakeLeader, Say },
+        Action: enum { Search, Create, Join, Leave, Kick, Promote, Demote, MakeLeader, Say, AskTroops, Give },
         Text: string.utf8(..60)?,
         UserId: f64?,
         Number: u8?,
+        Count: u8?,
     }
 }
 

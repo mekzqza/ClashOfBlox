@@ -10,7 +10,8 @@ local Army = {
 }
 
 -- DoneAt = os.time ที่ฝึกเสร็จ; เรียงตามคิว ตัวที่ฝึกเสร็จก่อนอยู่หน้า
-export type Troop = { UnitEnum: number, DoneAt: number }
+-- IsGift = เพื่อนในคลันให้มา: ไม่กินที่ในค่าย อยู่หน้าแถวเสมอ (ท้ายแถวคือคิวฝึก) จึงถูกใช้ก่อน
+export type Troop = { UnitEnum: number, DoneAt: number, IsGift: boolean? }
 
 -- key = ชื่อทหาร; Level มีผลเมื่อถึง DoneAt ก่อนหน้านั้นยังเป็น Level - 1 จึงไม่ต้องมีใครคอยปิดงาน
 export type TroopLevels = { [string]: { Level: number, DoneAt: number } }
@@ -26,13 +27,17 @@ function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
 	return ready
 end
 
--- ที่ที่ใช้ไปในค่าย รวมตัวที่กำลังฝึก
-function Army.Space(troops: { Troop }): number
-	local space = 0
+-- ที่ที่ใช้ไปในค่าย รวมตัวที่กำลังฝึก; ค่าที่สองคือที่ของทหารที่คลันให้มา
+function Army.Space(troops: { Troop }): (number, number)
+	local own, gifts = 0, 0
 	for _, troop in troops do
-		space += UnitConfig.SpaceOf(troop.UnitEnum)
+		if troop.IsGift then
+			gifts += UnitConfig.SpaceOf(troop.UnitEnum)
+		else
+			own += UnitConfig.SpaceOf(troop.UnitEnum)
+		end
 	end
-	return space
+	return own, gifts
 end
 
 function Army.LevelOf(levels: TroopLevels, unitEnum: number, now: number): number

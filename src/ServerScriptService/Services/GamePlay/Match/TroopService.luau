@@ -61,7 +61,8 @@ function TroopService:Train(player: Player, unitEnum: number)
 		return
 	end
 	local troops: { Army.Troop } = self._PlayerDataService:Get(player, "Troops")
-	if Army.Space(troops) + UnitConfig.SpaceOf(unitEnum) > BaseStats.ArmySpace(self:_buildings(player)) then
+	local used = Army.Space(troops)
+	if used + UnitConfig.SpaceOf(unitEnum) > BaseStats.ArmySpace(self:_buildings(player)) then
 		self:_refuse(player, "Your army is full")
 		return
 	end
@@ -163,6 +164,31 @@ function TroopService:Use(player: Player, unitEnum: number): boolean
 		end
 	end
 	return false
+end
+
+-- เอาทหารที่ฝึกเองและพร้อมแล้วไปให้คนอื่น; false = มีไม่ครบ ไม่เอาไปเลยสักตัว
+function TroopService:Take(player: Player, unitEnum: number, count: number): boolean
+	local left: { Army.Troop } = {}
+	local taken = 0
+	for _, troop in self._PlayerDataService:Get(player, "Troops") or {} :: { Army.Troop } do
+		if taken < count and troop.UnitEnum == unitEnum and troop.DoneAt <= os.time() and not troop.IsGift then
+			taken += 1
+		else
+			table.insert(left, troop)
+		end
+	end
+	return taken == count and self._PlayerDataService:Set(player, "Troops", left)
+end
+
+-- ให้ไม่สำเร็จ ได้ทหารคืน
+function TroopService:PutBack(player: Player, unitEnum: number, count: number)
+	local troops: { Army.Troop }? = self._PlayerDataService:Get(player, "Troops")
+	if troops then
+		for _ = 1, count do
+			table.insert(troops, 1, { UnitEnum = unitEnum, DoneAt = 0 })
+		end
+		self:Sync(player)
+	end
 end
 
 function TroopService:Sync(player: Player)

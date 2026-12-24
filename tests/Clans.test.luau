@@ -6,17 +6,15 @@ local testkit = require("./testkit")
 local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
--- ผู้เล่นหลายคน คนละเซิร์ฟเวอร์ (เซิร์ฟเวอร์เดียวกันถ้า together)
-local function players(count: number, options)
-	options = options or {}
+-- ผู้เล่นหลายคน คนละเซิร์ฟเวอร์; save = field ในเซฟที่ทุกคนมีเหมือนกัน
+local function players(count: number, save)
 	local world = World.new()
-	local list, server = {}, nil
+	local list = {}
 	for index = 1, count do
-		world:save(index, { Crystals = 1000, Trophies = index * 100 })
-		if not server or not options.together then
-			server = world:server()
-		end
-		table.insert(list, server:join({ UserId = index, Name = `P{index}` }))
+		local data = table.clone(save or {})
+		data.Crystals, data.Trophies = 1000, index * 100
+		world:save(index, data)
+		table.insert(list, world:server():join({ UserId = index, Name = `P{index}` }))
 	end
 	return world, table.unpack(list)
 end
@@ -282,6 +280,187 @@ test(
 			end
 		end
 		eq(clanStore(world).Dragons.Members["1"].Role, "Leader")
+		world:check()
+	end
+)
+
+-- ── ให้ทหาร ──────────────────────────────────────────────────────
+local GOBLIN, BARBARIAN, ZOMBIE, WIZARD, KNIGHT = 1, 2, 3, 6, 11
+
+-- { ชนิด = จำนวน } แยกของตัวเองกับที่คลันให้
+local function troops(me)
+	local own, gifts = {}, {}
+	for _, troop in me:data().Troops do
+		local list = if troop.IsGift then gifts else own
+		list[troop.UnitEnum] = (list[troop.UnitEnum] or 0) + 1
+	end
+	return own, gifts
+end
+
+local function clanOf(count: number, army)
+	local world, first, second, third = players(count, { Troops = army })
+	create(first, "Dragons")
+	join(second, "Dragons")
+	if third then
+		join(third, "Dragons")
+	end
+	return world, first, second, third
+end
+
+test(
+	"ขอทหาร: เพื่อนอีกเซิร์ฟเวอร์เห็นและให้ได้ ได้มาเกินค่ายตัวเอง",
+	function()
+		local world, me, friend = clanOf(2, World.army(35))
+		me:press("Ask for troops")
+		world:step(3)
+		ok(me:sees("P1 needs troops"))
+		world:step(20)
+		friend:pressRow("P1 needs troops: 10 spaces left", "Give")
+		ok(friend:sees("Troops for P1: 10 spaces left"))
+		friend:pressRow("Goblin: 35 ready", "Give 10")
+		world:step(3)
+		eq((troops(friend))[GOBLIN], 25)
+		eq(friend:data().Experience, 10, "1 XP per space")
+		ok(friend:sees("P2 gave troops to P1"), "back on the chat page")
+
+		world:step(40)
+		local own, gifts = troops(me)
+		eq(own[GOBLIN], 35)
+		eq(gifts[GOBLIN], 10)
+		ok(me:sees("Army 45/"), "menu button")
+		ok(me:sees("Your clan filled your army"))
+		friend:press("Members", "Clan")
+		ok(friend:sees("P2\nMember, 200 trophies, gave 10"))
+		world:check()
+	end
+)
+
+test(
+	"ทหารที่ได้มาถูกใช้ก่อนใน raid และไม่ขวางการฝึก",
+	function()
+		local world, me, friend = clanOf(2, World.army(3))
+		world:rival(9, { PlayerBuildings = { a = { 20, 20, 10, 1, 0, 0 } } })
+		act(me, "AskTroops")
+		act(friend, "Give", { UserId = 1, Number = GOBLIN, Count = 2 })
+		world:step(40)
+		me:give("Aethers", 1000)
+		for _ = 1, 32 do
+			me:forge("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Train" })
+		end
+		local own, gifts = troops(me)
+		eq(own[GOBLIN], 35, "the camp still fills up")
+		eq(gifts[GOBLIN], 2)
+
+		me:press("Clan", "Menu")
+		local found = me:search()
+		ok(found.Troops[1].TroopCount >= 5, "both kinds can raid")
+		me:deploy(GOBLIN, 17, 20)
+		world:step(1)
+		own, gifts = troops(me)
+		eq(own[GOBLIN], 35)
+		eq(gifts[GOBLIN], 1, "gifts go first")
+		world:check()
+	end
+)
+
+test(
+	"ให้ไม่ได้: เกินที่ขอ ไม่ได้ขอ ให้ตัวเอง ของที่ได้มา ฮีโร่ ยังฝึกไม่เสร็จ",
+	function()
+		local world, me, friend = clanOf(2, World.army(20, 0, 0, 0, 0, 4))
+		table.insert(friend:data().Troops, { UnitEnum = BARBARIAN, DoneAt = world:time() + 9999 })
+		table.insert(friend:data().Troops, 1, { UnitEnum = ZOMBIE, DoneAt = 0, IsGift = true })
+		local function give(from, to: number, unitEnum: number, count: number)
+			act(from, "Give", { UserId = to, Number = unitEnum, Count = count })
+		end
+		give(friend, 1, GOBLIN, 1) -- ยังไม่มีใครขอ
+		act(me, "AskTroops")
+		give(friend, 1, GOBLIN, 11)
+		give(friend, 1, GOBLIN, 0)
+		give(friend, 1, WIZARD, 3) -- ตัวละ 4 ที่
+		give(friend, 1, BARBARIAN, 1)
+		give(friend, 1, ZOMBIE, 1)
+		give(friend, 1, KNIGHT, 1)
+		give(friend, 1, 200, 1)
+		give(friend, 99, GOBLIN, 1)
+		give(me, 1, GOBLIN, 1)
+		world:step(40)
+		local own, gifts = troops(me)
+		eq(own[GOBLIN], 20)
+		eq(next(gifts), nil)
+		own, gifts = troops(friend)
+		eq(own[GOBLIN], 20)
+		eq(own[WIZARD], 4)
+		eq(gifts[ZOMBIE], 1)
+		eq(friend:data().Experience, 0)
+
+		give(friend, 1, WIZARD, 2)
+		world:step(40)
+		eq(select(2, troops(me))[WIZARD], 2, "a troop the receiver has not unlocked")
+		world:check()
+	end
+)
+
+test(
+	"สองคนให้ที่สุดท้ายพร้อมกัน: ได้คนเดียว อีกคนได้ทหารคืน",
+	function()
+		local world, me, second, third = clanOf(3, World.army(20))
+		act(me, "AskTroops")
+		for _, friend in { second, third } do
+			friend.zap.C2S_CLAN_ACTION.Fire({ Action = "Give", UserId = 1, Number = GOBLIN, Count = 6 })
+		end
+		world:step(60)
+		eq(select(2, troops(me))[GOBLIN], 6)
+		eq((troops(second))[GOBLIN] + (troops(third))[GOBLIN], 34)
+		world:check()
+	end
+)
+
+test(
+	"ขอซ้ำต้องรอ; ให้ตอน DataStore ล่มไม่เสียทหาร; คนขอออฟไลน์ก็ได้รับ",
+	function()
+		local world, me, friend = clanOf(2, World.army(20))
+		act(me, "AskTroops")
+		local asked = clanStore(world).Dragons.Requests["1"].At
+		act(me, "AskTroops")
+		eq(clanStore(world).Dragons.Requests["1"].At, asked)
+		world.ds = "down"
+		act(friend, "Give", { UserId = 1, Number = GOBLIN, Count = 5 })
+		eq((troops(friend))[GOBLIN], 20)
+		world.ds = nil
+
+		me.server:leave(me)
+		world:step(10)
+		act(friend, "Give", { UserId = 1, Number = GOBLIN, Count = 5 })
+		world:step(10)
+		eq((troops(friend))[GOBLIN], 15)
+		me = friend.server:join({ UserId = 1, Name = "P1" })
+		world:step(10)
+		eq(select(2, troops(me))[GOBLIN], 5)
+		world:step(600)
+		act(me, "AskTroops")
+		eq(clanStore(world).Dragons.Requests["1"].Space, 5, "only what is still missing")
+		world:check()
+	end
+)
+
+test(
+	"คลันที่บันทึกไว้ก่อนมีการขอทหาร ยังเปิดได้",
+	function()
+		local world = World.new()
+		world:save(1, { ClanId = "Old" })
+		world.stores.COB_Clans_v1 = {
+			Old = {
+				Id = "Old",
+				Version = 5,
+				Members = { ["1"] = { Name = "P1", Role = "Leader", Trophies = 0, JoinedAt = 1, Donated = 0 } },
+				Log = {},
+			},
+		}
+		local me = world:server():join({ UserId = 1, Name = "P1" })
+		me:press("Clan", "Menu")
+		me:press("Ask for troops")
+		world:step(3)
+		ok(clanStore(world).Old.Requests["1"])
 		world:check()
 	end
 )

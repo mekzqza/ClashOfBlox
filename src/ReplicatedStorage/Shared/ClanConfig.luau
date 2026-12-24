@@ -1,13 +1,20 @@
 --!strict
 -- ตัวเลขและกติกาของคลันที่ server กับหน้าจอต้องเห็นตรงกัน
 export type Role = "Leader" | "Elder" | "Member"
-export type Member = { Name: string, Role: Role, Trophies: number, JoinedAt: number }
+export type Member = {
+	Name: string,
+	Role: Role,
+	Trophies: number,
+	JoinedAt: number,
+	Donated: number, -- ที่ในกองทัพของทหารที่ให้เพื่อนไปแล้วทั้งหมด
+}
 export type LogEntry = { Time: number, Text: string }
 export type Clan = {
 	Id: string, -- ชื่อคลัน ใช้เป็น key ใน DataStore ด้วย จึงไม่มีทางซ้ำกัน
 	Version: number, -- บวกทุกครั้งที่มีอะไรเปลี่ยน
 	Members: { [string]: Member }, -- key = tostring(UserId); ไม่มีใครเลย = คลันนี้เลิกไปแล้ว
 	Log: { LogEntry }, -- แชทและเหตุการณ์ ล่าสุดอยู่หน้า
+	Requests: { [string]: { At: number, Space: number } }, -- ใครขอทหารเมื่อไหร่ และยังรับได้อีกกี่ที่
 }
 
 local RANK: { [Role]: number } = { Member = 1, Elder = 2, Leader = 3 }
@@ -18,6 +25,8 @@ local ClanConfig = {
 	NAME_MIN = 3,
 	NAME_MAX = 20,
 	LOG_SIZE = 30,
+	GIFT_SPACE = 10, -- รับทหารจากคลันได้เกินค่ายตัวเองกี่ที่
+	ASK_SECONDS = 600, -- ขอทหารได้ครั้งละกี่วินาที
 
 	-- แชทของผู้เล่นใน Roblox ต้องผ่าน TextChatService ซึ่งไปไม่ถึงคนที่อยู่คนละเซิร์ฟเวอร์
 	-- จึงให้เลือกจากประโยคที่เตรียมไว้: ผู้เล่นส่งมาแค่เลขข้อ

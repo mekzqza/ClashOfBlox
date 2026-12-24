@@ -43,7 +43,9 @@ end
 
 function TroopTrainingVisualize:_status(): string
 	local troops: { Army.Troop } = self:_troops()
-	local text = `Army space: {Army.Space(troops)}/{BaseStats.ArmySpace(self:_buildings())}`
+	local own, gifts = Army.Space(troops)
+	local text = `Army space: {own}/{BaseStats.ArmySpace(self:_buildings())}`
+		.. (if gifts > 0 then ` +{gifts} from your clan` else "")
 	if #troops == 0 then
 		return "You need troops to raid"
 	end
@@ -94,7 +96,8 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 	local now = workspace:GetServerTimeNow()
 	local troops = self:_troops()
 	local balance = self._PlayerDataController:Get(Army.RESOURCE) or 0
-	local freeSpace = BaseStats.ArmySpace(self:_buildings()) - Army.Space(troops)
+	local used = Army.Space(troops)
+	local freeSpace = BaseStats.ArmySpace(self:_buildings()) - used
 	local ready = Army.CountReady(troops, now)
 	local all = Army.CountReady(troops, math.huge)
 

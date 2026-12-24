@@ -411,10 +411,11 @@ local returns = {
 	},
 	C2S_CLAN_ACTION = {
 		Fire = function(Value: ({
-			["Action"]: ("Search" | "Create" | "Join" | "Leave" | "Kick" | "Promote" | "Demote" | "MakeLeader" | "Say"),
+			["Action"]: ("Search" | "Create" | "Join" | "Leave" | "Kick" | "Promote" | "Demote" | "MakeLeader" | "Say" | "AskTroops" | "Give"),
 			["Text"]: ((string)?),
 			["UserId"]: ((number)?),
 			["Number"]: ((number)?),
+			["Count"]: ((number)?),
 		}))
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 12)
@@ -438,11 +439,15 @@ local returns = {
 				bool_4 = bit32.bor(bool_4, 0b0000000010000000)
 			elseif Value["Action"] == "Say" then
 				bool_4 = bit32.bor(bool_4, 0b0000000100000000)
+			elseif Value["Action"] == "AskTroops" then
+				bool_4 = bit32.bor(bool_4, 0b0000001000000000)
+			elseif Value["Action"] == "Give" then
+				bool_4 = bit32.bor(bool_4, 0b0000010000000000)
 			else
 				error("Invalid enumerator")
 			end
 			if Value["Text"] ~= nil then
-				bool_4 = bit32.bor(bool_4, 0b0000001000000000)
+				bool_4 = bit32.bor(bool_4, 0b0000100000000000)
 				local len_5 = #Value["Text"]
 				assert(len_5 <= 240, "value is more than 240!")
 				assert(utf8.len(Value["Text"]) ~= nil, "value is not valid utf-8")
@@ -452,14 +457,19 @@ local returns = {
 				buffer.writestring(outgoing_buff, outgoing_apos, Value["Text"], len_5)
 			end
 			if Value["UserId"] ~= nil then
-				bool_4 = bit32.bor(bool_4, 0b0000010000000000)
+				bool_4 = bit32.bor(bool_4, 0b0001000000000000)
 				alloc(8)
 				buffer.writef64(outgoing_buff, outgoing_apos, Value["UserId"])
 			end
 			if Value["Number"] ~= nil then
-				bool_4 = bit32.bor(bool_4, 0b0000100000000000)
+				bool_4 = bit32.bor(bool_4, 0b0010000000000000)
 				alloc(1)
 				buffer.writeu8(outgoing_buff, outgoing_apos, Value["Number"])
+			end
+			if Value["Count"] ~= nil then
+				bool_4 = bit32.bor(bool_4, 0b0100000000000000)
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, Value["Count"])
 			end
 			buffer.writeu16(outgoing_buff, bool_4_pos_1, bool_4)
 		end,
