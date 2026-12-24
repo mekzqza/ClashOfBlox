@@ -33,6 +33,7 @@ export type UnitData = {
 	SplashRadius: number?, -- โดนตึกทุกหลังในระยะนี้ (ช่อง) รอบจุดที่ตี
 	DiesOnAttack: boolean?, -- ตีได้ครั้งเดียว
 	Space: number?, -- ที่ในกองทัพ; ไม่ใส่ = 1
+	IsFlying: boolean?, -- บินตรงไปหาเป้า ข้ามกำแพงและตึก
 
 	[number]: UnitLevelData, -- เขียนแค่ level 1 ที่เหลือคิดจาก GROWTH
 }
@@ -113,6 +114,58 @@ local Units: { [string]: UnitData } = {
 			WalkSpeed = 5,
 			Range = 1,
 			AttackCooldown = 5,
+		},
+	},
+	["Archer"] = {
+		UnlockLevel = 1,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 12,
+			TrainTime = 4,
+			UpgradeCost = 200,
+			UpgradeTime = 20,
+			MaxHp = 70,
+
+			Damage = 12,
+			WalkSpeed = 3,
+			Range = 4,
+			AttackCooldown = 10,
+		},
+	},
+	["Wizard"] = {
+		UnlockLevel = 3,
+		SplashRadius = 1,
+		Space = 4,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 60,
+			TrainTime = 15,
+			UpgradeCost = 400,
+			UpgradeTime = 40,
+			MaxHp = 130,
+
+			Damage = 35,
+			WalkSpeed = 2,
+			Range = 3,
+			AttackCooldown = 15,
+		},
+	},
+	["Gargoyle"] = {
+		UnlockLevel = 4,
+		IsFlying = true,
+		Space = 3,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 50,
+			TrainTime = 12,
+			UpgradeCost = 500,
+			UpgradeTime = 60,
+			MaxHp = 150,
+
+			Damage = 30,
+			WalkSpeed = 3,
+			Range = 1,
+			AttackCooldown = 10,
 		},
 	},
 }

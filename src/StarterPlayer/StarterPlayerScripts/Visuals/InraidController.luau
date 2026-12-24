@@ -95,12 +95,23 @@ function InraidController:RegisterUnitCard(unit: TroopCardField)
 		return
 	end
 
-	local card = self:CreateTroopCardFrame()
+	local card: any = self:CreateTroopCardFrame()
 	if not card then
 		return
 	end
 	card.Troopcount.Text = tostring(unit.TroopCount)
 	card.TroopLevel.Text = tostring(unit.TroopLevel)
+	-- อยากจัดตำแหน่งชื่อเอง ให้ใส่ TextLabel ชื่อ UnitName ในการ์ดต้นแบบ
+	local name: any = card:FindFirstChild("UnitName")
+		or Ui.label(card, {
+			Name = "UnitName",
+			Position = UDim2.fromScale(0, 0.4),
+			Size = UDim2.fromScale(1, 0.2),
+			TextScaled = true,
+			TextStrokeTransparency = 0,
+			ZIndex = 10,
+		})
+	name.Text = unitType
 
 	self._cardActivated[card] = {
 		conn = card.Btn.Activated:Connect(function()

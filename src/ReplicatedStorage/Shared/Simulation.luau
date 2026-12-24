@@ -37,6 +37,9 @@ export type BuildingState = {
 	-- ป้อมยิง (ตึกที่ยิงไม่ได้ Damage = 0)
 	Damage: number,
 	Range: number,
+	MinRange: number,
+	SplashRadius: number,
+	Targets: string?, -- "Ground" | "Air"; nil = ทั้งคู่
 	AttackCooldown: number,
 	CooldownLeft: number,
 	TargetId: string?,
@@ -57,6 +60,7 @@ export type UnitState = {
 	PreferredDamage: number,
 	SplashRadius: number,
 	DiesOnAttack: boolean,
+	IsFlying: boolean,
 	Position: GridPosition,
 
 	-- 1-10 เพื่อสะสมกำลังในการเดิน ถึง10 ให้เดิน 1 ช่อง (ถ้า WalkSpeed=1) → deterministic
@@ -110,6 +114,8 @@ export type SimEvent = {
 	TargetId: string?,
 	BuildingId: string?,
 	Damage: number?,
+	IsRanged: boolean?, -- ฝั่ง visual วาดกระสุน
+	SplashRadius: number?, -- ฝั่ง visual วาดวงระเบิด
 }
 
 local Simulation = {}
@@ -131,7 +137,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 2
+Simulation.VERSION = 3
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -188,6 +194,9 @@ function Simulation.RegisterBuilding(
 
 		Damage = if (endTime or 0) == 0 then buildingData.Damage or 0 else 0,
 		Range = buildingData.FireRange or 0,
+		MinRange = buildingData.MinRange or 0,
+		SplashRadius = buildingData.SplashRadius or 0,
+		Targets = buildingData.Targets,
 		AttackCooldown = buildingData.AttackCooldown or 0,
 		CooldownLeft = 0,
 	}
@@ -222,6 +231,7 @@ function Simulation.RegisterUnit(
 		PreferredDamage = traits.PreferredDamage or 1,
 		SplashRadius = traits.SplashRadius or 0,
 		DiesOnAttack = traits.DiesOnAttack == true,
+		IsFlying = traits.IsFlying == true,
 	}
 end
 
@@ -295,10 +305,13 @@ local function nearestPoint(pos: GridPosition, building: BuildingState): GridPos
 	}
 end
 
-local function distanceSqToBuilding(pos: GridPosition, building: BuildingState): number
-	local nearest = nearestPoint(pos, building)
-	local dx, dz = pos.GridX - nearest.GridX, pos.GridZ - nearest.GridZ
+local function distanceSq(a: GridPosition, b: GridPosition): number
+	local dx, dz = a.GridX - b.GridX, a.GridZ - b.GridZ
 	return dx * dx + dz * dz
+end
+
+local function distanceSqToBuilding(pos: GridPosition, building: BuildingState): number
+	return distanceSq(pos, nearestPoint(pos, building))
 end
 
 local function findBuilding(buildings: { BuildingState }, id: string): BuildingState?
@@ -341,8 +354,16 @@ local function findUnit(units: { UnitState }, id: string): UnitState?
 	return nil
 end
 
+-- ป้อมนี้ยิงทหารแบบนี้ได้ไหม (ไม่ดูระยะ)
+local function canAim(building: BuildingState, unit: UnitState): boolean
+	return unit.Hp > 0 and (not building.Targets or (building.Targets == "Air") == unit.IsFlying)
+end
+
 local function canHit(building: BuildingState, unit: UnitState): boolean
-	return unit.Hp > 0 and distanceSqToBuilding(unit.Position, building) <= building.Range * building.Range
+	local d = distanceSqToBuilding(unit.Position, building)
+	return canAim(building, unit)
+		and d <= building.Range * building.Range
+		and d >= building.MinRange * building.MinRange
 end
 
 -- strict < : ระยะเท่ากัน ตัวที่วางก่อนโดนก่อน → deterministic
@@ -377,13 +398,24 @@ local function stepDefenses(state: State, stateEvents: { SimEvent })
 		end
 
 		if target and building.CooldownLeft <= 0 then
-			target.Hp = math.max(0, target.Hp - building.Damage)
+			local splash = building.SplashRadius
+			for _, unit in state.Units do
+				if
+					unit == target
+					or splash > 0
+						and canAim(building, unit)
+						and distanceSq(unit.Position, target.Position) <= splash * splash
+				then
+					unit.Hp = math.max(0, unit.Hp - building.Damage)
+				end
+			end
 			building.CooldownLeft = building.AttackCooldown
 			table.insert(stateEvents, {
 				Type = Simulation.EVENT.Building_Attack,
 				BuildingId = building.BuildingId,
 				UnitId = target.UnitId,
 				Damage = building.Damage,
+				SplashRadius = splash,
 			})
 		end
 	end
@@ -400,6 +432,21 @@ local function flowTo(state: State, building: BuildingState): Pathfinding.FlowFi
 		state.FlowFields[building.BuildingId] = flow
 	end
 	return flow
+end
+
+-- ช่องถัดไป และของที่ขวางช่องนั้นอยู่ (ตัวบินไปตรงๆ ไม่มีอะไรขวาง)
+local function nextCell(state: State, unit: UnitState, target: BuildingState): (GridPosition?, BuildingState?)
+	local pos = unit.Position
+	if unit.IsFlying then
+		local goal = nearestPoint(pos, target)
+		return {
+			GridX = pos.GridX + math.sign(goal.GridX - pos.GridX),
+			GridZ = pos.GridZ + math.sign(goal.GridZ - pos.GridZ),
+		},
+			nil
+	end
+	local nxt = Pathfinding.nextStep(flowTo(state, target), pos, state.Occupied)
+	return nxt, if nxt then state.Occupied[Pathfinding.key(nxt.GridX, nxt.GridZ)] else nil
 end
 
 local function hit(state: State, unit: UnitState, building: BuildingState, stateEvents: { SimEvent })
@@ -427,6 +474,8 @@ local function attack(state: State, unit: UnitState, target: BuildingState, stat
 		UnitId = unit.UnitId,
 		TargetId = target.BuildingId,
 		Damage = unit.Damage,
+		IsRanged = unit.Range > 1,
+		SplashRadius = unit.SplashRadius,
 	})
 
 	if unit.SplashRadius > 0 then
@@ -480,8 +529,7 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 		unit.state = Simulation.UNIT_STATE.MOVING
 		unit.MoveProgress += unit.WalkSpeed
 		if unit.MoveProgress >= 10 then
-			local nxt = Pathfinding.nextStep(flowTo(state, target), unit.Position, state.Occupied)
-			local blocker = if nxt then state.Occupied[Pathfinding.key(nxt.GridX, nxt.GridZ)] else nil
+			local nxt, blocker = nextCell(state, unit, target)
 			if blocker then
 				unit.MoveProgress -= unit.WalkSpeed -- ยังไม่ได้ก้าว ของที่ขวางพังเมื่อไหร่ก้าวได้ทันที
 				attack(state, unit, blocker, stateEvents)

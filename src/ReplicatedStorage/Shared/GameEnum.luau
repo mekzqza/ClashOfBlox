@@ -18,6 +18,8 @@ local BuildingTypeById: { [number]: string } = {
 	[15] = "Mushroom",
 	[16] = "Log",
 	[17] = "Wall",
+	[18] = "Mortar",
+	[19] = "SkyBallista",
 }
 
 local UnitTypeById: { [number]: string } = {
@@ -25,6 +27,9 @@ local UnitTypeById: { [number]: string } = {
 	[2] = "Barbarian",
 	[3] = "Zombie",
 	[4] = "Bomber",
+	[5] = "Archer",
+	[6] = "Wizard",
+	[7] = "Gargoyle",
 }
 
 local MapSkinById: { [number]: string } = {

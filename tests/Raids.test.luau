@@ -137,6 +137,32 @@ test("the same raid is identical at every frame rate", function()
 	end
 end)
 
+test("every kind of troop against every kind of defence", function()
+	local fortress = {
+		n1 = { 24, 30, 1, 5, 0, 0 },
+		t1 = { 24, 24, 2, 3, 0, 0 },
+		t2 = { 20, 30, 3, 5, 0, 0 },
+		t3 = { 30, 30, 18, 2, 0, 0 },
+		t4 = { 24, 36, 19, 4, 0, 0 },
+	}
+	for x = 17, 35 do
+		fortress[`w{x}`] = { x, 21, 17, 2, 0, 0 }
+	end
+	local me, world = raider(fortress)
+	me:give("Troops", World.army(5, 3, 2, 2, 5, 2, 3))
+	me:give("TroopLevels", { Archer = { Level = 3, DoneAt = 0 } })
+	local money = me:data().Crystals
+	me:search()
+	for _, unitEnum in { 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 3, 3, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7 } do
+		me:deploy(unitEnum, 20 + unitEnum * 2, 17)
+		world:step(0.12)
+	end
+	local result = waitForEnd(me)
+	agree(me, money)
+	ok(result.DestroyedPercent > 0, "some of it fell")
+	eq(#me:match().Deployments, 22)
+end)
+
 test("deploying onto the ruins of a destroyed building", function()
 	local me, world = raider(TARGET)
 	local money = me:data().Crystals
