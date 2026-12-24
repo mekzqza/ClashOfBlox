@@ -26,6 +26,15 @@ function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
 	return ready
 end
 
+-- ที่ที่ใช้ไปในค่าย รวมตัวที่กำลังฝึก
+function Army.Space(troops: { Troop }): number
+	local space = 0
+	for _, troop in troops do
+		space += UnitConfig.SpaceOf(troop.UnitEnum)
+	end
+	return space
+end
+
 function Army.LevelOf(levels: TroopLevels, unitEnum: number, now: number): number
 	local entry = levels[GameEnum:GetUnitTypeById(unitEnum)]
 	if not entry then

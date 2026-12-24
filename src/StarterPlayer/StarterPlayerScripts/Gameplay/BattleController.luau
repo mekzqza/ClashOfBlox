@@ -29,6 +29,8 @@ local CONFIG = {
 	REPLAY_END_PAUSE = 2, -- วินาทีที่ค้างภาพสุดท้ายไว้ก่อนกลับบ้าน
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
 
+	NO_DROP_SECONDS = 1.5,
+
 	-- เส้นกระสุนป้อม
 	SHOT_HEIGHT = 6, --stud เหนือพื้นตรงกลางป้อม
 	SHOT_TIME = 0.1, -- วินาที
@@ -82,6 +84,7 @@ function BattleController.new()
 	self._raid = nil :: any -- ข้อมูลฐานที่ server ส่งมา; nil = ยังรออยู่
 	self._isRaiding = false -- วางทหารตัวแรกแล้ว
 	self._macthConnection = nil
+	self._noDropShownUntil = 0
 
 	self._isReady = false
 	self._onReadyCallback = nil :: ((BasePart) -> ())?
@@ -174,6 +177,38 @@ end
 
 function BattleController:CanDeploy(gridX: number, gridZ: number): boolean
 	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ)
+end
+
+-- พื้นแดงตรงที่วางทหารไม่ได้ ขึ้นให้เห็นครู่หนึ่ง
+function BattleController:FlashNoDropZone()
+	if os.clock() < self._noDropShownUntil then
+		return
+	end
+	self._noDropShownUntil = os.clock() + CONFIG.NO_DROP_SECONDS
+
+	local bounds = Simulation.BOUNDS
+	for z = bounds.MinZ, bounds.MaxZ do
+		local from: number? = nil -- ช่องที่ติดกันในแถวเดียวกันรวมเป็นแผ่นเดียว
+		for x = bounds.MinX, bounds.MaxX + 1 do
+			local isClosed = x <= bounds.MaxX and not Simulation.CanDeploy(self._state, x, z)
+			if isClosed then
+				from = from or x
+			elseif from then
+				local part = Instance.new("Part")
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CastShadow = false
+				part.Color = Color3.new(1, 0, 0)
+				part.Transparency = 0.7
+				part.Size = Vector3.new((x - from) * CONFIG.CELL_SIZE, 0.2, CONFIG.CELL_SIZE)
+				part.Position = self:GridCoordsToWorld(from, z, x - from, 1)
+				part.Parent = self._BattleFolder
+				Debris:AddItem(part, CONFIG.NO_DROP_SECONDS)
+				from = nil
+			end
+		end
+	end
 end
 
 -- ── สิ่งที่หน้าจออ่านไปแสดง ──────────────────────────────────────

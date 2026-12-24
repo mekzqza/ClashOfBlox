@@ -58,7 +58,7 @@ function TroopService:Train(player: Player, unitEnum: number)
 		return
 	end
 	local troops: { Army.Troop } = self._PlayerDataService:Get(player, "Troops")
-	if #troops >= BaseStats.ArmySpace(self:_buildings(player)) then
+	if Army.Space(troops) + UnitConfig.SpaceOf(unitEnum) > BaseStats.ArmySpace(self:_buildings(player)) then
 		self:_refuse(player, "Your army is full")
 		return
 	end

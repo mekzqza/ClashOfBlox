@@ -52,7 +52,7 @@ end
 local function obstacles(me): { string }
 	local ids = {}
 	for id, record in me:data().PlayerBuildings do
-		if record[3] == 4 or record[3] >= 12 then
+		if record[3] == 4 or (record[3] >= 12 and record[3] <= 16) then
 			table.insert(ids, id)
 		end
 	end
@@ -255,6 +255,77 @@ test("the nexus opens the next level, and the shop says what is missing", functi
 	eq(me:data().PlayerBuildings.n2[4], 2)
 	ok(me:sees("Arcane Turret 1/2"))
 	ok(me:sees("Max: 4,400"))
+	inSync(me)
+end)
+
+test("walls: each one starts the next in the same direction, at once, while the builders are busy", function()
+	local world = World.new()
+	world:save(7, RICH)
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	me:place("CrystalVault", 2, 2)
+	me:place("AetherWell", 7, 2)
+	world:step(1)
+	eq(me:sees("builders are busy"), nil)
+	me:give("Crystals", 45)
+
+	local controller = me:controller("BuildingController")
+	local function confirm(x: number, z: number)
+		eq(`{controller._session.Gridx},{controller._session.Gridz}`, `{x},{z}`)
+		controller:_confirmPlacement()
+		world:step(1)
+	end
+	me:place("Wall", 2, 40)
+	world:step(1)
+	confirm(3, 40)
+	controller:_moveTo(3, 41)
+	confirm(3, 41)
+	confirm(3, 42)
+	eq(controller._session, nil, "no money for a fifth")
+	eq(me:data().Crystals, 5)
+	local walls = 0
+	for _, record in me:data().PlayerBuildings do
+		if record[3] == 17 then
+			walls += 1
+			eq(record[4], 1)
+			eq(record[5], 0)
+		end
+	end
+	eq(walls, 4)
+	inSync(me)
+end)
+
+test("walls: upgrade one, or all of the same level as far as the money goes", function()
+	local world = World.new()
+	local base = { n2 = NEXUS_5.n2, w9 = { 40, 9, 17, 2, 0, 0 } }
+	for index = 1, 5 do
+		base[`w{index}`] = { 40, index, 17, 1, 0, 0 }
+	end
+	world:save(7, { Crystals = 105, PlayerBuildings = base })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	me:clickBuilding("w1")
+	eq(me:pressRow("Wall, level 1", "Upgrade").Text, "Upgrade: 30 Crystals", "no build time")
+	world:step(1)
+	eq(me:data().PlayerBuildings.w1[4], 2)
+	eq(me:data().Crystals, 75)
+	me:clickBuilding("w2")
+	me:pressRow("Wall, level 1", "All of this level")
+	world:step(1)
+	local levels = {}
+	for id, record in me:data().PlayerBuildings do
+		if record[3] == 17 then
+			levels[record[4]] = (levels[record[4]] or 0) + 1
+		end
+	end
+	eq(levels[1], 2, "75 Crystals pay for two")
+	eq(levels[2], 4)
+	eq(levels[3], nil)
+	eq(me:data().Crystals, 15)
+	eq(me:sees("Not enough"), nil)
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = "n4", Action = "UpgradeAll" })
+	world:step(1)
+	eq(me:data().PlayerBuildings.n4[5], 0, "only for things that finish at once")
 	inSync(me)
 end)
 

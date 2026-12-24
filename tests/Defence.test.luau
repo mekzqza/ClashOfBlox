@@ -27,7 +27,7 @@ local function raid(me)
 	local target = me:search().Target
 	ok(target, "found a real opponent")
 	for index = 0, 9 do
-		me:deploy(1, if index < 5 then 9 else 19, 20 + index % 3)
+		me:deploy(1, if index < 5 then 7 else 17, 20 + index % 3)
 	end
 	for _ = 1, 4000 do
 		if #ended > 0 then

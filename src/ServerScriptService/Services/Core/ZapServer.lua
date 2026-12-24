@@ -334,8 +334,10 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if bit32.btest(bool_3, 0b0000000000000001) then
 				value["Action"] = "Upgrade"
 			elseif bit32.btest(bool_3, 0b0000000000000010) then
-				value["Action"] = "FinishNow"
+				value["Action"] = "UpgradeAll"
 			elseif bit32.btest(bool_3, 0b0000000000000100) then
+				value["Action"] = "FinishNow"
+			elseif bit32.btest(bool_3, 0b0000000000001000) then
 				value["Action"] = "Clear"
 			end
 			if reliable_events[3] then
@@ -599,7 +601,7 @@ local returns = {
 	C2S_BUILDING_ACTION = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["BuildingId"]: (string),
-			["Action"]: ("Upgrade" | "FinishNow" | "Clear"),
+			["Action"]: ("Upgrade" | "UpgradeAll" | "FinishNow" | "Clear"),
 		})) -> ()): () -> ()
 			reliable_events[3] = Callback
 			return function()

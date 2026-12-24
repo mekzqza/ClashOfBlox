@@ -398,7 +398,7 @@ local returns = {
 	C2S_BUILDING_ACTION = {
 		Fire = function(Value: ({
 			["BuildingId"]: (string),
-			["Action"]: ("Upgrade" | "FinishNow" | "Clear"),
+			["Action"]: ("Upgrade" | "UpgradeAll" | "FinishNow" | "Clear"),
 		}))
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
@@ -412,10 +412,12 @@ local returns = {
 			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_5)
 			if Value["Action"] == "Upgrade" then
 				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
-			elseif Value["Action"] == "FinishNow" then
+			elseif Value["Action"] == "UpgradeAll" then
 				bool_4 = bit32.bor(bool_4, 0b0000000000000010)
-			elseif Value["Action"] == "Clear" then
+			elseif Value["Action"] == "FinishNow" then
 				bool_4 = bit32.bor(bool_4, 0b0000000000000100)
+			elseif Value["Action"] == "Clear" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000001000)
 			else
 				error("Invalid enumerator")
 			end

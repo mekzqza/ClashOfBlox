@@ -64,9 +64,10 @@ return function(item: Item, save: { Get: (any, string) -> any? }): Ui.Row
 			{
 				Text = if item.Needs
 					then `Needs {item.Needs}`
-					else `Upgrade: {Ui.number(item.Next.UpgradeCost)} {item.Resource}, {Ui.time(
-						item.Next.UpgradeTime
-					)}`,
+					else `Upgrade: {Ui.number(item.Next.UpgradeCost)} {item.Resource}` .. (if item.Next.UpgradeTime
+							> 0
+						then `, {Ui.time(item.Next.UpgradeTime)}`
+						else ""),
 				Enabled = not item.Needs and (save:Get(item.Resource) :: any or 0) >= item.Next.UpgradeCost,
 				OnClick = item.OnUpgrade,
 			},

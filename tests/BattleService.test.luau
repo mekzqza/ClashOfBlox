@@ -105,7 +105,7 @@ testkit.test(
 	function()
 		local service = setup()
 		local match = startRaid(service)
-		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0) -- ติดกับ mine ตีได้เลย
+		service:DeployTroop(PLAYER, GOBLIN, 7, 11, 0) -- ใกล้ mine ที่สุดเท่าที่วางได้
 		match.StartTime -= FULL_TIME / 10
 		service:EndRaid(PLAYER, FULL_TIME)
 		testkit.eq(match.Result.Reason, "AllDestroyed")
@@ -137,7 +137,7 @@ testkit.test(
 testkit.test("ซ้อมได้ดาว แต่ไม่ได้รางวัล", function()
 	local service = setup()
 	local match = startRaid(service, true)
-	service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
+	service:DeployTroop(PLAYER, GOBLIN, 7, 11, 0)
 	match.StartTime -= FULL_TIME / 10
 	service:EndRaid(PLAYER, FULL_TIME)
 	testkit.eq(match.Result.Stars, 3)
@@ -169,7 +169,7 @@ testkit.test("ยิง raid รัวๆ ไม่ได้รางวัล�
 	local ticks = 0
 	for _ = 1, 20 do
 		local match = startRaid(service)
-		service:DeployTroop(PLAYER, GOBLIN, 9, 11, 0)
+		service:DeployTroop(PLAYER, GOBLIN, 7, 11, 0)
 		service:EndRaid(PLAYER, FULL_TIME)
 		ticks += match.EndTick or 0
 		service:RegisterMatch(PLAYER, {}, {}, TARGET)
