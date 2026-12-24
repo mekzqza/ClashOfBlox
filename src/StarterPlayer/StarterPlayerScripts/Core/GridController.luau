@@ -19,7 +19,8 @@ function GridController.new()
 	self._GridPart = nil
 	self._PlayerFolder = nil :: Folder?
 	self._validCells = {} :: { [string]: true }
-	self._occupiedCells = {} :: { [string]: true }
+	-- จำนวนตึกบนช่อง: ตอนย้ายกำแพงทั้งแถว หลังที่มาถึงก่อนยืนซ้อนหลังที่ยังไม่ออกไปครู่หนึ่ง
+	self._occupiedCells = {} :: { [string]: number }
 	self._gridOriginX = 0 :: number
 	self._gridOriginZ = 0 :: number
 	self._gridSurfaceY = 0 :: number
@@ -90,7 +91,8 @@ end
 
 function GridController:SetOccupied(gridx: number, gridz: number, sizeX: number, sizeZ: number, isOccupied: boolean)
 	for key in self:GetCells(gridx, gridz, sizeX, sizeZ) do
-		self._occupiedCells[key] = if isOccupied then true else nil
+		local count = (self._occupiedCells[key] or 0) + (if isOccupied then 1 else -1)
+		self._occupiedCells[key] = if count > 0 then count else nil :: any
 	end
 end
 

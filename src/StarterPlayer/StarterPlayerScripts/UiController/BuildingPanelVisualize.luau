@@ -16,12 +16,14 @@ BuildingPanelVisualize.__index = BuildingPanelVisualize
 function BuildingPanelVisualize.new()
 	local self = setmetatable({}, BuildingPanelVisualize)
 	self._PlayerDataController = nil
+	self._BuildingController = nil
 	self._selected = nil :: any -- BuildingId
 	return self
 end
 
 function BuildingPanelVisualize:SetDependencies(locator)
 	self._PlayerDataController = locator:Get("PlayerDataController")
+	self._BuildingController = locator:Get("BuildingController")
 end
 
 local function ask(buildingId: string, action: string): () -> ()
@@ -79,9 +81,20 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 		OnFinishNow = ask(buildingId, "FinishNow"),
 	}, self._PlayerDataController)
 
-	local buttons = row.Buttons
-	if buttons and buttons[1].Enabled and BuildingConfig:GetCategoryByEnum(buildingEnum) == "Wall" then
-		table.insert(buttons, { Text = "All of this level", OnClick = ask(buildingId, "UpgradeAll") })
+	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Wall" then
+		local buttons: { Ui.Button } = row.Buttons or {}
+		if buttons[1] and buttons[1].Enabled then
+			table.insert(buttons, { Text = "All of this level", OnClick = ask(buildingId, "UpgradeAll") })
+		end
+		if #BaseStats.WallRow(self._PlayerDataController:Get("PlayerBuildings") :: any, buildingId) > 1 then
+			table.insert(buttons, {
+				Text = "Move row",
+				OnClick = function()
+					self._BuildingController:SelectRow(buildingId)
+				end,
+			})
+		end
+		row.Buttons = buttons
 	end
 	return row
 end

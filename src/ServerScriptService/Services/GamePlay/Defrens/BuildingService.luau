@@ -52,13 +52,13 @@ function BuildingService:_tell(player: Player, text: string)
 	EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = text })
 end
 
--- อยู่ในเขตและไม่ทับตึกอื่น (ignoreBuildingId = ตึกที่กำลังย้าย)
+-- อยู่ในเขตและไม่ทับตึกอื่น (moving = ตึกที่กำลังย้ายไปพร้อมกัน ที่เดิมของพวกมันถือว่าว่าง)
 function BuildingService:_canOccupy(
 	player: Player,
 	gridx: number,
 	gridz: number,
 	buildingEnum: number,
-	ignoreBuildingId: string?
+	moving: { [string]: true }?
 ): boolean
 	local size = BuildingConfig:GetBuildingDimensionByEnum(buildingEnum)
 	if not size or not self._GridService:IsInZone(player, gridx, gridz, size.Length, size.Width) then
@@ -68,7 +68,7 @@ function BuildingService:_canOccupy(
 	for id, other in self:_buildings(player) do
 		local otherSize = BuildingConfig:GetBuildingDimensionByEnum(other[FIELD.BuildingEnum])
 		if
-			id ~= ignoreBuildingId
+			not (moving and moving[id])
 			and otherSize
 			and gridx < other[FIELD.Gridx] + otherSize.Length
 			and other[FIELD.Gridx] < gridx + size.Length
@@ -243,20 +243,38 @@ function BuildingService:GrowObstacles(player: Player)
 	end
 end
 
-function BuildingService:Move(player: Player, buildingId: string, gridx: number, gridz: number)
-	local record = self:_buildings(player)[buildingId]
+-- others: ตึกอื่นที่ขยับไปเท่ากันพร้อมกัน (กำแพงทั้งแถว) ไปได้ทุกหลังหรือไม่ไปเลย
+function BuildingService:Move(player: Player, buildingId: string, gridx: number, gridz: number, others: { string }?)
+	local buildings = self:_buildings(player)
+	local record = buildings[buildingId]
 	if not record then
 		return
 	end
-	local moved = table.clone(record)
-	if not isObstacle(record) and self:_canOccupy(player, gridx, gridz, record[FIELD.BuildingEnum], buildingId) then
-		moved[FIELD.Gridx] = gridx
-		moved[FIELD.Gridz] = gridz
-	else
+	local moving: { [string]: true } = { [buildingId] = true }
+	for _, id in (others or {}) :: { string } do
+		if buildings[id] then
+			moving[id] = true
+		end
+	end
+
+	local stepX, stepZ = gridx - record[FIELD.Gridx], gridz - record[FIELD.Gridz]
+	local canMove = true
+	for id in moving do
+		local old = buildings[id]
+		local x, z = old[FIELD.Gridx] + stepX, old[FIELD.Gridz] + stepZ
+		canMove = canMove and not isObstacle(old) and self:_canOccupy(player, x, z, old[FIELD.BuildingEnum], moving)
+	end
+	if not canMove then
 		self:_tell(player, "You can't move it there")
+		stepX, stepZ = 0, 0
 	end
 	-- เซฟแม้ไม่ได้ย้าย: client ได้ตำแหน่งจริงกลับไป ตึกที่ลากไปแล้วจะเด้งกลับ
-	self:_save(player, buildingId, moved)
+	for id in moving do
+		local moved = table.clone(buildings[id])
+		moved[FIELD.Gridx] += stepX
+		moved[FIELD.Gridz] += stepZ
+		self:_save(player, id, moved)
+	end
 end
 
 -- จบงานก่อสร้างที่ครบเวลาแล้ว รวมที่เสร็จระหว่างเจ้าของออฟไลน์
@@ -297,7 +315,7 @@ function BuildingService:Start()
 	end)
 
 	EventBus:On(Events.C2S_UPDATE_BUILDING_POSITION, function(data)
-		self:Move(data.Player, data.BuildingId, data.Gridx, data.Gridz)
+		self:Move(data.Player, data.BuildingId, data.Gridx, data.Gridz, data.Others)
 	end)
 
 	EventBus:On(Events.C2S_BUILDING_ACTION, function(data)

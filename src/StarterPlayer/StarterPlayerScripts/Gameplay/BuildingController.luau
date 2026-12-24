@@ -42,19 +42,21 @@ local CONFIG = {
 	DONE_COLOR = Color3.fromRGB(255, 214, 90),
 	DONE_TIME = 0.8, -- วินาที
 	CLEARED_COLOR = Color3.fromRGB(110, 90, 60),
+	ROW_COLOR = Color3.fromRGB(255, 200, 61), -- กรอบของกำแพงแถวที่เลือก
 }
 
 -- ตึกที่กำลังลากอยู่ หรือตึกใหม่ที่กำลังเลือกที่วาง (BuildingId = PREVIEW_ID)
 type Session = {
-	BuildingId: string,
+	BuildingId: string, -- หลังที่จับอยู่ Gridx, Gridz คือที่ของหลังนี้
 	BuildingEnum: number,
-	Model: Model,
 	Size: BuildingConfig.Dimensions,
 	Gridx: number,
 	Gridz: number,
 	CanPlace: boolean,
+	Parts: { Part }, -- ทุกหลังที่ขยับไปด้วยกัน (กำแพงทั้งแถว) หลังที่จับอยู่เป็นตัวแรก
 	IgnoreCells: { [string]: true }?, -- ช่องที่ตัวเองยืนอยู่ ย้ายทับได้
 }
+type Part = { BuildingId: string, Model: Model, X: number, Z: number } -- X, Z = ห่างจากหลังที่จับกี่ช่อง
 
 -- กำแพงชิ้นล่าสุดที่ขอวาง และทิศที่กำลังวางต่อกันเป็นแถว
 type LastWall = { Gridx: number, Gridz: number, StepX: number, StepZ: number }
@@ -64,6 +66,7 @@ BuildingController.__index = BuildingController
 function BuildingController.new()
 	local self = setmetatable({}, BuildingController)
 	self._session = nil :: Session?
+	self._row = {} :: { [string]: true } -- กำแพงแถวที่เลือกไว้: จับหลังไหนก็ไปทั้งแถว
 	self._lastWall = nil :: LastWall?
 	self._moveIndicator = nil :: any
 	self._BuildingFolder = nil :: Folder? -- ตึกของเราทุกหลัง ถอดออกจากโลกทั้งโฟลเดอร์ตอน raid
@@ -204,11 +207,13 @@ function BuildingController:Apply(buildingId: string, record: BaseStats.Record?)
 		keepsPlace = old.Gridx == record[FIELD.Gridx] and old.Gridz == record[FIELD.Gridz]
 	end
 
-	local session: Session? = self._session
-	local isDragged = session ~= nil and session.BuildingId == buildingId
+	local isDragged = self:_isDragged(buildingId)
 	if isDragged and not (keepsModel and keepsPlace) then
 		self:_cancelMove()
 		isDragged = false
+	end
+	if self._row[buildingId] and not keepsModel then
+		self:SelectRow(nil) -- กรอบหายไปกับโมเดลเก่าแล้ว
 	end
 
 	local model: Model? = nil
@@ -341,23 +346,28 @@ function BuildingController:_createMoveIndicator(buildingId: string)
 	end
 end
 
--- สีลายพื้น: เขียว = วางได้, แดง = วางไม่ได้, nil = สีปกติ
-local function paintFootPrint(model: Model, canPlace: boolean?)
-	local footPrint = model.PrimaryPart :: BasePart
-	local color = if canPlace == nil
-		then CONFIG.DEFAULT_FOOTPRINT_COLOR
-		elseif canPlace then Color3.new(0, 1, 0)
-		else Color3.new(1, 0, 0)
-	local texture = footPrint:FindFirstChild("Texture") :: Texture?
-	if texture then
-		texture.Color3 = color
-	else
-		footPrint.Color = color
+-- สีลายพื้น (และกรอบของแถวที่เลือก): เขียว = วางได้, แดง = วางไม่ได้, nil = สีปกติ
+local function paint(parts: { Part }, canPlace: boolean?)
+	local color = if canPlace then Color3.new(0, 1, 0) else Color3.new(1, 0, 0)
+	for _, part in parts do
+		local footPrint = part.Model.PrimaryPart :: BasePart
+		local ground = if canPlace == nil then CONFIG.DEFAULT_FOOTPRINT_COLOR else color
+		local texture = footPrint:FindFirstChild("Texture") :: Texture?
+		if texture then
+			texture.Color3 = ground
+		else
+			footPrint.Color = ground
+		end
+		local frame = part.Model:FindFirstChildOfClass("SelectionBox")
+		if frame then
+			frame.Color3 = if canPlace == nil then CONFIG.ROW_COLOR else color
+		end
 	end
 end
 
 function BuildingController:_startPlacement(buildingType: string)
 	self:_stopPlacement()
+	self:SelectRow(nil)
 	local size = BuildingConfig:GetBuildingDimensions(buildingType)
 	if not size then
 		warn(`[BuildingController] Building config with id {buildingType} not found in BuildingConfig`)
@@ -385,11 +395,11 @@ function BuildingController:_startPlacement(buildingType: string)
 	self._session = {
 		BuildingId = CONFIG.PREVIEW_ID,
 		BuildingEnum = buildingEnum,
-		Model = model,
 		Size = size,
 		Gridx = gridx,
 		Gridz = gridz,
 		CanPlace = false,
+		Parts = { { BuildingId = CONFIG.PREVIEW_ID, Model = model, X = 0, Z = 0 } },
 	}
 	self:_moveTo(gridx, gridz)
 
@@ -437,30 +447,85 @@ function BuildingController:_stopPlacement()
 	self._placeBillderboards.Enabled = false
 	self:_removeMoveIndicator()
 	self._BuildingStore:RemoveBuilding(CONFIG.PREVIEW_ID)
-	session.Model:Destroy()
+	session.Parts[1].Model:Destroy()
+end
+
+-- ── กำแพงทั้งแถว ─────────────────────────────────────────────────
+
+function BuildingController:_isDragged(buildingId: string): boolean
+	local session: Session? = self._session
+	for _, part in (if session then session.Parts else {}) :: { Part } do
+		if part.BuildingId == buildingId then
+			return true
+		end
+	end
+	return false
+end
+
+-- เลือกทั้งแถวที่กำแพงหลังนี้อยู่; nil = เลิกเลือก
+function BuildingController:SelectRow(buildingId: string?)
+	for id in self._row do
+		local building = self._BuildingStore:GetBuildingData(id)
+		local model = building and building.BuildingModel
+		local frame = model and model:FindFirstChildOfClass("SelectionBox")
+		if frame then
+			frame:Destroy()
+		end
+	end
+	self._row = {}
+	if not buildingId then
+		return
+	end
+
+	for _, id in BaseStats.WallRow(self._PlayerDataController:Get("PlayerBuildings"), buildingId) do
+		local building: any = self._BuildingStore:GetBuildingData(id)
+		self._row[id] = true
+		Ui.new("SelectionBox", building.BuildingModel, {
+			-- ไม่ใช่ทั้งโมเดล: ลูกศรตอนลากอยู่ในนั้นด้วย กรอบจะโตตาม
+			Adornee = building.BuildingModel:FindFirstChild(tostring(building.BuildingLevel)),
+			Color3 = CONFIG.ROW_COLOR,
+			LineThickness = 0.12,
+		})
+	end
+	Ui.toast("Hold the row and drag it")
 end
 
 function BuildingController:MoveBuilding(buildingId: string)
 	self:_stopPlacement()
 	local building = self._BuildingStore:GetBuildingData(buildingId)
 	local size = building and BuildingConfig:GetBuildingDimensionByEnum(building.BuildingEnum)
-	local model = building and building.BuildingModel
-	if not building or not size or not model then
+	if not building or not size or not building.BuildingModel then
 		warn(`[BuildingController] {buildingId} cannot be moved`)
 		return
 	end
 	if BuildingConfig:GetCategoryByEnum(building.BuildingEnum) == "Obstacle" then
 		return
 	end
+
+	local parts: { Part } = {}
+	local ignoreCells: { [string]: true } = {}
+	local ids: { [string]: true } = if self._row[buildingId] then self._row else { [buildingId] = true }
+	for id in ids do
+		local other: any = self._BuildingStore:GetBuildingData(id)
+		table.insert(parts, if id == buildingId then 1 else #parts + 1, {
+			BuildingId = id,
+			Model = other.BuildingModel,
+			X = other.Gridx - building.Gridx,
+			Z = other.Gridz - building.Gridz,
+		})
+		for cell in self._GridController:GetCells(other.Gridx, other.Gridz, size.Length, size.Width) do
+			ignoreCells[cell] = true
+		end
+	end
 	self._session = {
 		BuildingId = buildingId,
 		BuildingEnum = building.BuildingEnum,
-		Model = model,
 		Size = size,
 		Gridx = building.Gridx,
 		Gridz = building.Gridz,
 		CanPlace = true,
-		IgnoreCells = self._GridController:GetCells(building.Gridx, building.Gridz, size.Length, size.Width),
+		Parts = parts,
+		IgnoreCells = ignoreCells,
 	}
 end
 
@@ -469,11 +534,16 @@ function BuildingController:_moveTo(gridx: number, gridz: number)
 	if not session then
 		return
 	end
+	local size = session.Size
 	session.Gridx, session.Gridz = gridx, gridz
-	session.CanPlace =
-		self._GridController:CanPlaceAt(gridx, gridz, session.Size.Length, session.Size.Width, session.IgnoreCells)
-	paintFootPrint(session.Model, session.CanPlace)
-	self:_moveModel(session.Model, gridx, gridz, session.Size)
+	session.CanPlace = true
+	for _, part in session.Parts do
+		local x, z = gridx + part.X, gridz + part.Z
+		session.CanPlace = session.CanPlace
+			and self._GridController:CanPlaceAt(x, z, size.Length, size.Width, session.IgnoreCells)
+		self:_moveModel(part.Model, x, z, size)
+	end
+	paint(session.Parts, session.CanPlace)
 end
 
 -- center = กลางตึกที่อยากให้อยู่; บวกครึ่งช่องเพื่อปัดไปช่องที่ใกล้สุด (GetFootPrintStart ปัดลงเสมอ)
@@ -498,11 +568,16 @@ function BuildingController:_confirmMove()
 		return
 	end
 	self._session = nil
-	paintFootPrint(session.Model, nil)
+	paint(session.Parts, nil)
+	local others = {}
+	for index = 2, #session.Parts do
+		table.insert(others, session.Parts[index].BuildingId)
+	end
 	EventBus:Emit(Events.C2S_UPDATE_BUILDING_POSITION, {
 		BuildingId = session.BuildingId,
 		Gridx = session.Gridx,
 		Gridz = session.Gridz,
+		Others = others,
 	})
 end
 
@@ -512,10 +587,12 @@ function BuildingController:_cancelMove()
 		return
 	end
 	self._session = nil
-	paintFootPrint(session.Model, nil)
-	local building = self._BuildingStore:GetBuildingData(session.BuildingId)
-	if building then
-		self:_moveModel(session.Model, building.Gridx, building.Gridz, session.Size)
+	paint(session.Parts, nil)
+	for _, part in session.Parts do
+		local building = self._BuildingStore:GetBuildingData(part.BuildingId)
+		if building then
+			self:_moveModel(part.Model, building.Gridx, building.Gridz, session.Size)
+		end
 	end
 end
 
@@ -555,12 +632,19 @@ function BuildingController:Start()
 		end
 	end)
 
+	EventBus:On(Events.LOCAL_PLAYER_CLICK_BUILDING, function(buildingId: string)
+		if not self._row[buildingId] then
+			self:SelectRow(nil)
+		end
+	end)
+
 	EventBus:On(Events.LOCAL_MOVE_BUILDING, function(buildingId: string?)
 		if buildingId == CONFIG.PREVIEW_ID then
 			return
 		end
 		self:_cancelMove()
 		if buildingId == nil or buildingId == "" then
+			self:SelectRow(nil)
 			self:_removeMoveIndicator()
 			return
 		end
@@ -583,6 +667,7 @@ function BuildingController:Start()
 			self:ShowAllBuilding()
 		else
 			self:_stopPlacement()
+			self:SelectRow(nil)
 			self:HideAllBuilding()
 		end
 	end)

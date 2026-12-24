@@ -55,6 +55,8 @@ local PICTURE_SIZE = 50
 local ROW_WIDTH = WINDOW_SIZE.X - 28
 local LINE_HEIGHT = 19
 local LETTER_WIDTH = 8.5 -- โดยประมาณ ใช้เดาว่าข้อความจะตัดเป็นกี่บรรทัด
+local MIN_TEXT_WIDTH = 170 -- ปุ่มเหลือที่ให้ข้อความน้อยกว่านี้ = ปุ่มลงไปอยู่ใต้ข้อความ
+local BUTTON_HEIGHT = 32
 local TOAST_SECONDS = 3
 
 local Ui = {}
@@ -303,25 +305,47 @@ local function drawPicture(view: RowView, picture: Picture?): number
 	return if picture then PICTURE_SIZE + 8 else 0
 end
 
+local function buttonWidth(button: Button): number
+	return math.clamp(utf8.len(button.Text) :: number * 8 + 22, 60, 260)
+end
+
+local function textWidth(line: string): number
+	return (utf8.len(line) or #line) * LETTER_WIDTH
+end
+
 -- ใช้ Instance เดิมซ้ำเสมอ: ถ้าสร้างปุ่มใหม่ทุกวินาที คนที่กำลังกดอยู่พอดีจะกดไม่ติด
 local function drawRow(view: RowView, row: Row)
 	view.Row = row
 	view.Frame.Visible = true
 
-	local left = 12 + drawPicture(view, row.Picture)
-	local right = 8
-	local buttons = row.Buttons or {}
+	local text = row.Text or ""
+	local buttons: { Button } = row.Buttons or {}
+	local left, right = 12 + drawPicture(view, row.Picture), 8
+	local longest, needed = 0, 8
+	for _, line in text:split("\n") do
+		longest = math.max(longest, textWidth(line))
+	end
+	for _, data in buttons do
+		needed += buttonWidth(data) + 6
+	end
+	local isStacked = #buttons > 1 and ROW_WIDTH - left - needed - 4 < math.min(longest, MIN_TEXT_WIDTH)
+	local buttonLine = if isStacked then BUTTON_HEIGHT + 8 else 0
 	for index = #buttons, 1, -1 do
 		local button = view.Buttons[index] or createRowButton(view, index)
 		local data = buttons[index]
-		local width = math.clamp(utf8.len(data.Text) :: number * 8 + 22, 60, 260)
+		local width = buttonWidth(data)
 		button.Text = data.Text
 		button.Name = data.Text
-		button.Size = UDim2.fromOffset(width, 32)
-		button.Position = UDim2.new(1, -right, 0.5, 0)
+		button.Size = UDim2.fromOffset(width, BUTTON_HEIGHT)
+		button.Position = if isStacked
+			then UDim2.new(1, -right, 1, -buttonLine + BUTTON_HEIGHT / 2)
+			else UDim2.new(1, -right, 0.5, 0)
 		button.BackgroundColor3 = if data.Enabled == false then COLORS.Disabled else COLORS.Button
 		button.Visible = true
 		right += width + 6
+	end
+	if isStacked then
+		right = 8
 	end
 	-- แถวที่มีแค่ปุ่มเดียว: ปุ่มอยู่กลาง ไม่มีกรอบ
 	local isOnlyButton = #buttons == 1 and not row.Text and not row.Input
@@ -365,24 +389,23 @@ local function drawRow(view: RowView, row: Row)
 		input.Size = UDim2.new(1, -right - 16, 1, -10)
 	end
 
-	local text = row.Text or ""
 	local width = ROW_WIDTH - left - right - 4
 	local lines = 0
 	for _, line in text:split("\n") do
-		lines += math.max(1, math.ceil((utf8.len(line) or #line) * LETTER_WIDTH / width))
+		lines += math.max(1, math.ceil(textWidth(line) / width))
 	end
 	view.Label.Visible = row.Input == nil
 	view.Label.Text = text
 	view.Label.TextSize = if row.IsTitle then 20 else 15
 	view.Label.TextColor3 = if row.IsTitle then COLORS.Title else COLORS.Text
 	view.Label.Position = UDim2.fromOffset(left, 0)
-	view.Label.Size = UDim2.new(1, -left - right - 4, 1, 0)
+	view.Label.Size = UDim2.new(1, -left - right - 4, 1, -buttonLine)
 	local isPlain = row.IsTitle or isOnlyButton
 	local outline: any = view.Frame:FindFirstChild("Outline")
 	outline.Enabled = not isPlain
 	view.Frame.BackgroundTransparency = if isPlain then 1 else 0
 	local height = if row.Picture then PICTURE_SIZE + 12 else 42
-	view.Frame.Size = UDim2.new(1, -10, 0, math.max(height, 14 + lines * LINE_HEIGHT))
+	view.Frame.Size = UDim2.new(1, -10, 0, math.max(height, 14 + lines * LINE_HEIGHT) + buttonLine)
 end
 
 function Ui.window(title: string, getRows: () -> { Row }): Window

@@ -21,6 +21,7 @@ BaseStats.FIELD = {
 	EndTime = 5, -- 0 = ว่าง, อื่นๆ = เวลาที่สร้าง/อัปเกรดเสร็จ
 	LastCollectedTime = 6,
 }
+local GRIDX, GRIDZ = BaseStats.FIELD.Gridx, BaseStats.FIELD.Gridz
 local ENUM, LEVEL, END_TIME = BaseStats.FIELD.BuildingEnum, BaseStats.FIELD.BuildingLevel, BaseStats.FIELD.EndTime
 local LAST_COLLECTED = BaseStats.FIELD.LastCollectedTime
 
@@ -92,6 +93,35 @@ function BaseStats.Storage(buildings: Buildings): { [string]: number }
 		end
 	end
 	return storage
+end
+
+-- ── กำแพง ────────────────────────────────────────────────────────
+
+-- กำแพงที่ยืนติดกันเป็นเส้นตรงผ่านหลังนี้ รวมตัวมันเอง; อยู่ทั้งแถวนอนและแถวตั้ง = เอาแถวที่ยาวกว่า
+function BaseStats.WallRow(buildings: Buildings, buildingId: string): { string }
+	local wallAt: { [string]: string } = {}
+	for id, record in buildings do
+		if BuildingConfig:GetCategoryByEnum(record[ENUM]) == "Wall" then
+			wallAt[`{record[GRIDX]},{record[GRIDZ]}`] = id
+		end
+	end
+	local start = buildings[buildingId]
+	local longest = { buildingId }
+	for _, step in { Vector2.new(1, 0), Vector2.new(0, 1) } do
+		local row = { buildingId }
+		for direction = -1, 1, 2 do
+			local x, z = start[GRIDX], start[GRIDZ]
+			while wallAt[`{x},{z}`] do
+				x += step.X * direction
+				z += step.Y * direction
+				table.insert(row, wallAt[`{x},{z}`])
+			end
+		end
+		if #row > #longest then
+			longest = row
+		end
+	end
+	return longest
 end
 
 -- ── งานก่อสร้าง ──────────────────────────────────────────────────

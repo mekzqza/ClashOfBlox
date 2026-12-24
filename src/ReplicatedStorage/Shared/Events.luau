@@ -16,7 +16,7 @@ local names = {
 	"LOCAL_FOLDER_READY",
 	"LOCAL_GRIDCELL_UPDATE",
 	"C2S_PLAYER_REQUEST_PLACE",
-	"C2S_UPDATE_BUILDING_POSITION",
+	"C2S_UPDATE_BUILDING_POSITION", -- Others = ตึกอื่นที่ขยับไปเท่ากันพร้อมกัน (กำแพงทั้งแถว)
 	"C2S_BUILDING_ACTION", -- { BuildingId, Action = "Upgrade" | "FinishNow" | "Clear" }
 	"C2S_PLAYER_CLICK_COLLECTOR",
 	"C2S_BUY_WITH_GEMS", -- { Offer } ดู Offers ใน GemService

@@ -31,11 +31,12 @@ local function forgePlace(me, gridX: number, gridZ: number, buildingEnum: number
 	})
 end
 
-local function forgeMove(me, buildingId: string, gridX: number, gridZ: number)
+local function forgeMove(me, buildingId: string, gridX: number, gridZ: number, others: { string }?)
 	me:forge("C2S_UPDATE_BUILDING_POSITION", {
 		BuildingId = buildingId,
 		Gridx = gridX,
 		Gridz = gridZ,
+		Others = others,
 		Position = roblox.Vector3.zero,
 	})
 end
@@ -350,6 +351,102 @@ test("walls: upgrade one, or all of the same level as far as the money goes", fu
 	world:step(1)
 	eq(me:data().PlayerBuildings.n4[5], 0, "only for things that finish at once")
 	inSync(me)
+end)
+
+test("walls: a whole row moves at once, or not at all", function()
+	local world = World.new()
+	local base = {
+		n2 = NEXUS_5.n2,
+		tree = { 30, 40, 4, 1, 0, 0 },
+		short = { 8, 41, 17, 1, 0, 0 },
+		apart = { 12, 40, 17, 1, 0, 0 },
+	}
+	for index = 1, 5 do
+		base[`w{index}`] = { 5 + index, 40, 17, 1, 0, 0 }
+	end
+	world:save(7, { PlayerBuildings = base })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	local controller = me:controller("BuildingController")
+	-- ที่ของกำแพงทั้งแถว แล้วตรวจว่าจอกับช่องที่ว่างตรงกับเซฟด้วย
+	local function row(): string
+		inSync(me)
+		local cells = {}
+		for _, record in me:data().PlayerBuildings do
+			for cell in me:controller("GridController"):GetCells(record[1], record[2], 1, 1) do
+				cells[cell] = true
+			end
+		end
+		for cell in cells do
+			ok(me:controller("GridController")._occupiedCells[cell], `{cell} is taken`)
+		end
+		eq(me:controller("GridController")._occupiedCells["5,40"], nil, "nobody ever stood here")
+		local places = {}
+		for index = 1, 5 do
+			local record = me:data().PlayerBuildings[`w{index}`]
+			table.insert(places, `{record[1]},{record[2]}`)
+		end
+		return table.concat(places, " ")
+	end
+	local function frames(): number
+		local total = 0
+		for id in me:data().PlayerBuildings do
+			total += if me:buildingModel(id):FindFirstChildOfClass("SelectionBox") then 1 else 0
+		end
+		return total
+	end
+
+	me:clickBuilding("apart")
+	eq(me:sees("Move row"), nil, "it stands alone")
+	me:clickBuilding("w3")
+	me:pressRow("Wall, level 1", "Move row")
+	ok(me:sees("Hold the row"))
+	eq(frames(), 5, "the longer of the two rows through this wall")
+
+	me:clickBuilding("w5")
+	eq(frames(), 5, "any wall of the row will do")
+	me:move("w5", 11, 40)
+	world:step(1)
+	eq(row(), "7,40 8,40 9,40 10,40 11,40", "each one takes the place of the next")
+	eq(me:controller("GridController")._occupiedCells["6,40"], nil, "and the first cell is free")
+	eq(me:data().PlayerBuildings.short[2], 41, "the crossing wall stays")
+	eq(frames(), 5, "still selected")
+
+	controller:MoveBuilding("w1")
+	controller:_moveTo(8, 40)
+	eq(controller._session.CanPlace, false, "the last one would stand on the wall apart")
+	controller:_confirmMove()
+	eq(row(), "7,40 8,40 9,40 10,40 11,40")
+	local others = { "w2", "w3", "w4", "w5", "w5", "nothing" }
+	forgeMove(me, "w1", 8, 40, others)
+	world:step(1)
+	ok(me:sees("You can't move it there"), "and the server says the same")
+	forgeMove(me, "w1", 46, 10, others)
+	forgeMove(me, "w1", 7, 30, { "w2", "tree" })
+	world:step(1)
+	eq(row(), "7,40 8,40 9,40 10,40 11,40", "all or nothing")
+
+	-- ข้อมูลใหม่มาระหว่างลาก: กลับที่เดิมทั้งแถว
+	controller:MoveBuilding("w2")
+	controller:_moveTo(8, 30)
+	me:give("Crystals", 100)
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = "w4", Action = "Upgrade" })
+	world:step(1)
+	eq(controller._session, nil)
+	eq(frames(), 0)
+	eq(row(), "7,40 8,40 9,40 10,40 11,40")
+
+	me:clickBuilding("w1")
+	me:pressRow("Wall, level 1", "Move row")
+	me:clickBuilding("short")
+	eq(frames(), 0, "another building: the row is let go")
+	me:move("w1", 7, 30)
+	world:step(1)
+	eq(row(), "7,30 8,40 9,40 10,40 11,40", "one wall again")
+
+	forgeMove(me, "nothing", 30, 30, { "w1" })
+	world:step(1)
+	eq(row(), "7,30 8,40 9,40 10,40 11,40")
 end)
 
 test("a second hut brings a third builder", function()

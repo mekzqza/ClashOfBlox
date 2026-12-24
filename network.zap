@@ -31,6 +31,7 @@ event C2S_UPDATE_BUILDING_POSITION = {
         BuildingId: string.utf8,
         Gridx: u16,
         Gridz: u16,
+        Others: string.utf8(..40)[..49]?,
     }
 }
 
