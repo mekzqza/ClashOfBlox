@@ -301,10 +301,11 @@ function Actions.Join(self, player, data)
 	local problem = self:Change(name, function(clan): string?
 		if not next(clan.Members) then
 			return "There is no clan with that name"
-		elseif #ClanConfig.Ranking(clan) >= ClanConfig.MAX_MEMBERS then
+		elseif #ClanConfig.Ranking(clan) >= ClanConfig.MAX_MEMBERS and not clan.Members[keyOf(player)] then
 			return "That clan is full"
 		end
-		clan.Members[keyOf(player)] = self:_member(player, "Member")
+		-- เป็นสมาชิกอยู่แล้วแต่เซฟไม่รู้ (เซิร์ฟเวอร์ล่มก่อนเซฟ): กลับเข้ามาในตำแหน่งเดิม
+		clan.Members[keyOf(player)] = clan.Members[keyOf(player)] or self:_member(player, "Member")
 		ClanConfig.AddLog(clan, `{player.Name} joined`)
 		return nil
 	end)

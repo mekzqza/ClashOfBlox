@@ -153,6 +153,9 @@ if not RunService:IsRunning() then
 		C2S_REQUEST_FINDING_RAID = table.freeze({
 			Fire = noop
 		}),
+		C2S_RAID_TARGET_ARRIVED = table.freeze({
+			Fire = noop
+		}),
 		C2S_RAID_LOG_ACTION = table.freeze({
 			Fire = noop
 		}),
@@ -267,7 +270,7 @@ local returns = {
 			["UserId"]: ((number)?),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 14)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 15)
 			local bool_2 = 0
 			local bool_2_pos_1 = alloc(1)
 			if Value["Action"] == "Show" then
@@ -337,7 +340,7 @@ local returns = {
 	C2S_REQUEST_TOP_CLANS = {
 		Fire = function()
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 12)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 13)
 		end,
 	},
 	C2S_REQUEST_LEADERBOARD = {
@@ -350,6 +353,12 @@ local returns = {
 		Fire = function()
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 9)
+		end,
+	},
+	C2S_RAID_TARGET_ARRIVED = {
+		Fire = function()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 10)
 		end,
 	},
 	C2S_RAID_LOG_ACTION = {
@@ -383,7 +392,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 11)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 12)
 			alloc(2)
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
 		end,
@@ -426,7 +435,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 10)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 11)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
 			alloc(1)
@@ -452,7 +461,7 @@ local returns = {
 			["Count"]: ((number)?),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 13)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 14)
 			local bool_5 = 0
 			local bool_5_pos_1 = alloc(2)
 			if Value["Action"] == "Search" then

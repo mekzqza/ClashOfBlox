@@ -159,6 +159,9 @@ if not RunService:IsRunning() then
 		C2S_REQUEST_FINDING_RAID = table.freeze({
 			SetCallback = noop
 		}),
+		C2S_RAID_TARGET_ARRIVED = table.freeze({
+			SetCallback = noop
+		}),
 		C2S_RAID_LOG_ACTION = table.freeze({
 			SetCallback = noop
 		}),
@@ -235,7 +238,7 @@ end
 
 RunService.Heartbeat:Connect(SendEvents)
 
-local reliable_events = table.create(15)
+local reliable_events = table.create(16)
 reliable.OnServerEvent:Connect(function(player, buff, inst)
 	incoming_buff = buff
 	incoming_inst = inst
@@ -244,7 +247,7 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 	local len = buffer.len(buff)
 	while incoming_read < len do
 		local id = buffer.readu8(buff, read(1))
-		if id == 14 then -- C2S_WAR_ACTION
+		if id == 15 then -- C2S_WAR_ACTION
 			local value
 			local bool_1 = buffer.readu8(incoming_buff, read(1))
 			value = {  }
@@ -262,8 +265,8 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			else
 				value["UserId"] = nil
 			end
-			if reliable_events[14] then
-				task.spawn(reliable_events[14], player, value)
+			if reliable_events[15] then
+				task.spawn(reliable_events[15], player, value)
 			end
 		elseif id == 2 then -- C2S_UPDATE_BUILDING_POSITION
 			local value
@@ -293,10 +296,10 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[6] then
 				task.spawn(reliable_events[6], player, value)
 			end
-		elseif id == 12 then -- C2S_REQUEST_TOP_CLANS
+		elseif id == 13 then -- C2S_REQUEST_TOP_CLANS
 			local value
-			if reliable_events[12] then
-				task.spawn(reliable_events[12], player, value)
+			if reliable_events[13] then
+				task.spawn(reliable_events[13], player, value)
 			end
 		elseif id == 8 then -- C2S_REQUEST_LEADERBOARD
 			local value
@@ -307,6 +310,11 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			local value
 			if reliable_events[9] then
 				task.spawn(reliable_events[9], player, value)
+			end
+		elseif id == 10 then -- C2S_RAID_TARGET_ARRIVED
+			local value
+			if reliable_events[10] then
+				task.spawn(reliable_events[10], player, value)
 			end
 		elseif id == 7 then -- C2S_RAID_LOG_ACTION
 			local value
@@ -324,12 +332,12 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[7] then
 				task.spawn(reliable_events[7], player, value)
 			end
-		elseif id == 11 then -- C2S_RAID_ENDED
+		elseif id == 12 then -- C2S_RAID_ENDED
 			local value
 			value = {  }
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[11] then
-				task.spawn(reliable_events[11], player, value)
+			if reliable_events[12] then
+				task.spawn(reliable_events[12], player, value)
 			end
 		elseif id == 1 then -- C2S_PLAYER_REQUEST_PLACE
 			local value
@@ -349,22 +357,22 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[4] then
 				task.spawn(reliable_events[4], player, value)
 			end
-		elseif id == 10 then -- C2S_DEPLOY_TROOP
+		elseif id == 11 then -- C2S_DEPLOY_TROOP
 			local value
 			value = {  }
 			value["UnitEnum"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridx"] = buffer.readu8(incoming_buff, read(1))
 			value["Gridz"] = buffer.readu8(incoming_buff, read(1))
 			value["Tick"] = buffer.readu16(incoming_buff, read(2))
-			if reliable_events[10] then
-				task.spawn(reliable_events[10], player, value)
+			if reliable_events[11] then
+				task.spawn(reliable_events[11], player, value)
 			end
 		elseif id == 0 then -- C2S_CLIENT_READY
 			local value
 			if reliable_events[0] then
 				task.spawn(reliable_events[0], player, value)
 			end
-		elseif id == 13 then -- C2S_CLAN_ACTION
+		elseif id == 14 then -- C2S_CLAN_ACTION
 			local value
 			local bool_4 = buffer.readu16(incoming_buff, read(2))
 			value = {  }
@@ -414,8 +422,8 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			else
 				value["Count"] = nil
 			end
-			if reliable_events[13] then
-				task.spawn(reliable_events[13], player, value)
+			if reliable_events[14] then
+				task.spawn(reliable_events[14], player, value)
 			end
 		elseif id == 5 then -- C2S_BUY_WITH_GEMS
 			local value
@@ -607,9 +615,9 @@ local returns = {
 			["Action"]: ("Show" | "Start" | "Attack" | "Collect"),
 			["UserId"]: ((number)?),
 		})) -> ()): () -> ()
-			reliable_events[14] = Callback
+			reliable_events[15] = Callback
 			return function()
-				reliable_events[14] = nil
+				reliable_events[15] = nil
 			end
 		end,
 	},
@@ -638,9 +646,9 @@ local returns = {
 	},
 	C2S_REQUEST_TOP_CLANS = {
 		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
-			reliable_events[12] = Callback
+			reliable_events[13] = Callback
 			return function()
-				reliable_events[12] = nil
+				reliable_events[13] = nil
 			end
 		end,
 	},
@@ -660,6 +668,14 @@ local returns = {
 			end
 		end,
 	},
+	C2S_RAID_TARGET_ARRIVED = {
+		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
+			reliable_events[10] = Callback
+			return function()
+				reliable_events[10] = nil
+			end
+		end,
+	},
 	C2S_RAID_LOG_ACTION = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["Id"]: (string),
@@ -675,9 +691,9 @@ local returns = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["Tick"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[11] = Callback
+			reliable_events[12] = Callback
 			return function()
-				reliable_events[11] = nil
+				reliable_events[12] = nil
 			end
 		end,
 	},
@@ -710,9 +726,9 @@ local returns = {
 			["Gridz"]: (number),
 			["Tick"]: (number),
 		})) -> ()): () -> ()
-			reliable_events[10] = Callback
+			reliable_events[11] = Callback
 			return function()
-				reliable_events[10] = nil
+				reliable_events[11] = nil
 			end
 		end,
 	},
@@ -732,9 +748,9 @@ local returns = {
 			["Number"]: ((number)?),
 			["Count"]: ((number)?),
 		})) -> ()): () -> ()
-			reliable_events[13] = Callback
+			reliable_events[14] = Callback
 			return function()
-				reliable_events[13] = nil
+				reliable_events[14] = nil
 			end
 		end,
 	},

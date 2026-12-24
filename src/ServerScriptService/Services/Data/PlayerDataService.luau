@@ -251,14 +251,7 @@ function PlayerDataService:_loadPlayerProfile(player: Player)
 	self._LoadingPlayers[userId] = nil
 
 	self:_openMailbox(player, profile)
-
-	local callbacks = self._profileReadyCallbacks[userId]
-	if callbacks then
-		self._profileReadyCallbacks[userId] = nil
-		for _, cb in callbacks do
-			task.spawn(cb, true)
-		end
-	end
+	self:_answerWaiting(userId, true)
 
 	print(`[PlayerDataService] ✅ Profile loaded for {player.Name}`)
 end
@@ -272,6 +265,7 @@ function PlayerDataService:_releasePlayerProfile(player: Player)
 	end
 
 	self._LoadingPlayers[userId] = nil
+	self:_answerWaiting(userId, false)
 end
 
 function PlayerDataService:GetProfile(player: Player): any?
@@ -282,19 +276,32 @@ function PlayerDataService:IsDataLoaded(player: Player): boolean
 	return self._Profiles[player.UserId] ~= nil
 end
 
-function PlayerDataService:WaitForData(player: Player, timeout: number?): any
+-- Promise ที่สำเร็จเมื่อเซฟพร้อม และ reject เมื่อผู้เล่นออกไปก่อน
+-- ไม่มีเวลาจำกัด: เซฟที่ค้างอยู่กับเซิร์ฟเวอร์ก่อนหน้าใช้เวลาได้ถึงสองนาที เลิกรอก่อน = จอว่างไปตลอด
+function PlayerDataService:WaitForData(player: Player): any
 	if self:IsDataLoaded(player) then
 		return Promise.resolve(true)
 	end
 
-	local userId = player.UserId
-	if not self._profileReadyCallbacks[userId] then
-		self._profileReadyCallbacks[userId] = {}
-	end
+	local callbacks = self._profileReadyCallbacks[player.UserId] or {}
+	self._profileReadyCallbacks[player.UserId] = callbacks
+	return Promise.new(function(resolve, reject)
+		table.insert(callbacks, function(isLoaded: boolean)
+			if isLoaded then
+				resolve(true)
+			else
+				reject(`{player.Name} left before the save was loaded`)
+			end
+		end)
+	end)
+end
 
-	return Promise.new(function(resolve)
-		table.insert(self._profileReadyCallbacks[userId], resolve)
-	end):timeout(timeout or 15)
+function PlayerDataService:_answerWaiting(userId: number, isLoaded: boolean)
+	local callbacks: { (boolean) -> () } = self._profileReadyCallbacks[userId] or {}
+	self._profileReadyCallbacks[userId] = nil
+	for _, callback in callbacks do
+		task.spawn(callback, isLoaded)
+	end
 end
 
 function PlayerDataService:Get(player: Player, key: string): any?
