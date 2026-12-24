@@ -8,6 +8,8 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("FirstLoadService")
 
+local NOTICE_AFTER = 5 -- วินาที
+
 local FirstLoadService = {}
 FirstLoadService.__index = FirstLoadService
 function FirstLoadService.new()
@@ -32,8 +34,16 @@ function FirstLoadService:Start()
 
 	EventBus:On(Events.C2S_CLIENT_READY, function(data)
 		local player: Player = data.Player
+		task.delay(NOTICE_AFTER, function()
+			if player.Parent and not self._PlayerDataService:IsDataLoaded(player) then
+				EventBus:Emit(Events.S2C_NOTICE, {
+					Player = player,
+					Text = "Still loading your save, this can take a minute",
+				})
+			end
+		end)
 		self._PlayerDataService
-			:WaitForData(player, 15)
+			:WaitForData(player)
 			:andThen(function()
 				self._BuildingService:FinishDue(player)
 				local save = self._PlayerDataService:GetPublic(player)

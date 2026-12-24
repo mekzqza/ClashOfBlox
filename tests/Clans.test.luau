@@ -465,4 +465,27 @@ test(
 	end
 )
 
+test(
+	"เซิร์ฟเวอร์ล่มหลังตั้งคลันแต่ก่อนเซฟ: กดเข้าคลันเดิมแล้วยังเป็นหัวหน้า",
+	function()
+		local me, world, server = World.solo({ Crystals = 500 })
+		me:forge("C2S_CLAN_ACTION", { Action = "Create", Text = "Bears" })
+		world:step(1)
+		local function member()
+			return world.stores.COB_Clans_v1.Bears.Members["7"]
+		end
+		eq(member().Role, "Leader")
+		server:crash()
+
+		me = world:server():join({ UserId = 7, Name = "Me" })
+		world:step(180)
+		eq(me:data().ClanId, "", "the save never heard about the clan")
+		me:forge("C2S_CLAN_ACTION", { Action = "Join", Text = "bears" })
+		world:step(3)
+		eq(me:data().ClanId, "Bears")
+		eq(member().Role, "Leader")
+		world:check()
+	end
+)
+
 process.exit(testkit.run())

@@ -94,6 +94,12 @@ event C2S_REQUEST_FINDING_RAID = {
     call: SingleAsync,
 }
 
+event C2S_RAID_TARGET_ARRIVED = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+}
+
 event C2S_DEPLOY_TROOP = {
     from: Client,
     type: Reliable,

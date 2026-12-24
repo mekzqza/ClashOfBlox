@@ -95,7 +95,7 @@ return {
         end
 
         if action == "getall" or action == "all" then
-            if not PlayerDataController:IsReady() then
+            if not PlayerDataController:GetAll() then
                 return "⏳ Data not ready!"
             end
             return `📈 Player Data: {dump(PlayerDataController:GetAll())}`

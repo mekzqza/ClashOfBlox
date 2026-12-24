@@ -39,6 +39,7 @@ function RaidService.new()
 	self._TrophyService = nil
 	self._lastOpponent = {} :: { [Player]: number } -- UserId
 	self._shieldUntil = {} :: { [number]: number } -- UserId ที่รู้ว่ามีโล่ จะได้ไม่อ่านเซฟซ้ำ
+	-- ตั้งแต่เริ่มหาจนฐานไปถึงจอผู้เล่น: คำขอที่กดซ้ำระหว่างนั้นต้องไม่ได้อีกฐานมาทับการรบที่เริ่มไปแล้ว
 	self._searching = {} :: { [Player]: true }
 	self._nextSearchAt = {} :: { [Player]: number }
 	return self
@@ -129,7 +130,7 @@ end
 -- wanted = nil: หาใครก็ได้
 function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 	if self._searching[player] then
-		return -- คำตอบของคำขอก่อนหน้ากำลังจะไป
+		return -- คำตอบของคำขอก่อนหน้ากำลังหา หรือกำลังเดินทาง
 	end
 	self._searching[player] = true
 
@@ -156,11 +157,11 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 		end)
 		:andThen(function(opponentId: number?, opponent: any)
 			if wanted and not opponent then
-				return -- ผู้เล่นยังอยู่บ้าน ไม่ต้องให้ซ้อมแทน
+				return false -- ผู้เล่นยังอยู่บ้าน ไม่ต้องให้ซ้อมแทน
 			end
 			local target = opponent or self._PlayerDataService:GetAll(player)
 			if not target or not player.Parent then
-				return -- ออกไประหว่างหา
+				return false -- ออกไประหว่างหา
 			end
 			local now = os.time()
 			local buildings: BaseStats.Buildings = {}
@@ -185,12 +186,16 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 				Troops = self._TroopService:GetArmy(player),
 				Target = raidTarget, -- nil = ไม่มีใครให้ตี ซ้อมกับฐานตัวเอง
 			})
+			return true
 		end)
 		:catch(function(err)
 			warn(`[RaidService] raid request failed for {player.Name}: {err}`)
+			return false
 		end)
-		:finally(function()
-			self._searching[player] = nil
+		:andThen(function(isSent: boolean)
+			if not isSent then
+				self._searching[player] = nil
+			end
 		end)
 end
 
@@ -212,6 +217,11 @@ function RaidService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		self._nextSearchAt[player] = nil
 		self._lastOpponent[player] = nil
+		self._searching[player] = nil
+	end)
+
+	EventBus:On(Events.C2S_RAID_TARGET_ARRIVED, function(data)
+		self._searching[data.Player] = nil
 	end)
 
 	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function(data)

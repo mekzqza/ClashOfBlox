@@ -123,4 +123,37 @@ test(
 	end
 )
 
+test(
+	"เซิร์ฟเวอร์เดิมล่มโดยไม่ได้ปล่อยเซฟ: รอนานหน่อยแต่ได้เล่นแน่นอน",
+	function()
+		local me, world, server = join(oldSave())
+		world:step(40) -- เซฟอัตโนมัติไปแล้วหนึ่งครั้ง
+		server:crash()
+		me = world:server():join({ UserId = 7, Name = "Me" })
+		world:step(4)
+		ok(me:sees("Still loading your save"))
+		eq(me:controller("PlayerDataController"):GetAll(), nil)
+		world:step(180)
+		eq(me:controller("PlayerDataController"):Get("Gems"), 7)
+		ok(me:buildingModel("n5"))
+		world:check()
+	end
+)
+
+test(
+	"ออกไปก่อนเซฟโหลดเสร็จ แล้วกลับเข้าเซิร์ฟเวอร์เดิม",
+	function()
+		local world = World.new({ storeDelay = 3 })
+		world:save(7, oldSave())
+		local server = world:server()
+		for _ = 1, 3 do
+			server:leave(server:join({ UserId = 7, Name = "Me" }, { settle = 1 }))
+		end
+		local me = server:join({ UserId = 7, Name = "Me" }, { settle = 60 })
+		ok(me:buildingModel("n5"))
+		eq(me.kicked, nil)
+		world:check()
+	end
+)
+
 process.exit(testkit.run())

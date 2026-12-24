@@ -31,6 +31,7 @@ local names = {
 	"C2S_TROOP_ACTION", -- { UnitEnum, Action = "Train" | "Upgrade" | "FinishNow" }
 	"C2S_REQUEST_FINDING_RAID",
 	"S2C_FOUND_RAID_TARGET",
+	"C2S_RAID_TARGET_ARRIVED", -- ได้ฐานข้างบนแล้ว ขอฐานใหม่ได้
 	"C2S_DEPLOY_TROOP",
 	"C2S_RAID_ENDED",
 	"LOCAL_DEPLOY_UNIT",

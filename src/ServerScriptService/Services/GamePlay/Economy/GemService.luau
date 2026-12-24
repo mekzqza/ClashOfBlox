@@ -11,8 +11,6 @@ local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local guard = IdempotentGuard.new("GemService")
 
-local LOAD_TIMEOUT = 180 -- วินาที: เซฟที่ค้างอยู่กับเซิร์ฟเวอร์ที่ล่มไปใช้เวลาราวสองนาที
-
 local GemService = {}
 GemService.__index = GemService
 function GemService.new()
@@ -73,11 +71,7 @@ function GemService:_processReceipt(receipt: { [string]: any }): Enum.ProductPur
 
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	local data = self._PlayerDataService
-	if
-		player
-		and data:WaitForData(player, LOAD_TIMEOUT):await()
-		and data:GrantOnce(player, receipt.PurchaseId, "Gems", gems)
-	then
+	if player and data:WaitForData(player):await() and data:GrantOnce(player, receipt.PurchaseId, "Gems", gems) then
 		tell(player, `+{gems} Gems. Thank you!`)
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end

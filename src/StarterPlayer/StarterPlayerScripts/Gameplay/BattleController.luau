@@ -635,6 +635,7 @@ end
 
 function BattleController:Start()
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
+		EventBus:Emit(Events.C2S_RAID_TARGET_ARRIVED)
 		-- แก้แค้นหรือสงคราม: ยังอยู่บ้านจนกว่า server จะตกลง
 		if data.Target and (data.Target.RevengeId or data.Target.War) then
 			self:_leaveHome()

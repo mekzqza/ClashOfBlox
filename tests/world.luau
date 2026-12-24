@@ -111,6 +111,15 @@ function World:_push(owner, at: number, thread: thread, ...)
 	table.insert(queue, low, entry)
 end
 
+-- เลื่อนปฏิทิน (os.time) อย่างเดียว: งานที่เซฟเวลาเสร็จไว้เสร็จทันที ใช้แทน step เมื่อต้องรอเป็นชั่วโมง
+function World:skip(seconds: number)
+	self._skipped += seconds
+end
+
+function World:_wallTime(): number
+	return START_TIME + self._skipped + self.now
+end
+
 function World:_resume(thread: thread, ...)
 	if coroutine.status(thread) ~= "suspended" then
 		return
@@ -175,7 +184,7 @@ function World:step(seconds: number)
 end
 
 function World:time(): number
-	return math.floor(START_TIME + self.now)
+	return math.floor(self:_wallTime())
 end
 
 -- ไม่มี error จากเธรดไหน และไม่มี Promise ที่ล้มโดยไม่มีใครรับ
@@ -625,7 +634,7 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 		os = setmetatable({
 			clock = clock,
 			time = function()
-				return math.floor(START_TIME + world.now + clockSkew)
+				return math.floor(world:_wallTime() + clockSkew)
 			end,
 		}, { __index = os }),
 		math = setmetatable({
@@ -718,7 +727,7 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 	})
 	service("Workspace", {
 		GetServerTimeNow = function()
-			return START_TIME + world.now
+			return world:_wallTime()
 		end,
 	})
 
@@ -740,6 +749,7 @@ function World.new(options)
 	local self = setmetatable({}, World)
 	options = options or {}
 	self.now, self._seq, self._queue = 0, 0, {}
+	self._skipped = 0
 	self.errors, self.warnings = {}, {}
 	self.stores, self.requests = {}, 0
 	self.latency = options.latency or 0.05 -- วินาทีต่อเที่ยว
@@ -1210,38 +1220,48 @@ function Client:sees(text: string): string?
 	return nil
 end
 
+-- ทุกปุ่มที่มองเห็นอยู่
+function Client:buttons(root): { any }
+	local list = {}
+	for _, element in (root or self.gui):GetDescendants() do
+		if element:IsA("GuiButton") and isShown(element) then
+			table.insert(list, element)
+		end
+	end
+	return list
+end
+
 -- กดปุ่มที่มองเห็นอยู่ หาจากชื่อ ข้อความบนปุ่ม หรือข้อความที่ขึ้นต้น (within = ชื่อกรอบที่ปุ่มอยู่ข้างใน)
 function Client:press(label: string, within: string?)
 	currentTask = self.side.task
 	local root = if within then self.gui:FindFirstChild(within, true) else self.gui
 	assert(root, `ไม่มี {within}`)
 	local found = nil
-	for _, element in root:GetDescendants() do
-		if element:IsA("GuiButton") and isShown(element) then
-			local text = if element:IsA("TextButton") then element.Text else ""
-			if element.Name == label or text == label then
-				found = element
-				break
-			elseif text:sub(1, #label) == label then
-				found = found or element
-			end
+	for _, element in self:buttons(root) do
+		local text = if element:IsA("TextButton") then element.Text else ""
+		if element.Name == label or text == label then
+			found = element
+			break
+		elseif text:sub(1, #label) == label then
+			found = found or element
 		end
 	end
 	if not found then
 		error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {table.concat(self:texts(), " | ")}`, 2)
 	end
 	self:_click(found)
-	found.MouseButton1Click:Fire()
 	return found
 end
 
 -- ปุ่มที่สร้างหลังบูตยังไม่เคยถูกประกาศด้วย DescendantAdded จึงประกาศก่อนกดครั้งแรก
 function Client:_click(button)
+	currentTask = self.side.task
 	if not button:GetAttribute("Announced") then
 		button:SetAttribute("Announced", true)
 		self.gui.DescendantAdded:Fire(button)
 	end
 	button.Activated:Fire()
+	button.MouseButton1Click:Fire()
 end
 
 -- กดปุ่มในแถวของหน้าต่าง (Ui.window) ที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว
@@ -1399,7 +1419,9 @@ function Client:bases(): (string, string)
 		table.insert(onServer, `{id}:{b[1]},{b[2]} type {b[3]} L{b[4]}`)
 	end
 	for id, b in self:controller("BuildingStore"):GetBuildings() do
-		table.insert(onClient, `{id}:{b.Gridx},{b.Gridz} type {b.BuildingEnum} L{b.BuildingLevel}`)
+		if not id:find("preview") then -- ตึกที่กำลังเลือกที่วาง ยังไม่ใช่ของจริง
+			table.insert(onClient, `{id}:{b.Gridx},{b.Gridz} type {b.BuildingEnum} L{b.BuildingLevel}`)
+		end
 	end
 	table.sort(onServer)
 	table.sort(onClient)

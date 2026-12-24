@@ -260,6 +260,33 @@ test("revenge: against the raider, once, not while they have a shield", function
 	world:check()
 end)
 
+test("revenge pressed twice on a slow connection: the fight that started is the one that counts", function()
+	local world = World.new({ latency = 0.4 })
+	local bob = robbedOwner(world)
+	local server = bob.server
+	world:step(120)
+	local army = #bob:data().Troops
+	local sent = 0
+	server.bus:On(server.events.S2C_FOUND_RAID_TARGET, function()
+		sent += 1
+	end)
+	bob:pressRow("Me raided you", "Revenge")
+	repeat
+		world:step(0.05)
+	until sent == 1
+	eq(bob:controller("BattleController"):IsAway(), false, "the answer is still on its way")
+	bob:pressRow("Me raided you", "Revenge")
+	world:step(3)
+	bob:deploy(1, 40, 40)
+	world:step(5)
+	eq(sent, 1, "the second press is ignored")
+	bob:press("Btn", "GiveUpframe")
+	world:step(3)
+	eq(#bob:data().Troops, army - 1)
+	eq(server:service("PlayerDataService"):Get(bob.player, "Troops"), bob:data().Troops)
+	world:check()
+end)
+
 test("no troops: revenge tells the player to train first; forged ids do nothing", function()
 	local world = World.new()
 	local bob = robbedOwner(world)
