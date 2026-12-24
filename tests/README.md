@@ -60,6 +60,8 @@ world:check()                                       -- ไม่มี error ค
 
 | เขียน | เกิดอะไรขึ้น |
 |---|---|
+| `world:save(8, { ... })`, `world:rival(8, { ... })` | คนที่เคยเล่นมาแล้ว: ตีครบ 3 ครั้ง ไม่ใช่มือใหม่ (ใส่ `Raids = 0` ถ้าอยากได้มือใหม่) |
+| `server:join({ UserId = 7, Name = "Me" })` โดยไม่มีเซฟ | มือใหม่จริงๆ: เจอแต่ฐานของคอมพิวเตอร์ และไม่มีใครหาเจอ |
 | `World.new({ latency = 0.4, storeDelay = 1.5 })` | เน็ตช้า, DataStore ช้า (วินาที) |
 | `world.ds = "down"` / `"hang"` / `"unpublished"` / `"ok"` | DataStore ล่ม / ไม่ตอบ / เกมยังไม่เผยแพร่ / กลับมาปกติ |
 | `World.new({ studio = true })` | เหมือนกด Play ใน Studio |

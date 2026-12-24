@@ -14,7 +14,7 @@ local VALID_KEYS = {
     "Experience",
     "Trophies",
     "ShieldUntil",
-
+    "Raids",
 }
 
 return function(context, player, key, amount)

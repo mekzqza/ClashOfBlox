@@ -803,6 +803,7 @@ end
 function World:save(userId: number, data)
 	data = table.clone(data)
 	data.ObstacleAt = data.ObstacleAt or 9e9 -- ต้นไม้กับหินไม่งอกมาขวางเทสที่ไม่เกี่ยว
+	data.Raids = data.Raids or 3 -- คนที่มีเซฟเลยช่วงมือใหม่มาแล้ว (RaidConfig.BEGINNER_RAIDS)
 	self.stores.COB_PlayerData_v1 = self.stores.COB_PlayerData_v1 or {}
 	self.stores.COB_PlayerData_v1[`Player_{userId}`] = {
 		Data = plainCopy(data, "save"),

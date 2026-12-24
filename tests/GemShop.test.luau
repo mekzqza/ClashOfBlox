@@ -77,6 +77,22 @@ test("โล่: กันได้หนึ่งวัน ซื้อซ้�
 	world:check()
 end)
 
+test(
+	"มือใหม่ยังไม่มีใครตีได้: ไม่ขายโล่ให้",
+	function()
+		local me, world = World.solo({ Gems = 250, Raids = 2 })
+		me:press("Gems")
+		ok(me:sees("You don't need a shield yet"))
+		eq(me:sees("100 Gems"), nil, "no button")
+		me:forge("C2S_BUY_WITH_GEMS", { Offer = "Shield" })
+		world:step(0.5)
+		eq(me:data().Gems, 250)
+		eq(me:data().ShieldUntil, 0)
+		ok(me:sees("nobody can raid you"))
+		world:check()
+	end
+)
+
 -- ── จ่ายด้วย Robux ───────────────────────────────────────────────
 test(
 	"ยังไม่ได้ใส่ Id: ไม่มีปุ่ม Robux; ใส่แล้วซื้อได้ และตอบ Roblox หลังลงเซฟแล้วเท่านั้น",

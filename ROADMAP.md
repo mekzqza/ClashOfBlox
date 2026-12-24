@@ -7,7 +7,8 @@ Updated 2026-12-24, checked against the code on `main`.
 - **All six phases are built and merged** (PR #33 to #59). Players can build, upgrade, train, raid, take revenge, join clans and fight clan wars.
 - **The first playtest is done.** Combat was fine, the interface wasn't, so the interface got a new look (PR #62).
 - **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
-- **Playing the full checklist is the next step.** 237 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
+- **New players are safe at first.** Until they've finished 3 raids, nobody can raid them, and they raid bases made by the computer (PR #64).
+- **Playing the full checklist is the next step.** 241 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it
@@ -20,8 +21,9 @@ Updated 2026-12-24, checked against the code on `main`.
 | Try this | You should see |
 |---|---|
 | Join with both players | Your base and a "Getting started" bar |
-| Follow the bar: build an Aether Siphon, train Goblins, press the raid button | The other player's base |
-| Drop troops outside the base | They walk, hit and die. The result window shows stars, loot and trophies |
+| Follow the bar: build an Aether Siphon, train Goblins, press the raid button | A base made by the computer. New players get those until they've finished 3 raids |
+| Drop troops outside the base | They walk, hit and die. The result window shows stars and loot |
+| Press F2 and type `setdata me Raids 3`, with both players. Train Goblins and raid again with the first | The other player's base, and now there are trophies to win |
 | Look at the player you raided | The raid log opens, with **Replay** and **Revenge** |
 | Press **Replay**, then **Revenge** | The same battle again, then a raid on the first player |
 | Click a building and upgrade it | A timer, then a slightly bigger building. A level 2 Nexus unlocks more in the shop |
@@ -32,7 +34,7 @@ Updated 2026-12-24, checked against the code on `main`.
 
 **Tips**
 - A player who was raided has a shield, so nobody finds them for a while. Their own next raid on a player ends it.
-- If you're alone, or everyone else has a shield, you raid a base made by the computer.
+- If you're alone, or everyone else is new or has a shield, you raid a base made by the computer.
 - F2 opens the command bar. `setdata me Crystals 100000` gives you Crystals, so you don't have to wait. If it refuses you, add yourself to your admin list in `ServerStorage/Secrets`.
 - When something breaks, open the Output window first. Warnings start with the file they come from, like `[RaidService]`.
 - `Core/Preload.luau` is an empty file on your computer that isn't in git. It causes one red "Failed to load Preload" line. Fill it in or delete it.
@@ -41,8 +43,8 @@ Updated 2026-12-24, checked against the code on `main`.
 
 | Job | Where |
 |---|---|
-| Models for new buildings, troops and the hero. Until then they are boxes with a name | `Assets.Structure` and `Assets.Units`: a folder with the building's or troop's name, and models inside named `1`, `2`, ... for each level |
-| Animations. Until then troops hop and lunge in code | `AnimationId` in `UnitConfig.luau` |
+| Nicer models, if you like. Every building and troop has one now; a level without its own uses the one below it, slightly bigger | `Assets.Structure` and `Assets.Units`: a folder with the building's or troop's name, and models inside named `1`, `2`, ... for each level |
+| Animations. Until then troops hop and lunge in code | `AnimationId` in `UnitConfig.luau`. For the Goblin and the Barbarian, first turn off `Anchored` on every part except `HumanoidRootPart`, or nothing moves |
 | Your own sounds and music. Until then the game borrows sounds that come with Roblox | One line per sound in `Utils/Sounds.luau` |
 | Other colours or another font for the windows | `COLORS` and `FONT` at the top of `Utils/Ui.luau`. The shop is drawn in Studio |
 | **Sell Gems:** create 4 Developer Products on the Roblox website | Copy their ids into `GemShop.luau`. `Id = 0` means the button stays hidden |
@@ -83,13 +85,14 @@ Updated 2026-12-24, checked against the code on `main`.
 | **After the plan** | #61 | A guide for testing by hand: [TESTING.md](TESTING.md) |
 | | #62 | A new look for the interface, and a shop that works |
 | | #63 | Bases made by the computer |
+| | #64 | Nobody can raid new players until they've finished 3 raids |
 
 Two steps of the old plan aren't done, because they can only be done in Studio: real animations, and playing the whole checklist.
 
 ### How a raid works now
 
 1. You press the raid button. With no troops ready, the training window opens instead.
-2. `RaidService` looks for a player with about as many trophies as you and no shield. It sends you a frozen copy of their base and your ready troops. If it finds nobody, `ComputerBase.luau` makes a base as strong as your Nexus.
+2. `RaidService` looks for a player with about as many trophies as you, who has no shield and isn't new. It sends you a frozen copy of their base and your ready troops. If it finds nobody, or you are new yourself, `ComputerBase.luau` makes a base as strong as your Nexus.
 3. You drop troops. The first one ends your own shield, unless you raid the computer. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
 4. `BattleService` refuses impossible drops, and `TroopService` uses up the real ones.
 5. When the raid ends, the server replays the whole battle, counts the stars, and pays the loot and trophies.
@@ -111,6 +114,7 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Shield | 4, 8 or 12 hours after losing 1, 2 or 3 stars. Raiding ends it | `RaidConfig.luau` |
 | Trophies | Against an equal: +30 for 3 stars, −15 for none | `RaidConfig.NewTarget` |
 | Bases made by the computer | Loot but no trophies, so the rankings only count raids on real players. As strong as your Nexus, storages and mines a quarter full | `ComputerBase.luau` |
+| New players | Safe until they've finished 3 raids, and until then they raid the computer. It counts raids and not hours, because a shield for one day would end with their first raid on a player. Clan wars ignore it | `BEGINNER_RAIDS` in `RaidConfig.luau` |
 | First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops | `ClanConfig.luau` |
@@ -166,7 +170,6 @@ From easy to hard. Make a branch for each one, and run the tests before you merg
 
 Not in the old plan, and not built:
 
-- **A shield for new players**, so they aren't raided on their first day.
 - **Things to buy that don't make you stronger**, like base skins, so players who pay don't simply win.
 - Seasons, daily rewards and events.
 

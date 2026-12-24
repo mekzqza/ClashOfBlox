@@ -19,9 +19,15 @@ local RaidResultVisualize = {}
 RaidResultVisualize.__index = RaidResultVisualize
 function RaidResultVisualize.new()
 	local self = setmetatable({}, RaidResultVisualize)
+	self._PlayerDataController = nil
 	self._target = nil :: RaidConfig.Target?
 	self._result = nil :: Simulation.Result?
+	self._wasBeginner = false -- ตอนเริ่ม raid นี้
 	return self
+end
+
+function RaidResultVisualize:SetDependencies(locator)
+	self._PlayerDataController = locator:Get("PlayerDataController")
 end
 
 -- แค่แสดงผล ของจริง server เป็นคนจ่าย
@@ -58,6 +64,12 @@ function RaidResultVisualize:_rows(close: () -> ()): { Ui.Row }
 			})
 		end
 	end
+	if self._wasBeginner and not RaidConfig.IsBeginner(self._PlayerDataController:Get("Raids")) then
+		table.insert(rows, {
+			Picture = { Icon = "⚔️" },
+			Text = "From now on you raid real players,\nand they can raid you.",
+		})
+	end
 	table.insert(rows, { Buttons = { { Text = "Return Home", OnClick = close } } })
 	return rows
 end
@@ -72,6 +84,7 @@ function RaidResultVisualize:Start()
 
 	EventBus:On(Events.LOCAL_RAID_FOUND, function(data)
 		self._target = data.Target
+		self._wasBeginner = RaidConfig.IsBeginner(self._PlayerDataController:Get("Raids"))
 	end)
 	-- result = nil เมื่อยอมแพ้ก่อนวางทหารตัวแรก → กลับบ้านเฉย ๆ
 	EventBus:On(Events.LOCAL_RAID_ENDED, function(result: Simulation.Result?)

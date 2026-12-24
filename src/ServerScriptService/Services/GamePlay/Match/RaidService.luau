@@ -57,7 +57,8 @@ function RaidService:_candidates(player: Player): { number }
 	-- ผู้เล่นยังน้อย DataStore ล่ม หรือเทสใน Studio
 	if #ids < CONFIG.ENOUGH_PLAYERS then
 		for _, other in Players:GetPlayers() do
-			if other ~= player and not table.find(ids, other.UserId) then
+			local isBeginner = RaidConfig.IsBeginner(self._PlayerDataService:Get(other, "Raids"))
+			if other ~= player and not isBeginner and not table.find(ids, other.UserId) then
 				table.insert(ids, other.UserId)
 			end
 		end
@@ -73,8 +74,11 @@ function RaidService:_candidates(player: Player): { number }
 	return ids
 end
 
--- yield; nil = ไม่มีใครให้ตี
+-- yield; nil = ไม่มีใครให้ตี หรือยังเป็นมือใหม่
 function RaidService:_findOpponent(player: Player): (number?, any)
+	if RaidConfig.IsBeginner(self._PlayerDataService:Get(player, "Raids")) then
+		return nil, nil
+	end
 	local triesLeft = CONFIG.MAX_TRIES
 	for _, userId: number in self:_candidates(player) do
 		if (self._shieldUntil[userId] or 0) > os.time() then
@@ -89,7 +93,7 @@ function RaidService:_findOpponent(player: Player): (number?, any)
 		end)
 		if not ok then
 			warn(`[RaidService] could not read the base of {userId}: {data}`)
-		elseif data and data.PlayerBuildings and next(data.PlayerBuildings) then
+		elseif data and next(data.PlayerBuildings or {}) and not RaidConfig.IsBeginner(data.Raids) then
 			local shieldUntil = data.ShieldUntil or 0
 			self._shieldUntil[userId] = shieldUntil
 			if shieldUntil <= os.time() then

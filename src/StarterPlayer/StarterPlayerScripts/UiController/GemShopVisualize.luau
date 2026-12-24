@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local GemShop = require(ReplicatedStorage.Shared.GemShop)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local GemShopVisualize = {}
@@ -54,13 +55,15 @@ function GemShopVisualize:_rows(): { Ui.Row }
 	end
 
 	local shieldLeft = save.ShieldUntil - workspace:GetServerTimeNow()
+	local isBeginner = RaidConfig.IsBeginner(save.Raids)
 	local shield = GemShop.SHIELD
 	table.insert(rows, {
 		Picture = { Icon = "🛡️" },
-		Text = if shieldLeft > 0
-			then `Shield: nobody can raid you for {Ui.time(shieldLeft)}`
+		Text = if isBeginner
+			then `You don't need a shield yet.\nNobody can raid you until you've finished {RaidConfig.BEGINNER_RAIDS} raids.`
+			elseif shieldLeft > 0 then `Shield: nobody can raid you for {Ui.time(shieldLeft)}`
 			else `Shield for {Ui.time(shield.Seconds)}\nNobody can raid you. Ends when you raid someone.`,
-		Buttons = if shieldLeft > 0
+		Buttons = if isBeginner or shieldLeft > 0
 			then nil
 			else { { Text = `{shield.Price} Gems`, Enabled = gems >= shield.Price, OnClick = buy("Shield") } },
 	})

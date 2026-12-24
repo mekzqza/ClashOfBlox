@@ -7,6 +7,7 @@ local TweenService = game:GetService("TweenService")
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
@@ -48,7 +49,7 @@ local STEPS: { Step } = {
 		IsRaid = true,
 	},
 	{
-		Text = "Other players can raid you too.\nBuild an Arcane Turret to protect your base.",
+		Text = `After {RaidConfig.BEGINNER_RAIDS} raids, other players can raid you too.\nBuild an Arcane Turret to protect your base.`,
 		Targets = { "BuildingShop", "ArcaneTurret", "ConfirmBnt" },
 		IsDone = has("ArcaneTurret"),
 	},

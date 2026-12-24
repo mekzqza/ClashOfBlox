@@ -170,6 +170,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - Troops cannot be dropped within 2 cells of a building or wall.
 - A hero (`UnitConfig.IsHero`) is not trained and takes no army space. After a raid it rests for `RecoverTime` seconds (`HeroReadyAt` in the save).
 - When there is nobody to raid, `ComputerBase.luau` makes a base as strong as the raider's Nexus allows (`Target.UserId` is `RaidConfig.COMPUTER`). It gives loot but no trophies, and the raider keeps their shield. The buildings come from `TownHallConfig`, so a new kind of building shows up in it by itself.
+- A beginner (`RaidConfig.IsBeginner`: fewer than `BEGINNER_RAIDS` finished raids) only meets the computer, and nobody finds them. Clan wars ignore this. It counts raids and not hours, because raiding a player ends a shield.
 - `RaidService` ignores raid requests until the player's screen answers `C2S_RAID_TARGET_ARRIVED`. Otherwise a second request on a slow connection could replace a fight that has already started.
 
 ### Clans

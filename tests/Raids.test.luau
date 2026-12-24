@@ -502,6 +502,51 @@ test("nobody to fight: a base made by the computer, with loot but no trophies", 
 	eq(world:saved(COMPUTER), nil, "nobody gets a letter")
 end)
 
+test("a new player: three raids on the computer first, and nobody finds them until then", function()
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = TWO_MINES })
+	world:save(9, { Troops = World.army(5) })
+	local server = world:server()
+	local new = server:join({ UserId = 7, Name = "New" })
+	local old = server:join({ UserId = 9, Name = "Old" })
+	world:step(61)
+	eq(world.stores["ordered:COB_Trophies_v1"]["9"], 0)
+	eq(world.stores["ordered:COB_Trophies_v1"]["7"], nil, "not in the list of people to raid")
+	for _ = 1, 2 do -- ไม่เจอคนเดิมสองครั้งติดกัน ถ้ายังมีคนอื่นให้ตี
+		eq(old:search().Target.UserId, 8)
+		giveUp(old)
+	end
+
+	for raid = 1, 3 do
+		new:press("Raid log", "Menu")
+		world:step(1)
+		ok(new:sees(`nobody can raid you yet.\nThat starts after 3 raids. You've finished {raid - 1}.`))
+		new:press("Raid log", "Menu")
+		new:give("Troops", World.army(2))
+		eq(new:search().Target.UserId, COMPUTER, `raid {raid}`)
+		giveUp(new)
+		eq(new:data().Raids, raid - 1, "only looked at the base")
+		new:search()
+		new:deploy(1, 1, 24)
+		giveUp(new)
+		eq(new:data().Raids, raid)
+		eq(new:sees("From now on you raid real players") ~= nil, raid == 3)
+	end
+	new:give("Troops", World.army(1))
+	ok(new:search().Target.UserId ~= COMPUTER)
+	new:deploy(1, 1, 24)
+	giveUp(new)
+	eq(new:data().Raids, 4)
+	eq(new:sees("From now on you raid real players"), nil, "only once")
+	local met = {}
+	for _ = 1, 2 do
+		met[old:search().Target.UserId] = true
+		giveUp(old)
+	end
+	ok(met[7], "the others find them at once")
+	world:check()
+end)
+
 test("DataStore hangs: a computer's base instead, and the next search works", function()
 	local me, world = raider(TWO_MINES)
 	world.ds = "hang"

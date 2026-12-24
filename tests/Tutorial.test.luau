@@ -118,7 +118,7 @@ test(
 	function()
 		local world = World.new()
 		world:rival(8, { PlayerBuildings = { mine = { 20, 20, MINE, 1, 0, 0 } } })
-		world:save(7, { Troops = World.army(3) })
+		world:save(7, { Troops = World.army(3), Raids = 0 })
 		local me = world:server():join({ UserId = 7, Name = "Me" })
 		ok(me:sees("Getting started 1/5"))
 		me:search()

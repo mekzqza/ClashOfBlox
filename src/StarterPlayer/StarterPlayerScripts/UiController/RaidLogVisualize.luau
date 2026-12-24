@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Army = require(ReplicatedStorage.Shared.Army)
 local Events = require(ReplicatedStorage.Shared.Events)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
@@ -27,13 +28,15 @@ function RaidLogVisualize:_rows(): { Ui.Row }
 	local now = workspace:GetServerTimeNow()
 	local shieldUntil: number = self._PlayerDataController:Get("ShieldUntil") or 0
 	local shieldLeft = shieldUntil - now
-	local rows: { Ui.Row } = {
-		{
-			Text = if shieldLeft > 0
-				then `Shield: nobody can raid you for {Ui.time(shieldLeft)}.\nRaiding another player ends it.`
-				else "No shield. You get one after losing a raid.",
-		},
-	}
+	local raids: number = self._PlayerDataController:Get("Raids") or 0
+	local status = "No shield. You get one after losing a raid."
+	if RaidConfig.IsBeginner(raids) then
+		status =
+			`You're new here, so nobody can raid you yet.\nThat starts after {RaidConfig.BEGINNER_RAIDS} raids. You've finished {raids}.`
+	elseif shieldLeft > 0 then
+		status = `Shield: nobody can raid you for {Ui.time(shieldLeft)}.\nRaiding another player ends it.`
+	end
+	local rows: { Ui.Row } = { { Text = status } }
 	local log = self._PlayerDataController:Get("RaidLog") or {} :: any
 	for _, entry in log do
 		local isWon = entry.Stars > 0

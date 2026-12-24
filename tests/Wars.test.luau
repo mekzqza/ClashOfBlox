@@ -28,6 +28,7 @@ local function clans(sizes: { [string]: number }, options)
 			world:save(userId, {
 				ClanId = name,
 				Trophies = userId,
+				Raids = 0, -- มือใหม่ก็ตีและโดนตีในสงครามได้
 				PlayerBuildings = ONE_MINE,
 				Troops = World.army(20),
 			})

@@ -32,6 +32,7 @@ Press F2 and type a command. Only admins can do this, and the list is in `src/Se
 | Money | `setdata me Crystals 50000` (also `Aethers` or `Gems`) |
 | A higher league | `setdata me Trophies 500` |
 | No shield, so others can raid you | `setdata me ShieldUntil -100000` |
+| To raid real players at once, and be raided | `setdata me Raids 3` |
 | To see your whole save | `getdata me all` |
 | To be a new player again | `resetdata me RESET_ALL_FIELD` |
 | To watch two troops walk, during a raid | `path` |
@@ -86,11 +87,13 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 5. Raiding (2 players)
 
+Until a player has finished 3 raids, they only find bases made by the computer, and nobody finds them. To skip that, type `setdata me Raids 3` with both players.
+
 Alone you can do this too: you then raid bases made by the computer, which have no trophies to win or lose.
 
 - [ ] **5.1 No troops.** Press the raid button without troops. → The training window opens.
 - [ ] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
-- [ ] **5.3 Win.** Drop 10 Goblins around a new player's base. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
+- [ ] **5.3 Win.** Drop 10 Goblins around the other player's base while it only has its first buildings. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
 - [ ] **5.4 Lose.** Drop your only Goblin close to a turret. → "Defeat" and "All troops defeated". You lose trophies if you had any.
 - [ ] **5.5 Give up.** Drop one troop and give up. → "You gave up". That troop is gone, the others are still yours.
 - [ ] **5.6 Time's up.** Raid with a single Barbarian. → After 2 minutes "Time's up". You keep the stars you have.
@@ -99,6 +102,7 @@ Alone you can do this too: you then raid bases made by the computer, which have 
 - [ ] **5.9 Quit halfway.** 💾 Stop the game in the middle of a raid, play again. → The dropped troops are gone, and it counts as a defeat.
 - [ ] **5.10 Nobody to raid.** Raid when you're the only player. → A base made by the computer, like "Bandit Camp, level 1". You can steal from it, but your trophies stay the same.
 - [ ] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
+- [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
 
 #### 6. Being raided (2 players)
 
@@ -131,8 +135,8 @@ Make the war shorter before you start it (table above). Otherwise 8.3 takes 24 h
 #### 9. Gems (1 player)
 
 - [ ] **9.1 Fill a storage.** Open Gems and press a price. → The storage is full, for 1 Gem per 100.
-- [ ] **9.2 Shield.** Buy the shield for 100 Gems. → "Nobody can raid you now. Raiding someone removes the shield".
-- [ ] **9.3 Too few Gems.** Look at the shield with 50 Gems. → The button is grey.
+- [ ] **9.2 Shield.** Buy the shield for 100 Gems. → "Nobody can raid you now. Raiding someone removes the shield". A new player can't buy it and reads "You don't need a shield yet".
+- [ ] **9.3 Too few Gems.** Look at the shield with 50 Gems, after 3 raids. → The button is grey.
 - [ ] **9.4 Buy Gems with Robux.** 💾 Put a product id in `GemShop.luau` and buy it. → You get the Gems once, and still have them when you come back.
 
 For 9.4, use your cheapest product first. Buying inside Studio is normally free, but no official page seems to promise it, and [one developer says they were charged](https://devforum.roblox.com/t/roblox-playtest-gamepass-subtracted-real-robux/4753185).
@@ -244,6 +248,6 @@ Then, in this order:
 These two turned up while this guide was written, and were left in for you. They only show a wrong number, so nothing is damaged.
 
 1. **"-0 trophies".** Raid someone when you have 0 trophies, drop one troop and give up. The result window says "-0 trophies". The number comes from `RaidConfig.Reward`. In Luau `-0 == 0` is true, but they print differently. What should the player read here?
-2. **Trophies you never had.** Let someone win against a new player. The raid log says "-30 trophies", but the player had 0 and lost none. The log entry is made in `Mail.Raid` in `Mail.luau`. What did the save really lose?
+2. **Trophies you never had.** Let someone win against a player with 0 trophies. The raid log says "-30 trophies", but the player lost none. The log entry is made in `Mail.Raid` in `Mail.luau`. What did the save really lose?
 
 For each one: see it in the game, write the test, watch it fail, fix it, watch it pass.

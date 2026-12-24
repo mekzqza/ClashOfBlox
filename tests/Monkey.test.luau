@@ -108,6 +108,7 @@ local function play(seed: number)
 	local BuildingConfig = shared:require("ReplicatedStorage.Shared.BuildingConfig")
 	local ClanConfig = shared:require("ReplicatedStorage.Shared.ClanConfig")
 	local GameEnum = shared:require("ReplicatedStorage.Shared.GameEnum")
+	local RaidConfig = shared:require("ReplicatedStorage.Shared.RaidConfig")
 	local TownHallConfig = shared:require("ReplicatedStorage.Shared.TownHallConfig")
 	local Army = shared:require("ReplicatedStorage.Shared.Army")
 
@@ -126,6 +127,7 @@ local function play(seed: number)
 			Aethers = int(0, 2000),
 			Gems = int(0, 300),
 			Trophies = int(0, 300),
+			Raids = int(0, 9), -- ต่ำกว่า 3 = มือใหม่
 			ShieldUntil = if seed % 3 == 0 then 2e9 else 0, -- หนึ่งในสามเกม ทุกคนมีโล่: มีแต่ฐานของคอมพิวเตอร์ให้ตี
 			ObstacleAt = 0,
 			Troops = World.army(8, 2, 2),
@@ -390,6 +392,8 @@ local function play(seed: number)
 		local own, gifts = Army.Space(save.Troops)
 		ok(own <= BaseStats.ArmySpace(buildings), "army is too big")
 		ok(gifts <= ClanConfig.GIFT_SPACE, "too many gifts")
+		-- เซิร์ฟเวอร์ล่มก่อนเซฟ: จำนวน raid ย้อนกลับได้ แต่บันทึกที่คนอื่นส่งมายังอยู่
+		ok(hasCrashed or #save.RaidLog == 0 or not RaidConfig.IsBeginner(save.Raids), "somebody raided a beginner")
 	end
 
 	-- จอของผู้เล่นตรงกับ server (ให้เวลาข้อความที่ยังเดินทางอยู่)
@@ -417,6 +421,7 @@ local function play(seed: number)
 	end
 
 	-- raid ล่าสุดที่เพิ่งจบ: server คิดได้ผลเดียวกับที่เห็น; คนโกงส่งทหารที่จอไม่รู้จัก จึงไม่ต้องตรง
+	local compared, onPlayers = 0, 0 -- ตรวจไปกี่ครั้ง และในนั้นตีคนจริงกี่ครั้ง
 	local function compareRaid(me)
 		local shown = me.ended[#me.ended]
 		if me.compared == #me.ended then
@@ -433,9 +438,14 @@ local function play(seed: number)
 			`{shown.Stars} stars {shown.DestroyedPercent}% {shown.Reason}`,
 			"raid result"
 		)
+		local target, raidsBefore = match.Target, me:data().Raids - 1
+		ok(
+			target.UserId == RaidConfig.COMPUTER or target.War or not RaidConfig.IsBeginner(raidsBefore),
+			"a beginner met a real player"
+		)
+		onPlayers += if target.UserId == RaidConfig.COMPUTER then 0 else 1
 	end
 
-	local compared = 0
 	local fine, problem = pcall(function()
 		for userId = 1, 3 do
 			join(userId)
@@ -487,7 +497,7 @@ local function play(seed: number)
 	if not fine then
 		error(`seed {seed}: {problem}\n      {table.concat(log, "\n      ")}`, 0)
 	end
-	local reached = { `{compared} raids compared` }
+	local reached = { `{compared} raids compared, {onPlayers} on real players` }
 	local function count(name: string, list)
 		local total = 0
 		for _ in list or {} do

@@ -42,7 +42,7 @@ local function fight(me, troops: number)
 	untilHome(me)
 end
 
--- ผู้เล่นใหม่สองคน คนแรกตีคนที่สองไปแล้ว
+-- ผู้เล่นใหม่สองคน ผ่านบทเรียนมาแล้ว และคนแรกตีคนที่สองไปแล้ว
 local function firstRaid(ds: string?)
 	local world = World.new({ studio = true })
 	world.ds = ds
@@ -57,7 +57,12 @@ local function firstRaid(ds: string?)
 		ok(me:sees("Getting started 2/5"))
 		train(me, 15)
 		ok(me:sees("Getting started 3/5"))
+		eq(me:search().Target.UserId, 0, "the computer")
+		fight(me, 15)
+		ok(me:sees("Getting started 4/5"))
+		me:give("Raids", 3) -- F2: setdata me Raids 3
 	end
+	train(one, 15)
 	eq(one:search().Target.UserId, -2)
 	fight(one, 15)
 	eq(one:data().Trophies, 30)
@@ -72,6 +77,7 @@ test("the playtest list in the roadmap", function()
 	world:step(1)
 	ok(two:sees("Replay:"))
 	untilHome(two)
+	train(two, 5)
 	open(two, "Raid log", "Raid log")
 	two:pressRow("Player1 raided you", "Revenge")
 	world:step(4)

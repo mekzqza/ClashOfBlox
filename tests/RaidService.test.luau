@@ -10,7 +10,7 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local ME: any = { Name = "me", UserId = 1 }
-local BASE = { PlayerBuildings = { n1 = { 18, 24, 7, 1, 0, 0 } } }
+local BASE = { PlayerBuildings = { n1 = { 18, 24, 7, 1, 0, 0 } }, Raids = 3 } -- 3 = เลยช่วงมือใหม่แล้ว
 
 -- pool = คนที่ถ้วยใกล้เรา, saves = เซฟของแต่ละคน ("error" = อ่านไม่ได้), online = คนในเซิร์ฟเวอร์นี้
 local function setup(pool: { number }, saves: { [number]: any }, online: { any }): any
@@ -32,8 +32,8 @@ local function setup(pool: { number }, saves: { [number]: any }, online: { any }
 		end,
 	}
 	service._PlayerDataService = {
-		Get = function()
-			return 0
+		Get = function(_, player: any, key: string)
+			return if key ~= "Raids" then 0 elseif player == ME then 3 else saves[player.UserId].Raids
 		end,
 		ViewData = function(_, userId: number)
 			if saves[userId] == "error" then
@@ -89,7 +89,7 @@ testkit.test(
 testkit.test(
 	"ข้ามคนที่มีโล่ และจำไว้ไม่อ่านเซฟซ้ำ",
 	function()
-		local shielded = { PlayerBuildings = BASE.PlayerBuildings, ShieldUntil = os.time() + 100 }
+		local shielded = { PlayerBuildings = BASE.PlayerBuildings, Raids = 3, ShieldUntil = os.time() + 100 }
 		local service = setup({ 2, 3 }, { [2] = shielded, [3] = BASE }, { ME })
 		for _ = 1, 20 do
 			testkit.eq((service:_findOpponent(ME)), 3)
@@ -104,6 +104,33 @@ testkit.test(
 		end
 		for _ = 1, 20 do
 			service:_findOpponent(ME)
+		end
+	end
+)
+
+testkit.test(
+	"มือใหม่ที่ยังค้างอยู่ในตารางถ้วย: ไม่มีใครตีได้",
+	function()
+		for _, raids in { 0, 2, "ไม่มี field นี้" } :: { any } do
+			local beginner = { PlayerBuildings = BASE.PlayerBuildings, Raids = tonumber(raids) }
+			local service = setup({ 2, 3 }, { [2] = beginner, [3] = BASE }, { ME })
+			for _ = 1, 20 do
+				testkit.eq((service:_findOpponent(ME)), 3)
+			end
+		end
+	end
+)
+
+testkit.test(
+	"เซิร์ฟเวอร์ที่เกือบทุกคนเป็นมือใหม่: คนเดียวที่ตีได้ ยังเจอทุกครั้ง",
+	function()
+		local online: { any }, saves: { [number]: any } = { ME, { Name = "real", UserId = 2 } }, { [2] = BASE }
+		for userId = 3, 22 do
+			table.insert(online, { Name = "new", UserId = userId })
+			saves[userId] = { PlayerBuildings = BASE.PlayerBuildings, Raids = 0 }
+		end
+		for _ = 1, 20 do
+			testkit.eq((setup({}, saves, online):_findOpponent(ME)), 2)
 		end
 	end
 )
