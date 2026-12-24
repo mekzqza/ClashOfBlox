@@ -17,7 +17,16 @@
 local roblox = require("@lune/roblox")
 local Harness = require("./harness")
 
-local Vector3, CFrame, Instance = roblox.Vector3, roblox.CFrame, roblox.Instance
+local Vector3, Instance = roblox.Vector3, roblox.Instance
+
+-- CFrame.lookAt ของ Lune กลับด้านแกน Z จึงคิดเองตามเอกสาร Roblox: LookVector = ไปหาเป้า
+local CFrame = setmetatable({
+	lookAt = function(from, to, up)
+		local back = (from - to).Unit
+		local right = (up or Vector3.yAxis):Cross(back).Unit
+		return roblox.CFrame.fromMatrix(from, right, back:Cross(right), back)
+	end,
+}, { __index = roblox.CFrame })
 
 local START_TIME = 1700000000
 local ZONE_CELLS, CELL = 50, 4
@@ -25,7 +34,7 @@ local ZONE_CELLS, CELL = 50, 4
 -- Lune: แตะ Instance ที่ Destroy แล้ว = error, Roblox: อ่านได้และ Parent เป็น nil
 -- เมธอดในตัวของ Lune ทับไม่ได้ จึงเปลี่ยนชื่อที่โค้ดเกมเรียกแทน
 Harness.new():preload(function(source: string): string
-	return (source:gsub(":Destroy%(%)", ":RobloxDestroy()"))
+	return (source:gsub(":Destroy%(%)", ":RobloxDestroy()"):gsub(":ClearAllChildren%(%)", ":RobloxClearChildren()"))
 end)
 
 local World = {}
@@ -240,6 +249,7 @@ for class, names in
 		GuiButton = { "Activated", "MouseButton1Click" },
 		TextBox = { "FocusLost" },
 		Sound = { "Ended" },
+		Folder = { "DescendantAdded" }, -- PlayerGui ปลอมเป็น Folder; Client:press เป็นคนยิงให้
 	}
 do
 	for _, name in names do
@@ -268,22 +278,27 @@ local implemented = {
 			end
 			self.Parent = nil
 		end,
+		RobloxClearChildren = function(self)
+			for _, child in self:GetChildren() do
+				child:RobloxDestroy()
+			end
+		end,
 	},
 	PVInstance = {
 		PivotTo = function(self, cframe)
-			self:SetAttribute("Pivot", cframe.Position)
+			self:SetAttribute("Pivot", cframe)
 		end,
 		GetPivot = function(self)
-			local position = self:GetAttribute("Pivot")
-			if not position and self:IsA("Model") and self.PrimaryPart then
-				position = self.PrimaryPart.CFrame.Position
+			local pivot = self:GetAttribute("Pivot")
+			if not pivot and self:IsA("Model") and self.PrimaryPart then
+				pivot = self.PrimaryPart.CFrame
 			end
-			return CFrame.new(position or Vector3.zero)
+			return pivot or CFrame.new()
 		end,
 	},
 	Model = {
 		SetPrimaryPartCFrame = function(self, cframe)
-			self:SetAttribute("Pivot", cframe.Position)
+			self:SetAttribute("Pivot", cframe)
 		end,
 		GetBoundingBox = function()
 			return CFrame.new(), Vector3.one
@@ -641,14 +656,13 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 			end,
 		},
 	}
-	for _, name in
-		{ "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "Enum", "Instance", "Rect", "NumberRange" }
-	do
+	for _, name in { "Vector3", "Vector2", "Color3", "UDim", "UDim2", "Enum", "Instance", "Rect", "NumberRange" } do
 		environment[name] = roblox[name]
 	end
 	for _, name in { "ColorSequence", "NumberSequence", "ColorSequenceKeypoint", "NumberSequenceKeypoint" } do
 		environment[name] = roblox[name]
 	end
+	environment.CFrame = CFrame
 	environment.typeof = typeof
 	local makeEnv = h._makeEnv
 	h._makeEnv = function(harness, node)
@@ -1043,10 +1057,10 @@ function Client:_boot(options)
 			return tween
 		end,
 	})
-	self.sounds = {}
+	self.sounds = {} -- ทุกเสียงที่ได้ยินตั้งแต่บูต
 	side.service("SoundService", {
 		PlayLocalSound = function(_, sound)
-			table.insert(self.sounds, sound.SoundId)
+			table.insert(self.sounds, { Name = sound.Name, At = world.now })
 		end,
 	})
 	side.service("ContentProvider", { PreloadAsync = function() end })
@@ -1162,9 +1176,18 @@ function Client:press(label: string, within: string?)
 	if not found then
 		error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {table.concat(self:texts(), " | ")}`, 2)
 	end
-	found.Activated:Fire()
+	self:_click(found)
 	found.MouseButton1Click:Fire()
 	return found
+end
+
+-- ปุ่มที่สร้างหลังบูตยังไม่เคยถูกประกาศด้วย DescendantAdded จึงประกาศก่อนกดครั้งแรก
+function Client:_click(button)
+	if not button:GetAttribute("Announced") then
+		button:SetAttribute("Announced", true)
+		self.gui.DescendantAdded:Fire(button)
+	end
+	button.Activated:Fire()
 end
 
 -- กดปุ่มในแถวของหน้าต่าง (Ui.window) ที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว
@@ -1176,7 +1199,7 @@ function Client:pressRow(rowText: string, button: string?)
 			for _, element in if row.Name:match("^Row%d") then row:GetChildren() else {} do
 				if element:IsA("TextButton") and isShown(element) then
 					if not button or element.Text:sub(1, #button) == button then
-						element.Activated:Fire()
+						self:_click(element)
 						return element
 					end
 				end
