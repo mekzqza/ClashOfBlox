@@ -9,7 +9,8 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
-local GOBLIN, BARBARIAN, ZOMBIE, BOMBER = 1, 2, 3, 4 -- Goblin: Hp 100
+local ARCHER_TOWER, MORTAR, SKY_BALLISTA = 3, 18, 19
+local GOBLIN, BARBARIAN, ZOMBIE, BOMBER, ARCHER, WIZARD, GARGOYLE = 1, 2, 3, 4, 5, 6, 7 -- Goblin: Hp 100
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
@@ -448,6 +449,74 @@ testkit.test("Bomber เปิดกำแพงสามชิ้นแล้�
 	testkit.eq(Simulation.GetEndReason(state), "NoTroops")
 end)
 
+-- ── ยิงไกล โดนเป็นวง และบินได้ ───────────────────────────────────
+
+testkit.test("Archer ยิงข้ามกำแพงจากข้างนอก", function()
+	local buildings = ring()
+	table.insert(buildings, building("m", MINE, 22, 22))
+	local state = newState(buildings, {})
+	local unit = Simulation.DeployUnit(state, ARCHER, 1, { GridX = 10, GridZ = 23 })
+	run(state, 100)
+	testkit.eq(unit.Position.GridX, 18)
+	testkit.eq(standingWalls(state), 24)
+	testkit.ok(state.Buildings[1].Hp < 400)
+end)
+
+testkit.test(
+	"Wizard โดนตึกที่ติดกันด้วย แต่ไม่โดนหลังที่ห่างออกไป",
+	function()
+		local near, beside, far = building("a", MINE, 20, 10), building("b", MINE, 20, 13), building("c", MINE, 20, 17)
+		local state = newState({ near, beside, far }, {})
+		Simulation.DeployUnit(state, WIZARD, 1, { GridX = 17, GridZ = 12 })
+		run(state, 1)
+		testkit.eq(near.Hp, 365)
+		testkit.eq(beside.Hp, 365)
+		testkit.eq(far.Hp, 400)
+	end
+)
+
+testkit.test(
+	"Mortar โดนทั้งกลุ่มบนพื้น ไม่โดนตัวที่ชิดป้อมหรือตัวที่บิน",
+	function()
+		local close, first, second = goblin("close", 14, 11), goblin("first", 18, 11), goblin("second", 19, 12)
+		local above = Simulation.RegisterUnit("above", GARGOYLE, 1, { GridX = 18, GridZ = 12 })
+		above.WalkSpeed = 0
+		local state = newState({ building("t", MORTAR, 10, 10) }, { close, first, second, above })
+		local events = run(state, 40)
+		testkit.eq(events[EVENT.Building_Attack], 1)
+		testkit.eq(first.Hp, 70)
+		testkit.eq(second.Hp, 70)
+		testkit.eq(close.Hp, 100)
+		testkit.eq(above.Hp, 150)
+	end
+)
+
+testkit.test(
+	"ตัวบินข้ามกำแพง ป้อมพื้นยิงไม่ถึง ป้อมอากาศยิงได้",
+	function()
+		local buildings = ring()
+		table.insert(buildings, building("m", MINE, 22, 22))
+		table.insert(buildings, building("t", TURRET, 14, 26))
+		local state = newState(buildings, {})
+		local unit = Simulation.DeployUnit(state, GARGOYLE, 1, { GridX = 10, GridZ = 21 })
+		unit.TargetId = "m"
+		run(state, 60)
+		testkit.eq(standingWalls(state), 24)
+		testkit.ok(state.Buildings[1].Hp < 400, "ถึงเหมืองข้างในแล้ว")
+		testkit.eq(unit.Hp, 150)
+
+		for _, defence in { ARCHER_TOWER, SKY_BALLISTA } do
+			local flying = Simulation.RegisterUnit("u", GARGOYLE, 1, { GridX = 16, GridZ = 11 })
+			flying.WalkSpeed = 0
+			run(newState({ building("t", defence, 10, 10) }, { flying }), 1)
+			testkit.ok(flying.Hp < 150, `ป้อม {defence}`)
+		end
+		local walking = goblin("g", 16, 11)
+		run(newState({ building("t", SKY_BALLISTA, 10, 10) }, { walking }), 30)
+		testkit.eq(walking.Hp, 100)
+	end
+)
+
 -- ── ดาว / เปอร์เซ็นต์ ────────────────────────────────────────────
 
 local function score(destroyed: { number }, standing: { number }): any
@@ -519,7 +588,7 @@ testkit.test(
 
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v2: tick 571, AllDestroyed, 100%, 205892"
+	local GOLDEN = "v3: tick 398, AllDestroyed, 100%, 832439"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}

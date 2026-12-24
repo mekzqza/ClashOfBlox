@@ -26,6 +26,9 @@ export type BuildingLevelData = {
 	MaxHp: number,
 
 	FireRange: number?, -- ระยะยิง (ช่อง) นับจากขอบตึก
+	MinRange: number?, -- ใกล้กว่านี้ยิงไม่ได้
+	SplashRadius: number?, -- โดนทุกตัวในระยะนี้ (ช่อง) รอบเป้า
+	Targets: ("Ground" | "Air")?, -- ไม่ใส่ = ยิงได้ทั้งพื้นและอากาศ
 	Damage: number?,
 	AttackCooldown: number?, -- กี่ tick ต่อการยิง 1 ครั้ง (10 tick = 1 วินาที)
 	Description: string?,
@@ -87,8 +90,64 @@ local Buildings: BuildingData = {
             FireRange = 5,
             Damage = 50,
             AttackCooldown = 10,
-            Description = "Shoots the nearest enemy.",
+            Targets = "Ground",
+            Description = "Shoots the nearest enemy on the ground.",
         }
+	},
+
+	["ArcherTower"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 250,
+			UpgradeTime = 20,
+			MaxHp = 350,
+
+			FireRange = 8,
+			Damage = 25,
+			AttackCooldown = 8,
+			Description = "Shoots far, at troops on the ground and in the air.",
+		},
+	},
+
+	["Mortar"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 800,
+			UpgradeTime = 60,
+			MaxHp = 400,
+
+			FireRange = 11,
+			MinRange = 3,
+			SplashRadius = 2,
+			Damage = 30,
+			AttackCooldown = 40,
+			Targets = "Ground",
+			Description = "Slow, but hits a whole group on the ground. Cannot hit troops right next to it.",
+		},
+	},
+
+	["SkyBallista"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 700,
+			UpgradeTime = 60,
+			MaxHp = 450,
+
+			FireRange = 9,
+			Damage = 120,
+			AttackCooldown = 12,
+			Targets = "Air",
+			Description = "Hits flying troops very hard. Cannot hit anything on the ground.",
+		},
 	},
 
 	["Wall"] = {

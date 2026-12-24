@@ -9,7 +9,7 @@ local STATS = {
 	{ Key = "Damage", Name = "damage" },
 	{ Key = "ProductionRate", Name = "per second" },
 	{ Key = "Capacity", Name = "storage" },
-	{ Key = "ArmySpace", Name = "troops" },
+	{ Key = "ArmySpace", Name = "army space" },
 	{ Key = "TrainCost", Name = "to train" },
 }
 

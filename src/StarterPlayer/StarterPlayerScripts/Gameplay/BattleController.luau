@@ -31,11 +31,15 @@ local CONFIG = {
 
 	NO_DROP_SECONDS = 1.5,
 
-	-- เส้นกระสุนป้อม
+	FLY_HEIGHT = 9, --stud เหนือพื้น
+
+	-- เส้นกระสุน และวงระเบิด
 	SHOT_HEIGHT = 6, --stud เหนือพื้นตรงกลางป้อม
 	SHOT_TIME = 0.1, -- วินาที
+	BLAST_TIME = 0.25,
 	SHOT_THICKNESS = 0.3, --stud
 	SHOT_COLOR = Color3.fromRGB(120, 200, 255),
+	BLAST_COLOR = Color3.fromRGB(255, 160, 60),
 }
 
 -- หันหน้าจาก position ไปหา target โดยตัดแกน Y ออก (ไม่ก้ม/เงยตอนพื้นต่างระดับ)
@@ -164,7 +168,8 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 	local unitModel = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unit.UnitEnum), unit.UnitLevel)
 	unitModel.Name = unitId
 	unitModel.Parent = self._BattleFolder
-	self._unitOffsets[unitId] = offset or Vector3.zero
+	self._unitOffsets[unitId] = (offset or Vector3.zero)
+		+ Vector3.new(0, if unit.IsFlying then CONFIG.FLY_HEIGHT else 0, 0)
 	local worldPos = self:GridCoordsToWorld(position.GridX, position.GridZ, 1, 1) :: Vector3 + self._unitOffsets[unitId]
 	-- เลือกเป้าด้วย logic เดียวกับ stepTick เพื่อให้หันถูกตัวตั้งแต่เฟรมแรก ไม่ต้องรอ tick
 	local firstTargetId = Simulation.NearestBuilding(unit, self._state.Buildings)
@@ -177,6 +182,44 @@ end
 
 function BattleController:CanDeploy(gridX: number, gridZ: number): boolean
 	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ)
+end
+
+-- ชิ้นที่มีไว้ดูอย่างเดียว หายไปเองเมื่อครบเวลา
+function BattleController:_showPart(properties: { [string]: any }, seconds: number)
+	local part: any = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	for key, value in properties do
+		part[key] = value
+	end
+	part.Parent = self._BattleFolder
+	Debris:AddItem(part, seconds)
+end
+
+function BattleController:_drawShot(from: Vector3, to: Vector3)
+	local length = (to - from).Magnitude
+	self:_showPart({
+		Material = Enum.Material.Neon,
+		Color = CONFIG.SHOT_COLOR,
+		Size = Vector3.new(CONFIG.SHOT_THICKNESS, CONFIG.SHOT_THICKNESS, length),
+		CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -length / 2),
+	}, CONFIG.SHOT_TIME)
+end
+
+function BattleController:_drawBlast(center: Vector3, radius: number)
+	local size = (radius * 2 + 1) * CONFIG.CELL_SIZE
+	self:_showPart({
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = CONFIG.BLAST_COLOR,
+		Transparency = 0.5,
+		Size = Vector3.new(0.4, size, size),
+		CFrame = CFrame.new(center.X, (self._gridSurfaceY :: number) + 0.3, center.Z)
+			* CFrame.Angles(0, 0, math.pi / 2),
+	}, CONFIG.BLAST_TIME)
 end
 
 -- พื้นแดงตรงที่วางทหารไม่ได้ ขึ้นให้เห็นครู่หนึ่ง
@@ -194,17 +237,12 @@ function BattleController:FlashNoDropZone()
 			if isClosed then
 				from = from or x
 			elseif from then
-				local part = Instance.new("Part")
-				part.Anchored = true
-				part.CanCollide = false
-				part.CanQuery = false
-				part.CastShadow = false
-				part.Color = Color3.new(1, 0, 0)
-				part.Transparency = 0.7
-				part.Size = Vector3.new((x - from) * CONFIG.CELL_SIZE, 0.2, CONFIG.CELL_SIZE)
-				part.Position = self:GridCoordsToWorld(from, z, x - from, 1)
-				part.Parent = self._BattleFolder
-				Debris:AddItem(part, CONFIG.NO_DROP_SECONDS)
+				self:_showPart({
+					Color = Color3.new(1, 0, 0),
+					Transparency = 0.7,
+					Size = Vector3.new((x - from) * CONFIG.CELL_SIZE, 0.2, CONFIG.CELL_SIZE),
+					Position = self:GridCoordsToWorld(from, z, x - from, 1),
+				}, CONFIG.NO_DROP_SECONDS)
 				from = nil
 			end
 		end
@@ -234,6 +272,17 @@ EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.Si
 	--   event นี้ยิงทุกครั้งที่ "ตีโดน" จริง ใช้กับสิ่งที่ต้องตรงจังหวะดาเมจแทน:
 	--   effect ฟันโดน, เสียงกระแทก, เด้งเลขดาเมจ, อัปเดตหลอดเลือดตึก
 	--   ถ้าอยากให้ท่าตีเล่นจบครบรอบ ให้เล่นแบบ Looped = false ที่นี่แล้วปล่อยกลับ IDLE เอง
+	local model = if event.UnitId then self._unitModels[event.UnitId] else nil
+	local target = if event.TargetId then self:_buildingCenterWorld(event.TargetId) else nil
+	if not model or not target then
+		return
+	end
+	if event.IsRanged then
+		self:_drawShot(model:GetPivot().Position, target)
+	end
+	if (event.SplashRadius or 0) > 0 then
+		self:_drawBlast(target, event.SplashRadius)
+	end
 end
 
 EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulation.SimEvent)
@@ -243,22 +292,11 @@ EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulatio
 		return
 	end
 
-	local from = center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0)
-	local to = model:GetPivot().Position
-	local length = (to - from).Magnitude
-
-	local shot = Instance.new("Part")
-	shot.Anchored = true
-	shot.CanCollide = false
-	shot.CanTouch = false
-	shot.CanQuery = false
-	shot.CastShadow = false
-	shot.Material = Enum.Material.Neon
-	shot.Color = CONFIG.SHOT_COLOR
-	shot.Size = Vector3.new(CONFIG.SHOT_THICKNESS, CONFIG.SHOT_THICKNESS, length)
-	shot.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -length / 2)
-	shot.Parent = self._BattleFolder
-	Debris:AddItem(shot, CONFIG.SHOT_TIME)
+	local hitPosition = model:GetPivot().Position
+	self:_drawShot(center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0), hitPosition)
+	if (event.SplashRadius or 0) > 0 then
+		self:_drawBlast(hitPosition, event.SplashRadius)
+	end
 end
 
 EventHandler[Simulation.EVENT.Building_Destroyed] = function(self, event: Simulation.SimEvent)
