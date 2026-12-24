@@ -11,7 +11,8 @@ local Army = {
 
 -- DoneAt = os.time ที่ฝึกเสร็จ; เรียงตามคิว ตัวที่ฝึกเสร็จก่อนอยู่หน้า
 -- IsGift = เพื่อนในคลันให้มา: ไม่กินที่ในค่าย อยู่หน้าแถวเสมอ (ท้ายแถวคือคิวฝึก) จึงถูกใช้ก่อน
-export type Troop = { UnitEnum: number, DoneAt: number, IsGift: boolean? }
+-- Paid = ราคาตอนสั่งฝึก ได้คืนเท่านี้ถ้ายกเลิก (ราคาตอนนี้อาจแพงขึ้นแล้วเพราะอัปเกรด)
+export type Troop = { UnitEnum: number, DoneAt: number, IsGift: boolean?, Paid: number? }
 
 -- key = ชื่อทหาร; Level มีผลเมื่อถึง DoneAt ก่อนหน้านั้นยังเป็น Level - 1 จึงไม่ต้องมีใครคอยปิดงาน
 export type TroopLevels = { [string]: { Level: number, DoneAt: number } }

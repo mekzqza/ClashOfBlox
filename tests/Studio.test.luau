@@ -15,7 +15,7 @@ local function open(me, button: string, window: string)
 end
 
 local function train(me, count: number)
-	open(me, "Army", "Train Troops")
+	open(me, "Army", "Your Army")
 	for _ = 1, count do
 		me:press("5 Aethers")
 		me.world:step(0.3)

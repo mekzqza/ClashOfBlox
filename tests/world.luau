@@ -10,7 +10,7 @@
 		local me = server:join({ UserId = 7, Name = "Me" })
 		me:press("Open")
 		world:step(5)
-		testkit.ok(me:sees("Train Troops"))
+		testkit.ok(me:sees("Your Army"))
 		world:check() -- ไม่มี error ค้างที่ไหนเลย
 ]]
 
@@ -1283,13 +1283,19 @@ function Client:pressRow(rowText: string, button: string?)
 	for _, label in self.gui:GetDescendants() do
 		if label:IsA("TextLabel") and isShown(label) and label.Text:find(rowText, 1, true) then
 			local row = label.Parent
+			local found = nil
 			for _, element in if row.Name:match("^Row%d") then row:GetChildren() else {} do
 				if element:IsA("TextButton") and isShown(element) then
-					if not button or element.Text:sub(1, #button) == button then
-						self:_click(element)
-						return element
+					local isWanted = not button or element.Text:sub(1, #button) == button
+					-- ปุ่มชิดขวาทั้งหมด ยิ่งอยู่ซ้าย Offset ยิ่งน้อย
+					if isWanted and (not found or element.Position.X.Offset < found.Position.X.Offset) then
+						found = element
 					end
 				end
+			end
+			if found then
+				self:_click(found)
+				return found
 			end
 		end
 	end

@@ -408,6 +408,22 @@ local function drawRow(view: RowView, row: Row)
 	view.Frame.Size = UDim2.new(1, -10, 0, math.max(height, 14 + lines * LINE_HEIGHT) + buttonLine)
 end
 
+-- ปุ่มเลือกหน้า ใส่ในแถวบนสุดของหน้าต่าง
+function Ui.tabs(names: { string }, current: string, onPick: (name: string) -> ()): { Button }
+	local buttons: { Button } = {}
+	for _, name in names do
+		table.insert(buttons, {
+			Text = name,
+			Enabled = name ~= current,
+			OnClick = function()
+				onPick(name)
+				Ui.refresh()
+			end,
+		})
+	end
+	return buttons
+end
+
 function Ui.window(title: string, getRows: () -> { Row }): Window
 	local gui = Ui.screen(title, 20)
 	gui.Enabled = false

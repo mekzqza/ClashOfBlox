@@ -723,7 +723,7 @@ test("the raid button replaces the one without a picture, and the name is not un
 	eq(gui.MainInPut.MainFrame.Test_Raid.Visible, false)
 	eq(gui.MainInPut.MainFrame.BuildingShop.Visible, true)
 	me:press("RaidButton")
-	ok(me:sees("Train Troops"), "no troops yet: the training window opens")
+	ok(me:sees("Your Army"), "no troops yet: the training window opens")
 	eq(gui.MainDisPlay.MainFrame.ProfileFrame.Position.Y.Offset, 14, "the name started at -8 and must be at 6")
 	me.world:check()
 end)

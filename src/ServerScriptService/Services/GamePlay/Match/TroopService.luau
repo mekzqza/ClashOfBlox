@@ -22,6 +22,7 @@ TroopService.__index = TroopService
 function TroopService.new()
 	local self = setmetatable({}, TroopService)
 	self._PlayerDataService = nil
+	self._ResourceService = nil
 	return self
 end
 
@@ -72,8 +73,36 @@ function TroopService:Train(player: Player, unitEnum: number)
 
 	local last = troops[#troops]
 	local startAt = if last then math.max(os.time(), last.DoneAt) else os.time()
-	table.insert(troops, { UnitEnum = unitEnum, DoneAt = startAt + unitData.TrainTime })
+	table.insert(troops, { UnitEnum = unitEnum, DoneAt = startAt + unitData.TrainTime, Paid = unitData.TrainCost })
 	self:Sync(player)
+end
+
+-- ยกเลิกตัวท้ายสุดของชนิดนี้ที่ยังฝึกไม่เสร็จ: ได้เงินคืน และคิวข้างหลังขยับขึ้นมา
+function TroopService:Cancel(player: Player, unitEnum: number)
+	local now = os.time()
+	local troops: { Army.Troop } = self._PlayerDataService:Get(player, "Troops")
+	for index = #troops, 1, -1 do
+		local troop = troops[index]
+		if troop.DoneAt <= now then
+			return -- ที่เหลือข้างหน้าฝึกเสร็จหมดแล้ว
+		elseif troop.UnitEnum ~= unitEnum then
+			continue
+		end
+		local before = troops[index - 1]
+		local saved = troop.DoneAt - math.max(now, if before then before.DoneAt else 0)
+		table.remove(troops, index)
+		for later = index, #troops do
+			troops[later].DoneAt -= saved
+		end
+		self:Sync(player)
+
+		local paid = troop.Paid or 0
+		local returned = self._ResourceService:Add(player, Army.RESOURCE, paid)
+		if returned < paid then
+			self:_refuse(player, `Your storage is full, you got {returned} {Army.RESOURCE} back`)
+		end
+		return
+	end
 end
 
 -- ทีละชนิด: ระหว่างนั้นทหารยังรบได้ที่ level เดิม
@@ -201,6 +230,7 @@ function TroopService:Init()
 	end
 
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._ResourceService = ServiceLocator:Get("ResourceService")
 end
 
 function TroopService:Start()
@@ -213,6 +243,10 @@ function TroopService:Start()
 			return
 		elseif data.Action == "Train" then
 			self:Train(data.Player, data.UnitEnum)
+		elseif data.Action == "Cancel" then
+			self:Cancel(data.Player, data.UnitEnum)
+		elseif data.Action == "Dismiss" then
+			self:Take(data.Player, data.UnitEnum, 1) -- ไม่ได้อะไรคืน
 		elseif data.Action == "Upgrade" then
 			self:Upgrade(data.Player, data.UnitEnum)
 		elseif data.Action == "FinishNow" then

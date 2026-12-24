@@ -355,20 +355,12 @@ function ClanVisualize:_rows(): { Ui.Row }
 	end
 	self._givingTo = nil :: string?
 
-	local tabs: { Ui.Button } = {}
-	for _, tab in { "Chat", "War", "Members" } do
-		table.insert(tabs, {
-			Text = tab,
-			Enabled = self._tab ~= tab,
-			OnClick = function()
-				self._tab = tab
-				if tab == "War" then
-					askWar("Show")()
-				end
-				Ui.refresh()
-			end,
-		})
-	end
+	local tabs = Ui.tabs({ "Chat", "War", "Members" }, self._tab, function(tab)
+		self._tab = tab
+		if tab == "War" then
+			askWar("Show")()
+		end
+	end)
 	local rows: { Ui.Row } = {
 		{ Text = `{clan.Id}\n{Ui.number(ClanConfig.Trophies(clan))} trophies`, IsTitle = true, Buttons = tabs },
 	}

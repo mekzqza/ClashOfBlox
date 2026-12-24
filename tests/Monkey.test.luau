@@ -15,8 +15,8 @@ local CHEATER = 3 -- คนเดียวที่ส่งข้อควา�
 
 -- ชื่อบนปุ่มเมนู และชื่อหน้าต่างที่มันเปิด
 local WINDOWS = {
-	{ "Army", "Train Troops" },
-	{ "Troop levels", "Troop Levels" },
+	{ "Army", "Your Army" },
+	{ "Army", "Your Army" },
 	{ "Raid log", "Raid log" },
 	{ "Clan", "Clan" },
 	{ "Clan", "Clan" },
@@ -36,13 +36,21 @@ local function forgery(int, one): (string, any)
 	local messages = {
 		C2S_CLIENT_READY = {},
 		C2S_PLAYER_REQUEST_PLACE = { Gridx = spot.Gridx, Gridz = spot.Gridz, BuildingEnum = int(0, 25) },
-		C2S_UPDATE_BUILDING_POSITION = { BuildingId = `n{int(1, 12)}`, Gridx = spot.Gridx, Gridz = spot.Gridz },
+		C2S_UPDATE_BUILDING_POSITION = {
+			BuildingId = `n{int(1, 12)}`,
+			Gridx = spot.Gridx,
+			Gridz = spot.Gridz,
+			Others = one({ {}, { `n{int(1, 12)}` }, { `n{int(1, 12)}`, `n{int(1, 12)}`, "junk" } }),
+		},
 		C2S_BUILDING_ACTION = {
 			BuildingId = `n{int(1, 12)}`,
 			Action = one({ "Upgrade", "UpgradeAll", "FinishNow", "Clear" }),
 		},
 		C2S_PLAYER_CLICK_COLLECTOR = { CollectorType = one({ "CrystalCollector", "AetherCollector", "Nothing" }) },
-		C2S_TROOP_ACTION = { UnitEnum = int(0, 13), Action = one({ "Train", "Upgrade", "FinishNow", "Recover" }) },
+		C2S_TROOP_ACTION = {
+			UnitEnum = int(0, 13),
+			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
+		},
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
 		C2S_REQUEST_LEADERBOARD = {},
 		C2S_REQUEST_FINDING_RAID = {},

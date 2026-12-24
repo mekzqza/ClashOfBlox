@@ -28,7 +28,7 @@ local names = {
 	"LOCAL_MOVE_BUILDING_CONFIRM",
 
 	-- ทหารและ raid
-	"C2S_TROOP_ACTION", -- { UnitEnum, Action = "Train" | "Upgrade" | "FinishNow" }
+	"C2S_TROOP_ACTION", -- { UnitEnum, Action = "Train" | "Cancel" | "Dismiss" | "Upgrade" | "FinishNow" | "Recover" }
 	"C2S_REQUEST_FINDING_RAID",
 	"S2C_FOUND_RAID_TARGET",
 	"C2S_RAID_TARGET_ARRIVED", -- ได้ฐานข้างบนแล้ว ขอฐานใหม่ได้
