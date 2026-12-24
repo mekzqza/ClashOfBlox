@@ -14,6 +14,8 @@ local Mail = require(script.Parent.Mail)
 local guard = IdempotentGuard.new("PlayerDataService")
 local ProfileService: any = nil
 
+local MAX_RECEIPTS = 100 -- ใบเสร็จล่าสุดที่จำไว้ต่อคน
+
 export type ResourceType = "Crystals" | "Aethers" | "Gems"
 
 export type PlayerData = {
@@ -435,6 +437,35 @@ function PlayerDataService:Increment(
 
 	local success = self:Set(player, key, newValue, sendToclient)
 	return success, success and newValue or nil
+end
+
+-- ของที่จ่ายด้วยเงินจริง: เรียกซ้ำด้วย id เดิมกี่ครั้งก็เพิ่มให้ครั้งเดียว
+-- MetaTags ลงเซฟพร้อมกับ Data ในคำสั่งเดียว id กับของจึงอยู่ครบทั้งคู่หรือหายทั้งคู่เสมอ
+-- yield จนลง DataStore แล้วจริงๆ; false = เซฟปิดไปก่อนจะรู้ผล ให้ถามใหม่ครั้งหน้า
+function PlayerDataService:GrantOnce(player: Player, id: string, key: string, amount: number): boolean
+	local profile = self._Profiles[player.UserId]
+	if not profile or not profile:IsActive() then
+		return false
+	end
+
+	local tags = profile.MetaData.MetaTags
+	tags.Receipts = tags.Receipts or {}
+	if not table.find(tags.Receipts, id) then
+		table.insert(tags.Receipts, id)
+		if #tags.Receipts > MAX_RECEIPTS then
+			table.remove(tags.Receipts, 1)
+		end
+		self:Increment(player, key, amount)
+		profile:Save() -- ไม่ต้องรอเซฟอัตโนมัติ
+	end
+
+	while profile:IsActive() do
+		if table.find(profile.MetaData.MetaTagsLatest.Receipts or {}, id) then
+			return true
+		end
+		task.wait(0.5)
+	end
+	return false
 end
 
 function PlayerDataService:ResetAllData(player: Player): boolean

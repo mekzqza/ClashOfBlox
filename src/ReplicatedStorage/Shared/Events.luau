@@ -19,6 +19,7 @@ local names = {
 	"C2S_UPDATE_BUILDING_POSITION",
 	"C2S_BUILDING_ACTION", -- { BuildingId, Action = "Upgrade" | "FinishNow" | "Clear" }
 	"C2S_PLAYER_CLICK_COLLECTOR",
+	"C2S_BUY_WITH_GEMS", -- { Offer } ดู Offers ใน GemService
 	"LOCAL_TEST_BUILDING", -- ชื่อตึก = เริ่มเลือกที่วาง
 	"LOCAL_WALL_PLACED", -- กำแพงที่เพิ่งวางขึ้นแล้ว วางต่อได้
 	"LOCAL_PLAYER_CLICK_BUILDING",
