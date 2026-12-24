@@ -38,4 +38,9 @@ function TownHallConfig.MaxCount(buildingType: string, nexusLevel: number): numb
 	return if limits then limits[math.clamp(nexusLevel, 1, #limits)][1] else 0
 end
 
+function TownHallConfig.MaxLevel(buildingType: string, nexusLevel: number): number
+	local limits = LIMITS[buildingType]
+	return if limits then limits[math.clamp(nexusLevel, 1, #limits)][2] else 0
+end
+
 return TownHallConfig

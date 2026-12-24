@@ -82,9 +82,6 @@ test("new player gets the starting base, money, and some trees to clear", functi
 	ok(me:data().Gems >= 10)
 	ok(me:sees("You reached level 2! +10 Gems"))
 	inSync(me)
-
-	me:give("Troops", World.army(1))
-	eq(count(me:search().Buildings), 4, "no trees in raids")
 end)
 
 test("the name label follows the selected building: built, upgraded, cleared", function()
@@ -116,19 +113,16 @@ test("the name label follows the selected building: built, upgraded, cleared", f
 	world:check()
 end)
 
-test("placing charges the right resource once, finishes, and is live in a raid", function()
+test("placing charges the right resource once, and finishes", function()
 	local me, world = World.solo(RICH)
 	me:place("ArcaneTurret", 2, 2)
 	me:place("CrystalMine", 6, 2)
 	world:step(20)
 	eq(me:data().Crystals, 850)
 	eq(me:data().Aethers, 850)
+	eq(me:data().PlayerBuildings.n5[3], 2)
 	eq(me:data().PlayerBuildings.n5[4], 1)
 	inSync(me)
-	me:give("Troops", World.army(1))
-	local found = me:search()
-	eq(found.Buildings.n5[3], 2)
-	eq(found.Buildings.n5[4], 1)
 end)
 
 test("money for one: the second placement is stopped, no desync", function()

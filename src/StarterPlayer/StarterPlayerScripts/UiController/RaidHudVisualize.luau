@@ -31,7 +31,7 @@ function RaidHudVisualize:_row(): Ui.Row?
 	if not raid then
 		return { Text = "Looking for an opponent..." }
 	end
-	local target: RaidConfig.Target? = raid.Target
+	local target: RaidConfig.Target = raid.Target -- nil เฉพาะตอนดูย้อนหลัง ซึ่งจบที่ if แรก
 	local result: Simulation.Result? = battle:GetResult()
 	if result and raid.Replay then
 		return {
@@ -49,14 +49,11 @@ function RaidHudVisualize:_row(): Ui.Row?
 	if result then
 		local text =
 			`{Ui.time(battle:GetSecondsLeft())} left, {result.Stars}/3 stars, {result.DestroyedPercent}% destroyed`
-		if target and not target.War then
+		if not target.War then
 			local stolen = RaidConfig.Sum(target.Loot, result.Destroyed)
 			text ..= `\nStolen: {Ui.number(stolen.Crystals)} Crystals, {Ui.number(stolen.Aethers)} Aethers`
 		end
 		return { Text = text }
-	end
-	if not target then
-		return { Text = "Practice raid on your own base.\nNothing to win, nothing to lose." }
 	end
 	if target.War then
 		return {
@@ -72,10 +69,14 @@ function RaidHudVisualize:_row(): Ui.Row?
 		}
 	end
 	local loot = RaidConfig.Sum(target.Loot)
+	local name = `{target.Name}, level {target.Level}`
+	local stake = "Made by the computer: no trophies to win or lose"
+	if target.UserId ~= RaidConfig.COMPUTER then
+		name ..= `, {Ui.number(target.Trophies)} trophies`
+		stake = `3 stars: +{target.Win} trophies. No stars: -{target.Lose}`
+	end
 	return {
-		Text = `{target.Name}, level {target.Level}, {Ui.number(target.Trophies)} trophies` .. `\nTo steal: {Ui.number(
-			loot.Crystals
-		)} Crystals, {Ui.number(loot.Aethers)} Aethers` .. `\n3 stars: +{target.Win} trophies. No stars: -{target.Lose}`,
+		Text = `{name}\nTo steal: {Ui.number(loot.Crystals)} Crystals, {Ui.number(loot.Aethers)} Aethers\n{stake}`,
 		Buttons = {
 			{
 				Text = "Next",

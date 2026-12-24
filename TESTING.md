@@ -86,6 +86,8 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 5. Raiding (2 players)
 
+Alone you can do this too: you then raid bases made by the computer, which have no trophies to win or lose.
+
 - [ ] **5.1 No troops.** Press the raid button without troops. → The training window opens.
 - [ ] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
 - [ ] **5.3 Win.** Drop 10 Goblins around a new player's base. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
@@ -95,7 +97,8 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 - [ ] **5.7 Too close.** Tap right next to a building. → "Drop troops further away from buildings and walls". No troop is used.
 - [ ] **5.8 Walls.** Raid a base with a short line of walls, then one with a closed ring around the Nexus (20 walls). → Troops walk around the short line and break through the ring. A Bomber opens three walls at once.
 - [ ] **5.9 Quit halfway.** 💾 Stop the game in the middle of a raid, play again. → The dropped troops are gone, and it counts as a defeat.
-- [ ] **5.10 Nobody to raid.** Raid when you're the only player. → "Practice raid on your own base". No loot, but you keep your troops.
+- [ ] **5.10 Nobody to raid.** Raid when you're the only player. → A base made by the computer, like "Bandit Camp, level 1". You can steal from it, but your trophies stay the same.
+- [ ] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
 
 #### 6. Being raided (2 players)
 
@@ -162,7 +165,7 @@ lune run tests/Home.test.luau       # one file
 | 1 Starting | `Home`, `Tutorial`, `Saves` |
 | 2, 3 Building, resources | `Home`, `BuildingService` |
 | 4 Army | `Army`, `TroopService` |
-| 5 Raiding | `Raids`, `BattleService`, `Simulation` |
+| 5 Raiding | `Raids`, `BattleService`, `Simulation`, `ComputerBase` |
 | 6 Being raided | `Defence` |
 | 7, 8 Clans and wars | `Clans`, `Wars` |
 | 9 Gems | `GemShop` |

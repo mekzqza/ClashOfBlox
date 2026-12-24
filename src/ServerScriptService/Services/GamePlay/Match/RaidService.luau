@@ -15,13 +15,14 @@ local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("RaidService")
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
+local newComputerBase = require(script.Parent.ComputerBase)
 
 local CONFIG = {
 	NEAREST = 50, -- สุ่มจากคนที่ถ้วยใกล้เราสุดกี่คน
 	ENOUGH_PLAYERS = 5, -- หาได้น้อยกว่านี้ เอาคนในเซิร์ฟเวอร์เดียวกันมาด้วยไม่ว่าถ้วยเท่าไหร่
 	MAX_TRIES = 5, -- เจอเซฟหาย ฐานว่าง หรือมีโล่ ลองคนถัดไปได้กี่ครั้ง
 	SEARCH_COOLDOWN = 2, -- วินาที; ทุกครั้งที่หาอ่าน DataStore ซึ่งใช้โควตาร่วมกับการเซฟ
-	SEARCH_TIMEOUT = 8, -- วินาที; เกินนี้ให้ซ้อมกับฐานตัวเองแทน ไม่ปล่อยให้ผู้เล่นค้างหน้าว่าง
+	SEARCH_TIMEOUT = 8, -- วินาที; เกินนี้ให้ตีฐานของคอมพิวเตอร์แทน ไม่ปล่อยให้ผู้เล่นค้างหน้าว่าง
 }
 
 type LogEntry = { Id: string, UserId: number, Name: string, IsAvenged: boolean? }
@@ -157,12 +158,13 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 		end)
 		:andThen(function(opponentId: number?, opponent: any)
 			if wanted and not opponent then
-				return false -- ผู้เล่นยังอยู่บ้าน ไม่ต้องให้ซ้อมแทน
+				return false -- ผู้เล่นยังอยู่บ้าน ไม่ต้องหาฐานอื่นให้แทน
 			end
-			local target = opponent or self._PlayerDataService:GetAll(player)
-			if not target or not player.Parent then
+			local myBuildings: any = self._PlayerDataService:Get(player, "PlayerBuildings")
+			if not myBuildings or not player.Parent then
 				return false -- ออกไประหว่างหา
 			end
+			local target = opponent or newComputerBase(BaseStats.LevelOf(myBuildings, "Nexus"))
 			local now = os.time()
 			local buildings: BaseStats.Buildings = {}
 			for buildingId, record in target.PlayerBuildings :: BaseStats.Buildings do
@@ -171,20 +173,17 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 					buildings[buildingId] = BaseStats.Finish(record, now) or record
 				end
 			end
-			local raidTarget: RaidConfig.Target? = nil
-			if opponentId then
-				local trophies = self._PlayerDataService:Get(player, "Trophies") or 0
-				local war = if wanted then wanted.War else nil
-				local found = RaidConfig.NewTarget(trophies, opponentId, opponent, buildings, now, war)
-				found.RevengeId = if wanted then wanted.RevengeId else nil
-				raidTarget = found
-			end
+			local trophies = self._PlayerDataService:Get(player, "Trophies") or 0
+			local war = if wanted then wanted.War else nil
+			local raidTarget =
+				RaidConfig.NewTarget(trophies, opponentId or RaidConfig.COMPUTER, target, buildings, now, war)
+			raidTarget.RevengeId = if wanted then wanted.RevengeId else nil
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
 				Buildings = buildings,
 				MapSkin = target.MapSkin or 1,
 				Troops = self._TroopService:GetArmy(player),
-				Target = raidTarget, -- nil = ไม่มีใครให้ตี ซ้อมกับฐานตัวเอง
+				Target = raidTarget,
 			})
 			return true
 		end)

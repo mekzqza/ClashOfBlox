@@ -126,6 +126,7 @@ local function play(seed: number)
 			Aethers = int(0, 2000),
 			Gems = int(0, 300),
 			Trophies = int(0, 300),
+			ShieldUntil = if seed % 3 == 0 then 2e9 else 0, -- หนึ่งในสามเกม ทุกคนมีโล่: มีแต่ฐานของคอมพิวเตอร์ให้ตี
 			ObstacleAt = 0,
 			Troops = World.army(8, 2, 2),
 		}

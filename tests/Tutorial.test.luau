@@ -47,7 +47,7 @@ test(
 		ok(me:sees("Getting started 2/5"))
 		eq(pointed(me), "Army")
 		me:press("Army")
-		for _ = 1, 10 do
+		for _ = 1, 15 do
 			me:pressRow("Goblin", "5 Aethers")
 			world:step(0.2)
 		end
@@ -55,11 +55,11 @@ test(
 		-- 3: raid
 		ok(me:sees("Getting started 3/5"))
 		eq(pointed(me), "RaidButton")
-		world:step(30)
+		world:step(35)
 		me:search()
 		ok(me:sees("tap the ground"), "still visible in the raid")
 		eq(pointed(me), "Troopcard")
-		for z = 15, 24 do
+		for z = 15, 29 do
 			me:deploy(GOBLIN, 12, z)
 		end
 		for _ = 1, 600 do

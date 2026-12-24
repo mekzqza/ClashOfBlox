@@ -16,6 +16,7 @@ local TARGET = {
 	n6 = { 6, 6, 2, 0, 2e9, 0 },
 	n10 = { 20, 20, 10, 1, 0, 0 },
 }
+local COMPUTER = 0 -- RaidConfig.COMPUTER
 local TWO_MINES = { a = { 10, 20, 10, 1, 0, 0 }, b = { 20, 20, 10, 1, 0, 0 } }
 
 -- ผู้เล่นที่มีทหารเต็ม กับคู่ต่อสู้ออฟไลน์ (คนที่โดนตีแล้วมีโล่ ตีหลายรอบต้องมีหลายคน)
@@ -189,14 +190,6 @@ test("spells land on buildings, and a trap stays hidden until it goes off", func
 	agree(me, money)
 	eq(#me:match().Deployments, 13)
 	eq(#me:data().Troops, 0, "spells are used up too")
-end)
-
-test("a trap on the own base is visible in a practice raid", function()
-	local me = raider(nil)
-	me:give("PlayerBuildings.t1", { 10, 24, 20, 1, 0, 0 })
-	eq(me:search().Target, nil)
-	ok(me:controller("BattleController")._buildingModels.t1)
-	giveUp(me)
 end)
 
 test("deploying onto the ruins of a destroyed building", function()
@@ -461,11 +454,17 @@ end)
 
 -- ── หาคู่ต่อสู้ ──────────────────────────────────────────────────
 test("raiding an offline player: their base, their skin, real loot, their save untouched", function()
-	local me, world = raider(TWO_MINES)
+	local me, world = raider({
+		a = TWO_MINES.a,
+		tree = { 30, 30, 4, 1, 0, 0 },
+		turret = { 5, 5, 2, 0, 1, 0 }, -- ครบเวลาสร้างไปนานแล้ว
+	})
 	local found = me:search()
 	eq(found.MapSkin, 3)
-	ok(found.Target)
-	ok(found.Buildings.a and found.Buildings.b and not found.Buildings.n4)
+	eq(found.Target.UserId, 8)
+	ok(found.Buildings.a and not found.Buildings.n4)
+	eq(found.Buildings.tree, nil, "no trees in raids")
+	eq(found.Buildings.turret[4], 1, "finished while its owner was away")
 	giveUp(me)
 	eq(world:saved(8).Crystals, 777)
 	world:check()
@@ -483,37 +482,45 @@ test("loot does not fit: the storage fills up and the player is told", function(
 	ok(me:sees("Storage full"))
 end)
 
-test("nobody to fight: practice on the own base, stars but no loot, troops kept", function()
+test("nobody to fight: a base made by the computer, with loot but no trophies", function()
 	local me, world = raider(nil)
 	local money = me:data().Crystals
-	eq(me:search().Target, nil)
-	deployAll(me, 1, 10, 14, 24)
-	ok(waitForEnd(me).Stars >= 1)
-	ok(me:sees("Practice raid, no loot"))
-	eq(me:data().Crystals, money)
-	eq(#me:data().Troops, 35)
-	world:check()
+	me:give("ShieldUntil", 2e9)
+	eq(me:search().Target.UserId, COMPUTER)
+	ok(me:sees("Bandit Camp, level 1"))
+	ok(me:sees("no trophies to win or lose"))
+	for unitEnum, total in { 10, 5, 20 } do
+		deployAll(me, unitEnum, total, 1, 24)
+	end
+	waitForEnd(me)
+	eq(agree(me, money).Stars, 3)
+	ok(me:sees("Stolen"))
+	eq(me:sees("trophies"), nil)
+	eq(#me:data().Troops, 0, "a real raid uses up the troops")
+	eq(me:data().ShieldUntil, 2e9, "their own shield stays")
+	eq((world.stores["ordered:COB_Trophies_v1"] or {})["0"], nil, "the computer is not in the ranking")
+	eq(world:saved(COMPUTER), nil, "nobody gets a letter")
 end)
 
-test("DataStore hangs: a practice raid instead, and the next search works", function()
+test("DataStore hangs: a computer's base instead, and the next search works", function()
 	local me, world = raider(TWO_MINES)
 	world.ds = "hang"
-	eq(me:search().Target, nil)
+	eq(me:search().Target.UserId, COMPUTER)
 	ok(world:warned("opponent search failed"))
 	giveUp(me)
 	world.ds = nil
-	ok(me:search().Target)
+	eq(me:search().Target.UserId, 8)
 	world:check()
 end)
 
-test("DataStore is down when the server starts: raids become practice", function()
+test("DataStore is down when the server starts: raids against the computer", function()
 	local world = World.new()
 	world:rival(8, { PlayerBuildings = TWO_MINES })
 	local server = world:server()
 	local me = server:join({ UserId = 7, Name = "Me" })
 	me:give("Troops", World.army(5))
 	world.ds = "down"
-	eq(me:search().Target, nil)
+	eq(me:search().Target.UserId, COMPUTER)
 	giveUp(me)
 	world:check()
 end)
@@ -670,7 +677,7 @@ test("an old save with missing fields can be raided", function()
 	world:rival(9, { PlayerBuildings = { a = { 10, 20, 10, 1 } } })
 	world:step(61)
 	local found = me:search()
-	ok(found.Target)
+	eq(found.Target.UserId, 9)
 	ok(found.Buildings.a)
 	world:check()
 end)
