@@ -8,8 +8,8 @@ local process = require("@lune/process")
 local testkit = require("./testkit")
 local Harness = require("./harness")
 
-local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG = 1, 2, 4, 7, 10, 16
-local GOBLIN = 1 -- Hp 100
+local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
+local GOBLIN, BARBARIAN, ZOMBIE, BOMBER = 1, 2, 3, 4 -- Goblin: Hp 100
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
@@ -113,8 +113,8 @@ testkit.test("ตึกพังหมด = จบ แม้ทหารยั�
 	local mine = building("m", MINE, 10, 10)
 	local state = newState({ mine }, { goblin("u", 13, 10) }, 5)
 	testkit.isNil(Simulation.GetEndReason(state))
-	run(state, 390)
-	testkit.eq(mine.Hp, 10, "Goblin ตีวินาทีละ 10")
+	run(state, 190)
+	testkit.eq(mine.Hp, 20, "Goblin ตีเหมืองวินาทีละ 20")
 	run(state, 1)
 	testkit.eq(mine.Hp, 0)
 	testkit.eq(Simulation.GetEndReason(state), "AllDestroyed")
@@ -296,7 +296,10 @@ testkit.test(
 		mine.Hp = 10
 		local state = newState({ mine, building("n", NEXUS, 20, 10) }, {})
 		testkit.eq(Simulation.CanDeploy(state, 11, 11), false)
-		testkit.eq(Simulation.CanDeploy(state, 9, 11), true)
+		testkit.eq(Simulation.CanDeploy(state, 8, 11), false, "ชิดตึกเกินไป")
+		testkit.eq(Simulation.CanDeploy(state, 7, 11), true)
+		testkit.eq(Simulation.CanDeploy(state, 14, 14), false, "มุมก็นับ")
+		testkit.eq(Simulation.CanDeploy(state, 15, 14), true)
 		testkit.eq(Simulation.CanDeploy(state, 51, 0), false)
 		testkit.eq(Simulation.CanDeploy(state, 0, -1), false)
 
@@ -333,6 +336,117 @@ testkit.test(
 		)
 	end
 )
+
+-- ── กำแพง และเป้าที่ชอบ ──────────────────────────────────────────
+
+-- กำแพง 7x7 ล้อมตึก 3x3 ที่ (22,22): มุมซ้ายบนของกำแพงคือ (20,20)
+local function ring(): { any }
+	local walls = {}
+	for x = 20, 26 do
+		for z = 20, 26 do
+			if x == 20 or x == 26 or z == 20 or z == 26 then
+				table.insert(walls, building(`w{x}_{z}`, WALL, x, z))
+			end
+		end
+	end
+	return walls
+end
+
+local function standingWalls(state: any): number
+	local count = 0
+	for _, b in state.Buildings do
+		count += if b.BuildingEnum == WALL and b.Hp > 0 then 1 else 0
+	end
+	return count
+end
+
+testkit.test("กำแพงสั้น: เดินอ้อม ไม่เสียเวลาตี", function()
+	local buildings = { building("m", MINE, 22, 10) }
+	for z = 9, 13 do
+		table.insert(buildings, building(`w{z}`, WALL, 18, z))
+	end
+	local state = newState(buildings, {})
+	Simulation.DeployUnit(state, BARBARIAN, 1, { GridX = 10, GridZ = 11 })
+	run(state, 200)
+	testkit.eq(standingWalls(state), 5)
+	testkit.ok(state.Buildings[1].Hp < 400, "ถึงเหมืองแล้ว")
+end)
+
+testkit.test(
+	"ล้อมมิด: พังกำแพงชิ้นเดียวแล้วเข้าไป กำแพงไม่นับดาว",
+	function()
+		local buildings = ring()
+		table.insert(buildings, building("m", MINE, 22, 22))
+		local state = newState(buildings, {})
+		local unit = Simulation.DeployUnit(state, BARBARIAN, 1, { GridX = 10, GridZ = 23 })
+		unit.Damage = 100
+		run(state, 220)
+		testkit.eq(standingWalls(state), 23)
+		testkit.eq(
+			Simulation.GetEndReason(state),
+			"AllDestroyed",
+			"กำแพงเหลือก็ถือว่าพังหมดฐาน"
+		)
+		testkit.eq(Simulation.GetResult(state, "AllDestroyed").Stars, 3)
+	end
+)
+
+testkit.test(
+	"เป้าที่ชอบถูกตึกอื่นล้อมมิด: ไม่ติดอยู่กับที่ พังเข้าไป",
+	function()
+		local buildings = { building("mine", MINE, 20, 20) }
+		for x = 17, 23, 3 do
+			for z = 17, 23, 3 do
+				if x ~= 20 or z ~= 20 then
+					table.insert(buildings, building(`t{x}{z}`, MINE, x, z))
+					buildings[#buildings].Category = "Army"
+				end
+			end
+		end
+		local state = newState(buildings, {})
+		Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 10, GridZ = 21 }).Damage = 100
+		run(state, 150)
+		testkit.eq(state.Buildings[1].BuildingId, "mine")
+		testkit.eq(state.Buildings[1].Hp, 0)
+	end
+)
+
+testkit.test("แต่ละตัวเลือกเป้าตามนิสัย", function()
+	local function target(unitEnum: number, buildings: { any }): string?
+		local unit = Simulation.RegisterUnit("u", unitEnum, 1, { GridX = 0, GridZ = 0 })
+		return Simulation.NearestBuilding(unit, buildings)
+	end
+	local tree, wall = building("tree", TREE, 2, 0), building("wall", WALL, 4, 0)
+	local camp, mine, turret =
+		building("camp", HERO_CAMP, 8, 0), building("mine", MINE, 20, 0), building("t", TURRET, 30, 0)
+	local all = { turret, mine, camp, wall, tree }
+	testkit.eq(
+		target(BARBARIAN, all),
+		"camp",
+		"ใกล้สุด ไม่นับต้นไม้กับกำแพง"
+	)
+	testkit.eq(target(GOBLIN, all), "mine")
+	testkit.eq(target(ZOMBIE, all), "t")
+	testkit.eq(target(BOMBER, all), "wall")
+	testkit.eq(
+		target(BOMBER, { turret, camp }),
+		"camp",
+		"ไม่มีที่ชอบแล้ว = ใกล้สุด"
+	)
+	testkit.isNil(target(GOBLIN, { tree, wall }))
+end)
+
+testkit.test("Bomber เปิดกำแพงสามชิ้นแล้วตาย", function()
+	local buildings = ring()
+	table.insert(buildings, building("m", MINE, 22, 22))
+	local state = newState(buildings, {}, 0)
+	local unit = Simulation.DeployUnit(state, BOMBER, 1, { GridX = 10, GridZ = 23 })
+	local events = run(state, 40)
+	testkit.eq(standingWalls(state), 21)
+	testkit.eq(unit.state, Simulation.UNIT_STATE.DIED)
+	testkit.eq(events[EVENT.Unit_Died], 1)
+	testkit.eq(Simulation.GetEndReason(state), "NoTroops")
+end)
 
 -- ── ดาว / เปอร์เซ็นต์ ────────────────────────────────────────────
 
@@ -405,7 +519,7 @@ testkit.test(
 
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v1: tick 1091, AllDestroyed, 100%, 450988"
+	local GOLDEN = "v2: tick 571, AllDestroyed, 100%, 205892"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}
@@ -427,6 +541,9 @@ testkit.test("กติกาเปลี่ยน ต้องบวก Simulat
 			end
 		end
 	end
+	for x = Simulation.BOUNDS.MinX, Simulation.BOUNDS.MaxX do
+		table.insert(buildings, building(`wall{x}`, WALL, x, 3)) -- กั้นทั้งสนาม ต้องพังถึงจะผ่านได้
+	end
 	for index, enum in UnitConfig.ALL do
 		for _, level in { 1, 5 } do
 			for copy = 1, 4 do
@@ -434,7 +551,7 @@ testkit.test("กติกาเปลี่ยน ต้องบวก Simulat
 					Tick = index * 10,
 					UnitEnum = enum,
 					UnitLevel = level,
-					Position = { GridX = copy * 11, GridZ = level },
+					Position = { GridX = copy * 11 + level, GridZ = 0 },
 				})
 			end
 		end

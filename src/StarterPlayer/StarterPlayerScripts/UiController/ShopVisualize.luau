@@ -225,6 +225,12 @@ function ShopVisualize:Start()
 		end
 	end)
 
+	EventBus:On(Events.LOCAL_WALL_PLACED, function(buildingType: string)
+		if not self:_whyNot(buildingType) then
+			EventBus:Emit(Events.LOCAL_TEST_BUILDING, buildingType)
+		end
+	end)
+
 	EventBus:On(Events.LOCAL_DATA_CHANGED, function(data)
 		if data.Key == "Crystals" then
 			self:_updateResourceDisplay("Crystals", data.Value)

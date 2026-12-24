@@ -50,11 +50,15 @@ type Session = {
 	IgnoreCells: { [string]: true }?, -- ช่องที่ตัวเองยืนอยู่ ย้ายทับได้
 }
 
+-- กำแพงชิ้นล่าสุดที่ขอวาง และทิศที่กำลังวางต่อกันเป็นแถว
+type LastWall = { Gridx: number, Gridz: number, StepX: number, StepZ: number }
+
 local BuildingController = {}
 BuildingController.__index = BuildingController
 function BuildingController.new()
 	local self = setmetatable({}, BuildingController)
 	self._session = nil :: Session?
+	self._lastWall = nil :: LastWall?
 	self._moveIndicator = nil :: any
 	self._BuildingFolder = nil :: Folder? -- ตึกของเราทุกหลัง ถอดออกจากโลกทั้งโฟลเดอร์ตอน raid
 	self._PlayerFolder = nil
@@ -134,11 +138,12 @@ function BuildingController:_createBuilding(
 	level: number,
 	size: BuildingConfig.Dimensions
 ): Model
+	local fill = if size.Length == 1 then 1 else 0.7 -- กำแพงต้องต่อกันสนิท
 	local building = Placeholder.forLevel(
 		self._BuildingTemplate:FindFirstChild(buildingType, true),
 		buildingType,
 		level,
-		Vector3.new(size.Length * CONFIG.CELL_SIZE * 0.7, 4 + level, size.Width * CONFIG.CELL_SIZE * 0.7)
+		Vector3.new(size.Length * CONFIG.CELL_SIZE * fill, 4 + level, size.Width * CONFIG.CELL_SIZE * fill)
 	)
 	building.Name = tostring(level)
 	standOn(building, position, building:GetPivot().Rotation)
@@ -251,6 +256,12 @@ function BuildingController:Apply(buildingId: string, record: BaseStats.Record?)
 		record[FIELD.LastCollectedTime],
 		model
 	)
+
+	-- กำแพงที่เพิ่งขอไปขึ้นแล้ว: ให้วางชิ้นถัดไปต่อเลย
+	local last = self._lastWall
+	if not old and last and last.Gridx == gridx and last.Gridz == gridz and not self._session then
+		EventBus:Emit(Events.LOCAL_WALL_PLACED, GameEnum:GetBuildingTypeById(buildingEnum))
+	end
 end
 
 -- ต้องรู้ทั้งเซฟและที่ตั้งของฐานจึงจะวาดได้ ไม่แน่ว่าอะไรมาก่อน จึงเรียกจากทั้งสองทาง
@@ -320,7 +331,12 @@ function BuildingController:_startPlacement(buildingType: string)
 
 	-- เริ่มที่ช่องว่างใกล้กลางจอ จากนี้ผู้เล่นลากเอง
 	local buildingEnum = GameEnum:GetBuildingTypeIdByName(buildingType)
-	local gridx, gridz = self._GridController:FindFreeSpot(self._CameraController:GetFocus(), size.Length, size.Width)
+	local near = self._CameraController:GetFocus()
+	local last: LastWall? = self._lastWall
+	if last and BuildingConfig:GetCategoryByEnum(buildingEnum) == "Wall" then
+		near = self._GridController:GridCoordsToWorld(last.Gridx + last.StepX, last.Gridz + last.StepZ, 1, 1)
+	end
+	local gridx, gridz = self._GridController:FindFreeSpot(near, size.Length, size.Width)
 	local model = self:CreateModel({ gridx, gridz, buildingEnum, CONFIG.PREVIEW_LEVEL, 0, 0 })
 	if not model then
 		warn(`[BuildingController] Failed to build placement preview for {buildingType}`)
@@ -362,6 +378,15 @@ function BuildingController:_confirmPlacement()
 		BuildingEnum = session.BuildingEnum,
 	})
 	self:_stopPlacement()
+
+	if BuildingConfig:GetCategoryByEnum(session.BuildingEnum) == "Wall" then
+		local stepX, stepZ = 1, 0
+		local last = self._lastWall
+		if last and math.abs(session.Gridx - last.Gridx) + math.abs(session.Gridz - last.Gridz) == 1 then
+			stepX, stepZ = session.Gridx - last.Gridx, session.Gridz - last.Gridz -- ไปต่อทางเดิม
+		end
+		self._lastWall = { Gridx = session.Gridx, Gridz = session.Gridz, StepX = stepX, StepZ = stepZ }
+	end
 end
 
 function BuildingController:_stopPlacement()

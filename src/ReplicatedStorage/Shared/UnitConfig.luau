@@ -1,6 +1,7 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 
 local UnitConfig = {}
@@ -25,12 +26,22 @@ export type AnimationId = { [number]: string }
 export type UnitData = {
 	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้; 0 = ฝึกได้เลย
 	AnimationId: AnimationId,
+
+	-- นิสัยของทหารชนิดนี้ เหมือนกันทุก level (ไม่ใส่ = ไม่มี)
+	Prefers: BuildingConfig.Category?, -- ไปตีตึกหมวดนี้ก่อน หมดแล้วค่อยตีอย่างอื่น
+	PreferredDamage: number?, -- คูณดาเมจกับตึกหมวดที่ชอบ
+	SplashRadius: number?, -- โดนตึกทุกหลังในระยะนี้ (ช่อง) รอบจุดที่ตี
+	DiesOnAttack: boolean?, -- ตีได้ครั้งเดียว
+	Space: number?, -- ที่ในกองทัพ; ไม่ใส่ = 1
+
 	[number]: UnitLevelData, -- เขียนแค่ level 1 ที่เหลือคิดจาก GROWTH
 }
 
 local Units: { [string]: UnitData } = {
 	["Goblin"] = {
 		UnlockLevel = 0,
+		Prefers = "Resources",
+		PreferredDamage = 2,
 		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		AnimationId = {},
 		[1] = {
@@ -66,6 +77,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Zombie"] = {
 		UnlockLevel = 1,
+		Prefers = "Defence",
 		AnimationId = {
 			[2] = "rbxassetid://125749145", -- Moving
 		},
@@ -80,6 +92,27 @@ local Units: { [string]: UnitData } = {
 			WalkSpeed = 1,
 			Range = 1,
 			AttackCooldown = 20,
+		},
+	},
+	["Bomber"] = {
+		UnlockLevel = 2,
+		Prefers = "Wall",
+		PreferredDamage = 40,
+		SplashRadius = 1,
+		DiesOnAttack = true,
+		Space = 2,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 20,
+			TrainTime = 6,
+			UpgradeCost = 200,
+			UpgradeTime = 20,
+			MaxHp = 60,
+
+			Damage = 15,
+			WalkSpeed = 5,
+			Range = 1,
+			AttackCooldown = 5,
 		},
 	},
 }
@@ -116,6 +149,11 @@ function UnitConfig:GetAnimationId(unitType: string): AnimationId?
 		return unitData.AnimationId
 	end
 	return nil
+end
+
+function UnitConfig.SpaceOf(unitEnum: number): number
+	local unitData = Units[GameEnum:GetUnitTypeById(unitEnum)]
+	return if unitData then unitData.Space or 1 else 1
 end
 
 function UnitConfig:GetUnitData(unitType: string): UnitData?

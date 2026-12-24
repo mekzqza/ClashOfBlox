@@ -43,7 +43,7 @@ end
 
 function TroopTrainingVisualize:_status(): string
 	local troops: { Army.Troop } = self:_troops()
-	local text = `{#troops}/{BaseStats.ArmySpace(self:_buildings())} troops`
+	local text = `Army space: {Army.Space(troops)}/{BaseStats.ArmySpace(self:_buildings())}`
 	if #troops == 0 then
 		return "You need troops to raid"
 	end
@@ -68,7 +68,7 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 	local now = workspace:GetServerTimeNow()
 	local troops = self:_troops()
 	local balance = self._PlayerDataController:Get(Army.RESOURCE) or 0
-	local hasSpace = #troops < BaseStats.ArmySpace(self:_buildings())
+	local freeSpace = BaseStats.ArmySpace(self:_buildings()) - Army.Space(troops)
 	local ready = Army.CountReady(troops, now)
 	local all = Army.CountReady(troops, math.huge)
 
@@ -79,13 +79,15 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 		local readyCount = ready[unitEnum] or 0
 		local training = (all[unitEnum] or 0) - readyCount
 		local missingAltar = self:_missingAltar(unitEnum, level)
+		local space = UnitConfig.SpaceOf(unitEnum)
 		table.insert(rows, {
-			Text = `{GameEnum:GetUnitTypeById(unitEnum)}: {readyCount} ready`
-				.. (if training > 0 then `, {training} training` else ""),
+			Text = `{GameEnum:GetUnitTypeById(unitEnum)}: {readyCount} ready` .. (if training > 0
+				then `, {training} training`
+				else "") .. (if space > 1 then `\nTakes {space} spaces` else ""),
 			Buttons = {
 				{
 					Text = if missingAltar then `Needs {missingAltar}` else `{cost} {Army.RESOURCE}`,
-					Enabled = not missingAltar and hasSpace and balance >= cost,
+					Enabled = not missingAltar and freeSpace >= space and balance >= cost,
 					OnClick = ask(unitEnum, "Train"),
 				},
 			},
@@ -117,12 +119,13 @@ function TroopTrainingVisualize:_levelRows(): { Ui.Row }
 	return rows
 end
 
-function TroopTrainingVisualize:_readyTotal(): number
-	local total = 0
-	for _, count in Army.CountReady(self:_troops(), workspace:GetServerTimeNow()) do
-		total += count
+-- ที่ที่ทหารพร้อมรบใช้อยู่; 0 = ไม่มีทหารพร้อมรบ
+function TroopTrainingVisualize:_readySpace(): number
+	local space = 0
+	for unitEnum, count in Army.CountReady(self:_troops(), workspace:GetServerTimeNow()) do
+		space += count * UnitConfig.SpaceOf(unitEnum)
 	end
-	return total
+	return space
 end
 
 function TroopTrainingVisualize:Start()
@@ -130,7 +133,7 @@ function TroopTrainingVisualize:Start()
 		return self:_trainRows()
 	end)
 	Ui.menuButton(1, function()
-		return `Army {self:_readyTotal()}/{BaseStats.ArmySpace(self:_buildings())}`
+		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(self:_buildings())}`
 	end, training.Toggle)
 
 	local levels = Ui.window("Troop Levels", function()
@@ -140,7 +143,7 @@ function TroopTrainingVisualize:Start()
 
 	-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าฝึกแทน
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
-		if targetWindow == "Test_Raid" and self:_readyTotal() == 0 then
+		if targetWindow == "Test_Raid" and self:_readySpace() == 0 then
 			training.Open()
 		end
 	end)

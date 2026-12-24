@@ -57,7 +57,7 @@ test("train with the buttons, wait, raid, and the used troops are gone", functio
 	train(me, "Barbarian")
 	eq(me:data().Aethers, money - 25)
 	ok(me:sees("Goblin: 0 ready, 3 training"))
-	ok(me:sees("4/35 troops"))
+	ok(me:sees("Army space: 4/35"))
 	world:step(20)
 	ok(me:sees("Goblin: 3 ready"))
 	ok(me:sees("Barbarian: 1 ready"))
@@ -89,6 +89,24 @@ test("a full army, no money and unknown units cost nothing", function()
 	end
 	world:step(1)
 	eq(#me:data().Troops, 1)
+	inSync(me)
+end)
+
+test("a Bomber takes two places in the army", function()
+	local me, world =
+		player({ Troops = World.army(34), Aethers = 500, PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } } })
+	me:press("Army", "Menu")
+	ok(me:sees("Takes 2 spaces"))
+	me:pressRow("Bomber:")
+	world:step(0.5)
+	eq(#me:data().Troops, 34)
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 4, Action = "Train" })
+	world:step(0.5)
+	eq(#me:data().Troops, 34)
+	ok(me:sees("Your army is full"))
+	train(me, "Goblin")
+	eq(#me:data().Troops, 35)
+	ok(me:sees("Army space: 35/35"))
 	inSync(me)
 end)
 
@@ -190,7 +208,7 @@ test("first raid: train ten goblins with the starting money, win, end up richer"
 	world:step(25)
 	me:search()
 	for index = 0, 9 do
-		me:deploy(1, if index < 5 then 8 else 18, 20 + index % 3)
+		me:deploy(1, if index < 5 then 7 else 17, 20 + index % 3)
 	end
 	for _ = 1, 3000 do
 		if #ended > 0 then

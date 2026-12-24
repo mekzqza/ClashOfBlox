@@ -61,7 +61,7 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level + 1)
 	local nexusNeeded = TownHallConfig.NexusNeeded(buildingType, 1, level + 1)
 	local nexusLevel = BaseStats.LevelOf(self._PlayerDataController:Get("PlayerBuildings") :: any, "Nexus")
-	return upgradeRow({
+	local row: Ui.Row = upgradeRow({
 		Name = GameEnum.Display(buildingType),
 		Level = level,
 		Now = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level),
@@ -72,6 +72,12 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 		OnUpgrade = ask(buildingId, "Upgrade"),
 		OnFinishNow = ask(buildingId, "FinishNow"),
 	}, self._PlayerDataController)
+
+	local buttons = row.Buttons
+	if buttons and buttons[1].Enabled and BuildingConfig:GetCategoryByEnum(buildingEnum) == "Wall" then
+		table.insert(buttons, { Text = "All of this level", OnClick = ask(buildingId, "UpgradeAll") })
+	end
+	return row
 end
 
 function BuildingPanelVisualize:_select(buildingId: any)

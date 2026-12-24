@@ -142,6 +142,14 @@ Ui.menuButton(1, "Army", window.Toggle)
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
 - A level without its own model in `Assets.Structure` or `Assets.Units` uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
 
+### Battle Rules
+
+- `ReplicatedStorage/Shared/Simulation.luau` holds every battle rule. The client draws it live, the server plays the same fight again to decide the result, and replays play it a third time. All three must agree, so nothing in it may use `math.random`, a clock, or the order of `pairs`.
+- When you change a rule or a number of a troop or building, add one to `Simulation.VERSION` and copy the new value into `GOLDEN` in `tests/Simulation.test.luau`. Old replays then switch off instead of showing a wrong fight.
+- What a troop likes to attack, its splash damage and its army space are fields in `UnitConfig.luau`.
+- Everything that stands in the way costs 12 extra steps. A troop walks around it, or breaks it when the way around is longer. Walls and obstacles give no stars.
+- Troops cannot be dropped within 2 cells of a building or wall.
+
 ## Key Conventions
 
 - **Strict Luau types** are enforced (`.luaurc` sets `strict = true`). Add type annotations to all new functions.

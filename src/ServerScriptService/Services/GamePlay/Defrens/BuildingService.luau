@@ -96,7 +96,8 @@ function BuildingService:_startWork(player: Player, buildingEnum: number, count:
 		self:_tell(player, `You need a level {nexusNeeded} Nexus first`)
 		return nil
 	end
-	if BaseStats.BusyBuilders(buildings) >= BaseStats.Builders(buildings) then
+	-- งานที่เสร็จทันที (กำแพง) ไม่ใช้ช่าง
+	if data.UpgradeTime > 0 and BaseStats.BusyBuilders(buildings) >= BaseStats.Builders(buildings) then
 		self:_tell(player, "All builders are busy")
 		return nil
 	end
@@ -118,7 +119,8 @@ function BuildingService:Place(player: Player, gridx: number, gridz: number, bui
 		return
 	end
 
-	self:_add(player, { gridx, gridz, buildingEnum, 0, endTime, 0 })
+	local record = { gridx, gridz, buildingEnum, 0, endTime, 0 }
+	self:_add(player, BaseStats.Finish(record, os.time()) or record)
 end
 
 function BuildingService:_add(player: Player, record: BaseStats.Record)
@@ -146,7 +148,31 @@ function BuildingService:Upgrade(player: Player, buildingId: string)
 	end
 	local upgrading: BaseStats.Record = table.clone(self:_buildings(player)[buildingId] :: any)
 	upgrading[FIELD.EndTime] = endTime
-	self:_save(player, buildingId, upgrading)
+	self:_save(player, buildingId, BaseStats.Finish(upgrading, os.time()) or upgrading)
+end
+
+-- ตึกที่เสร็จทันที (กำแพง): อัปเกรดทุกหลังที่ level เท่ากับหลังนี้ เท่าที่เงินพอ
+function BuildingService:UpgradeAll(player: Player, buildingId: string)
+	local record: BaseStats.Record? = self:_buildings(player)[buildingId]
+	if not record then
+		return
+	end
+	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
+	local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1)
+	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level + 1)
+	if not data or not cost or data.UpgradeTime > 0 then
+		return
+	end
+	local affordable = (self._PlayerDataService:Get(player, cost.Resource) :: number) // cost.Amount
+	for id, other in table.clone(self:_buildings(player)) :: { [string]: BaseStats.Record } do
+		if affordable <= 0 then
+			break
+		end
+		if other[FIELD.BuildingEnum] == buildingEnum and other[FIELD.BuildingLevel] == level then
+			affordable -= 1
+			self:Upgrade(player, id)
+		end
+	end
 end
 
 function BuildingService:FinishNow(player: Player, buildingId: string)
@@ -277,6 +303,8 @@ function BuildingService:Start()
 	EventBus:On(Events.C2S_BUILDING_ACTION, function(data)
 		if data.Action == "Upgrade" then
 			self:Upgrade(data.Player, data.BuildingId)
+		elseif data.Action == "UpgradeAll" then
+			self:UpgradeAll(data.Player, data.BuildingId)
 		elseif data.Action == "FinishNow" then
 			self:FinishNow(data.Player, data.BuildingId)
 		elseif data.Action == "Clear" then

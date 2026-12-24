@@ -9,6 +9,7 @@ local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local GameEum = require(ReplicatedStorage.Shared.GameEnum)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 export type TroopCardField = {
 	UnitEnum: number,
@@ -186,6 +187,8 @@ function InraidController:Start()
 
 		local gridX, gridZ = self._BattleController:GetFootPrintStart(hitPosition, 1, 1)
 		if not self._BattleController:CanDeploy(gridX, gridZ) then
+			Ui.toast("Drop troops further away from buildings and walls")
+			self._BattleController:FlashNoDropZone()
 			return
 		end
 		local cellCenter = self._BattleController:GridCoordsToWorld(gridX, gridZ, 1, 1)

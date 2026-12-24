@@ -17,12 +17,14 @@ local BuildingTypeById: { [number]: string } = {
 	[14] = "RockStone",
 	[15] = "Mushroom",
 	[16] = "Log",
+	[17] = "Wall",
 }
 
 local UnitTypeById: { [number]: string } = {
 	[1] = "Goblin",
 	[2] = "Barbarian",
 	[3] = "Zombie",
+	[4] = "Bomber",
 }
 
 local MapSkinById: { [number]: string } = {

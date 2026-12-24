@@ -14,7 +14,8 @@ local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 ]]
 
 local BuildingConfig = {}
-export type Category = |"Army" |"Resources"| "Defrens"| "Trap"| "Obstacle"
+-- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Obstacle)
+export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Obstacle"
 export type ResourceType = "Crystals" | "Aethers"
 export type Dimensions = { Width: number, Length: number }
 
@@ -52,6 +53,7 @@ local ResourceNameByType: { [number]: ResourceType } = {
 
 local Buildings: BuildingData = {
 	["Nexus"] = {
+		Category = "Resources",
 		Width = 4,
 		Length = 4,
 		CollectorType = "NexusCollector",
@@ -73,6 +75,7 @@ local Buildings: BuildingData = {
 	},
 
 	["ArcaneTurret"] = {
+		Category = "Defence",
 		Width = 3,
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Crystals,
@@ -88,7 +91,23 @@ local Buildings: BuildingData = {
         }
 	},
 
+	["Wall"] = {
+		Category = "Wall",
+		Width = 1,
+		Length = 1,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		Growth = { UpgradeCost = 3, MaxHp = 1.5 },
+		[1] = {
+			UpgradeCost = 10,
+			UpgradeTime = 0, -- เสร็จทันที ไม่ใช้ช่าง
+			MaxHp = 300,
+
+			Description = "Troops have to walk around it or break it.",
+		},
+	},
+
 	["AetherSiphon"] = {
+		Category = "Resources",
 		Width = 3,
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Crystals,
@@ -106,6 +125,7 @@ local Buildings: BuildingData = {
 	},
 
 	["CrystalMine"] = {
+		Category = "Resources",
 		Width = 3,
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Aethers,
@@ -123,6 +143,7 @@ local Buildings: BuildingData = {
 	},
 
 	["AetherWell"] = {
+		Category = "Resources",
 		Width = 3,
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Crystals,
@@ -138,6 +159,7 @@ local Buildings: BuildingData = {
 	},
 
 	["CrystalVault"] = {
+		Category = "Resources",
 		Width = 3,
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Aethers,
@@ -167,6 +189,7 @@ local Buildings: BuildingData = {
 		}
 	},
 	["SummonAltar"] = {
+		Category = "Army",
 		Width = 3,
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Aethers,
@@ -181,6 +204,7 @@ local Buildings: BuildingData = {
 
 	},
 	["HeroCamp"] = {
+		Category = "Army",
 		Width = 4,
 		Length = 4,
 		UpgradeResourceType = UpgradeResourceType.Aethers,
@@ -195,6 +219,7 @@ local Buildings: BuildingData = {
 
 	},
 	["ArtificerHut"] = {
+		Category = "Army",
 		Width = 2,
 		Length = 2,
 		UpgradeResourceType = UpgradeResourceType.Crystals,

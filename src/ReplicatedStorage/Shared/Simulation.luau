@@ -25,6 +25,7 @@ export type BuildingState = {
 	Position: GridPosition,
 	BuildingEnum: number,
 	BuildingLevel: number,
+	Category: BuildingConfig.Category?,
 	EndTime: number,
 	LastCollectedTime: number,
 
@@ -52,6 +53,10 @@ export type UnitState = {
 	Range: number, -- ระยะตี (ช่อง); ประชิด = 1, ยิงไกล = มากกว่า
 	AttackCooldown: number, -- กี่ tick ต่อการตี 1 ครั้ง (fire rate)
 	CooldownLeft: number, -- runtime: นับถอยหลังถึงยิงครั้งถัดไป
+	Prefers: BuildingConfig.Category?, -- นิสัย ดู UnitConfig
+	PreferredDamage: number,
+	SplashRadius: number,
+	DiesOnAttack: boolean,
 	Position: GridPosition,
 
 	-- 1-10 เพื่อสะสมกำลังในการเดิน ถึง10 ให้เดิน 1 ช่อง (ถ้า WalkSpeed=1) → deterministic
@@ -76,8 +81,10 @@ export type State = {
 	Spells: { SpellState },
 	-- ทหารที่ยังไม่ได้วาง; nil = ไม่รู้ (เช่นวางผ่านคำสั่ง debug) → ไม่ตัดสินแพ้จากทหารหมด
 	TroopsLeft: number?,
-	Occupied: Pathfinding.Occupied, -- ช่องที่ตึกยังไม่พังยืนอยู่
-	FlowFields: { [string]: Pathfinding.FlowField }, -- cache ต่อ BuildingId, ทิ้งทั้งหมดเมื่อมีตึกพัง
+	-- แผนที่ คิดใหม่ทุกครั้งที่มีอะไรพัง
+	Occupied: { [number]: BuildingState }, -- ช่องที่ของยังไม่พังยืนอยู่
+	NoDrop: { [number]: boolean }, -- ช่องที่วางทหารไม่ได้
+	FlowFields: { [string]: Pathfinding.FlowField }, -- cache ต่อ BuildingId
 }
 
 export type EndReason = "AllDestroyed" | "NoTroops" | "TimeUp" | "GiveUp"
@@ -124,13 +131,17 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 1
+Simulation.VERSION = 2
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
 
 -- ขอบสนามที่ unit เดินได้ (ช่อง)
 local BOUNDS: Pathfinding.Bounds = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 }
+Simulation.BOUNDS = BOUNDS
+
+local DEPLOY_MARGIN = 2 -- วางทหารใกล้ตึกหรือกำแพงที่ยังไม่พังไม่ได้ (ช่อง) กำแพงล้อมฐานจึงมีความหมาย
+local BREAK_STEPS = 12 -- ยอมเดินอ้อมของที่ขวางทางได้ไม่เกินกี่ก้าว
 local HALF_DESTROYED = 50 -- เปอร์เซ็นต์ที่ได้ดาวแรก
 local NEXUS_ENUM = GameEnum:GetBuildingTypeIdByName("Nexus")
 
@@ -163,6 +174,7 @@ function Simulation.RegisterBuilding(
 		},
 		BuildingEnum = buildingEnum,
 		BuildingLevel = buildingLevel,
+		Category = BuildingConfig:GetCategoryByEnum(buildingEnum),
 		EndTime = endTime,
 		LastCollectedTime = lastCollectedTime,
 
@@ -187,7 +199,8 @@ function Simulation.RegisterUnit(
 	position: GridPosition
 ): UnitState?
 	local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, unitLevel)
-	if not unitData then
+	local traits = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
+	if not unitData or not traits then
 		warn("[Simulation] Unit data not found for unitId: " .. unitId)
 		return nil
 	end
@@ -205,29 +218,37 @@ function Simulation.RegisterUnit(
 		AttackCooldown = unitData.AttackCooldown,
 		CooldownLeft = 0,
 		Position = position,
+		Prefers = traits.Prefers,
+		PreferredDamage = traits.PreferredDamage or 1,
+		SplashRadius = traits.SplashRadius or 0,
+		DiesOnAttack = traits.DiesOnAttack == true,
 	}
 end
 
-local function footprint(building: BuildingState): { GridPosition }
+-- ช่องที่ตึกยืนอยู่ บวกขอบรอบตึกอีก margin ช่อง
+local function footprint(building: BuildingState, margin: number): { GridPosition }
 	local cells: { GridPosition } = {}
-	for x = 0, building.Dimensions.Width - 1 do
-		for z = 0, building.Dimensions.Length - 1 do
+	for x = -margin, building.Dimensions.Width - 1 + margin do
+		for z = -margin, building.Dimensions.Length - 1 + margin do
 			table.insert(cells, { GridX = building.Position.GridX + x, GridZ = building.Position.GridZ + z })
 		end
 	end
 	return cells
 end
 
-local function occupiedCells(buildings: { BuildingState }): Pathfinding.Occupied
-	local occupied: Pathfinding.Occupied = {}
-	for _, building in buildings do
+local function updateMap(state: State)
+	state.Occupied, state.NoDrop, state.FlowFields = {}, {}, {}
+	for _, building in state.Buildings do
 		if building.Hp > 0 then
-			for _, cell in footprint(building) do
-				occupied[Pathfinding.key(cell.GridX, cell.GridZ)] = true
+			for _, cell in footprint(building, 0) do
+				state.Occupied[Pathfinding.key(cell.GridX, cell.GridZ)] = building
+			end
+			local margin = if building.Category == "Obstacle" then 0 else DEPLOY_MARGIN
+			for _, cell in footprint(building, margin) do
+				state.NoDrop[Pathfinding.key(cell.GridX, cell.GridZ)] = true
 			end
 		end
 	end
-	return occupied
 end
 
 -- ลำดับตึกตัดสินว่าใครโดนก่อนเมื่อระยะเท่ากัน แต่ลำดับจาก pairs ต่างกันได้ทุกเครื่อง → เรียงตาม id เสมอ
@@ -235,23 +256,25 @@ function Simulation.NewState(buildings: { BuildingState }): State
 	table.sort(buildings, function(a, b)
 		return a.BuildingId < b.BuildingId
 	end)
-	return {
+	local state: State = {
 		Tick = 0,
 		Units = {},
 		Buildings = buildings,
 		Spells = {},
-		Occupied = occupiedCells(buildings),
+		Occupied = {},
+		NoDrop = {},
 		FlowFields = {},
 	}
+	updateMap(state)
+	return state
 end
 
--- วางได้เฉพาะช่องที่เดินต่อได้จริง ไม่งั้นทหารจะติดอยู่กับที่จนหมดเวลา
 function Simulation.CanDeploy(state: State, gridX: number, gridZ: number): boolean
 	return gridX >= BOUNDS.MinX
 		and gridX <= BOUNDS.MaxX
 		and gridZ >= BOUNDS.MinZ
 		and gridZ <= BOUNDS.MaxZ
-		and not state.Occupied[Pathfinding.key(gridX, gridZ)]
+		and not state.NoDrop[Pathfinding.key(gridX, gridZ)]
 end
 
 -- id มาจากลำดับการวาง (state.Units ไม่เคยถูกลบออก) → วางลำดับเดิมได้ id เดิม
@@ -263,15 +286,18 @@ function Simulation.DeployUnit(state: State, unitEnum: number, unitLevel: number
 	return unit
 end
 
--- ระยะกำลังสองถึงจุดที่ใกล้สุดบน footprint ของตึก
--- (clamp พิกัดเข้ากรอบตึก → ได้ระยะถึงขอบด้านใกล้สุด, integer ล้วน ไม่ sqrt → deterministic)
+-- จุดบน footprint ของตึกที่ใกล้ pos ที่สุด (integer ล้วน → deterministic)
+local function nearestPoint(pos: GridPosition, building: BuildingState): GridPosition
+	local corner, size = building.Position, building.Dimensions
+	return {
+		GridX = math.clamp(pos.GridX, corner.GridX, corner.GridX + size.Width - 1),
+		GridZ = math.clamp(pos.GridZ, corner.GridZ, corner.GridZ + size.Length - 1),
+	}
+end
+
 local function distanceSqToBuilding(pos: GridPosition, building: BuildingState): number
-	local nearestX =
-		math.clamp(pos.GridX, building.Position.GridX, building.Position.GridX + building.Dimensions.Width - 1)
-	local nearestZ =
-		math.clamp(pos.GridZ, building.Position.GridZ, building.Position.GridZ + building.Dimensions.Length - 1)
-	local dx = pos.GridX - nearestX
-	local dz = pos.GridZ - nearestZ
+	local nearest = nearestPoint(pos, building)
+	local dx, dz = pos.GridX - nearest.GridX, pos.GridZ - nearest.GridZ
 	return dx * dx + dz * dz
 end
 
@@ -284,16 +310,23 @@ local function findBuilding(buildings: { BuildingState }, id: string): BuildingS
 	return nil
 end
 
+-- ต้นไม้ หิน กำแพง: ไม่มีใครเดินไปหา (ยกเว้นตัวที่ชอบ) พังเมื่อขวางทางเท่านั้น และไม่นับเป็นคะแนน
+local function isTarget(building: BuildingState): boolean
+	return building.Category ~= "Obstacle" and building.Category ~= "Wall"
+end
+
+-- หมวดที่ชอบก่อน แล้วค่อยใกล้สุด
 local function nearestBuilding(unit: UnitState, buildings: { BuildingState }): string?
 	local bestId: string? = nil
-	local bestDist = math.huge
+	local bestDist, bestIsPreferred = math.huge, false
 	for _, b in buildings do
-		if b.Hp > 0 then
-			local d = distanceSqToBuilding(unit.Position, b)
-			if d < bestDist then
-				bestDist = d
-				bestId = b.BuildingId
-			end
+		local isPreferred = b.Category == unit.Prefers
+		if b.Hp <= 0 or not (isPreferred or (isTarget(b) and not bestIsPreferred)) then
+			continue
+		end
+		local d = distanceSqToBuilding(unit.Position, b)
+		if d < bestDist or (isPreferred and not bestIsPreferred) then
+			bestId, bestDist, bestIsPreferred = b.BuildingId, d, isPreferred
 		end
 	end
 	return bestId
@@ -363,10 +396,52 @@ Simulation.NearestBuilding = nearestBuilding
 local function flowTo(state: State, building: BuildingState): Pathfinding.FlowField
 	local flow = state.FlowFields[building.BuildingId]
 	if not flow then
-		flow = Pathfinding.buildFlowField(footprint(building), BOUNDS, state.Occupied)
+		flow = Pathfinding.buildFlowField(footprint(building, 0), BOUNDS, state.Occupied, BREAK_STEPS)
 		state.FlowFields[building.BuildingId] = flow
 	end
 	return flow
+end
+
+local function hit(state: State, unit: UnitState, building: BuildingState, stateEvents: { SimEvent })
+	local damage = unit.Damage * (if building.Category == unit.Prefers then unit.PreferredDamage else 1)
+	building.Hp = math.max(0, building.Hp - damage)
+	if building.Hp <= 0 then
+		table.insert(stateEvents, {
+			Type = Simulation.EVENT.Building_Destroyed,
+			BuildingId = building.BuildingId,
+		})
+		updateMap(state) -- ทหารตัวถัดไปใน tick นี้เห็นทางใหม่ทันที
+	end
+end
+
+-- ยืนจ่อ = ATTACKING ทุก tick ไม่ใช่เฉพาะ tick ที่หมัดลง
+local function attack(state: State, unit: UnitState, target: BuildingState, stateEvents: { SimEvent })
+	unit.state = Simulation.UNIT_STATE.ATTACKING
+	unit.CooldownLeft -= 1
+	if unit.CooldownLeft > 0 then
+		return
+	end
+	unit.CooldownLeft = unit.AttackCooldown
+	table.insert(stateEvents, {
+		Type = Simulation.EVENT.Unit_Attack,
+		UnitId = unit.UnitId,
+		TargetId = target.BuildingId,
+		Damage = unit.Damage,
+	})
+
+	if unit.SplashRadius > 0 then
+		local center = nearestPoint(unit.Position, target)
+		for _, building in state.Buildings do
+			if building.Hp > 0 and distanceSqToBuilding(center, building) <= unit.SplashRadius * unit.SplashRadius then
+				hit(state, unit, building, stateEvents)
+			end
+		end
+	else
+		hit(state, unit, target, stateEvents)
+	end
+	if unit.DiesOnAttack then
+		unit.Hp = 0
+	end
 end
 
 function Simulation.stepTick(state: State): (State, { SimEvent })
@@ -398,38 +473,21 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 		end
 
 		if distanceSqToBuilding(unit.Position, target) <= unit.Range * unit.Range then
-			-- เข้าระยะ → หยุดเดิน แล้วตีตามจังหวะ cooldown
-			-- state ต้อง set ที่หัว branch: ยืนจ่อ = ATTACKING ทุก tick ไม่ใช่เฉพาะ tick ที่หมัดลง
-			unit.state = Simulation.UNIT_STATE.ATTACKING
-			unit.CooldownLeft -= 1
-			if unit.CooldownLeft <= 0 then
-				table.insert(stateEvents, {
-					Type = Simulation.EVENT.Unit_Attack,
-					UnitId = unit.UnitId,
-					TargetId = target.BuildingId,
-					Damage = unit.Damage,
-				})
-				target.Hp = math.max(0, target.Hp - unit.Damage)
-				if target.Hp <= 0 then
-					table.insert(stateEvents, {
-						Type = Simulation.EVENT.Building_Destroyed,
-						BuildingId = target.BuildingId,
-					})
-					-- ตึกหาย → ทางเดินเปลี่ยน ทหารตัวถัดไปใน tick นี้เห็นทางใหม่ทันที
-					state.Occupied = occupiedCells(state.Buildings)
-					state.FlowFields = {}
-				end
-				unit.CooldownLeft = unit.AttackCooldown
-			end
-		else
-			unit.state = Simulation.UNIT_STATE.MOVING
-			unit.MoveProgress += unit.WalkSpeed
-			if unit.MoveProgress >= 10 then
+			attack(state, unit, target, stateEvents)
+			continue
+		end
+
+		unit.state = Simulation.UNIT_STATE.MOVING
+		unit.MoveProgress += unit.WalkSpeed
+		if unit.MoveProgress >= 10 then
+			local nxt = Pathfinding.nextStep(flowTo(state, target), unit.Position, state.Occupied)
+			local blocker = if nxt then state.Occupied[Pathfinding.key(nxt.GridX, nxt.GridZ)] else nil
+			if blocker then
+				unit.MoveProgress -= unit.WalkSpeed -- ยังไม่ได้ก้าว ของที่ขวางพังเมื่อไหร่ก้าวได้ทันที
+				attack(state, unit, blocker, stateEvents)
+			else
 				unit.MoveProgress -= 10
-				local nxt = Pathfinding.nextStep(flowTo(state, target), unit.Position)
-				if nxt then
-					unit.Position = nxt
-				end
+				unit.Position = nxt or unit.Position
 			end
 		end
 	end
@@ -439,16 +497,10 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 	return state, stateEvents
 end
 
--- ตึกนี้นับรวมใน % ที่ทำลาย / ดาว / เงื่อนไข "พังหมดฐาน" ไหม
--- (ต้นไม้/หิน/ตอไม้ ไม่นับ ไม่งั้นฟันต้นไม้ก็ได้ดาว)
-local function countsForScore(building: BuildingState): boolean
-	return BuildingConfig:GetCategoryByEnum(building.BuildingEnum) ~= "Obstacle"
-end
-
 local function countDestroyed(state: State): (number, number)
 	local destroyed, total = 0, 0
 	for _, building in state.Buildings do
-		if countsForScore(building) then
+		if isTarget(building) then
 			total += 1
 			if building.Hp <= 0 then
 				destroyed += 1

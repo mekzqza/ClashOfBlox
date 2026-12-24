@@ -141,7 +141,7 @@ test("deploying onto the ruins of a destroyed building", function()
 	local me, world = raider(TARGET)
 	local money = me:data().Crystals
 	me:search()
-	deployAll(me, 1, 5, 9, 20)
+	deployAll(me, 1, 5, 7, 20)
 	for _ = 1, 400 do
 		if me:controller("BattleController")._buildings.n2.Hp <= 0 then
 			break
@@ -181,7 +181,7 @@ test("losing every troop ends the raid early", function()
 	local me, world = raider(forts)
 	me:give("Troops", World.army(3))
 	me:search()
-	deployAll(me, 1, 3, 6, 8)
+	deployAll(me, 1, 3, 5, 8)
 	local started = world.now
 	eq(waitForEnd(me).Reason, "NoTroops")
 	ok(world.now - started < 15, "ended early")
@@ -202,8 +202,8 @@ test("scouting and leaving is not a raid; raids in a row start fresh", function(
 		local money = me:data().Crystals
 		eq(#me:search().Buildings.a, 6)
 		eq(me:match().State.Tick, 0)
-		deployAll(me, 1, 5, 8, 20)
-		deployAll(me, 1, 5, 18, 20)
+		deployAll(me, 1, 5, 7, 20)
+		deployAll(me, 1, 5, 17, 20)
 		eq(waitForEnd(me).Stars, 3)
 		agree(me, money)
 		ok(me:sees("Victory"))
@@ -214,7 +214,14 @@ end)
 test("tapping a building, outside the zone or with the right button costs nothing", function()
 	local me, world = raider(TARGET)
 	me:search()
-	me:deploy(1, 25, 31)
+	me:deploy(1, 23, 31)
+	ok(me:sees("further away from buildings"))
+	local folder = me:controller("BattleController")._BattleFolder
+	local shown = #folder:GetChildren()
+	me:tap(25, 31)
+	eq(#folder:GetChildren(), shown, "the red zone is shown once at a time")
+	world:step(2)
+	ok(#folder:GetChildren() < shown, "and goes away")
 	me:tap(-1, 5)
 	me:tap(51, 5)
 	me:tap(10, 40, "Keyboard")
@@ -270,10 +277,10 @@ test("honest raids back to back all count, even after a lag spike", function()
 		local money = me:data().Crystals
 		me:search()
 		me.lag = if index == 1 then 2.5 else nil
-		me:deploy(1, 8, 20)
+		me:deploy(1, 7, 20)
 		me.lag = nil
-		deployAll(me, 1, 4, 8, 20)
-		deployAll(me, 1, 5, 18, 20)
+		deployAll(me, 1, 4, 7, 20)
+		deployAll(me, 1, 5, 17, 20)
 		waitForEnd(me)
 		world:step(2)
 		eq(agree(me, money).Stars, 3, `raid {index}`)
@@ -378,7 +385,7 @@ test("instant raids cannot earn more than their real time allows", function()
 			me:data().Troops = World.army(10)
 			battle:RegisterMatch(me.player, buildings, { { UnitEnum = 1, TroopCount = 10, TroopLevel = 1 } }, target)
 			for index = 0, 9 do
-				me.zap.C2S_DEPLOY_TROOP.Fire({ UnitEnum = 1, Gridx = 8, Gridz = 20 + index % 3, Tick = 0 })
+				me.zap.C2S_DEPLOY_TROOP.Fire({ UnitEnum = 1, Gridx = 7, Gridz = 20 + index % 3, Tick = 0 })
 			end
 			me.zap.C2S_RAID_ENDED.Fire({ Tick = 200 })
 			world:step(0.05)
@@ -407,7 +414,7 @@ test("loot does not fit: the storage fills up and the player is told", function(
 	me:give("Crystals", 1900)
 	me:search()
 	for index = 0, 9 do
-		me:deploy(1, if index < 5 then 8 else 18, 20 + index % 3)
+		me:deploy(1, if index < 5 then 7 else 17, 20 + index % 3)
 	end
 	eq(waitForEnd(me).Stars, 3)
 	eq(me:data().Crystals, 2000)
@@ -418,7 +425,7 @@ test("nobody to fight: practice on the own base, stars but no loot, troops kept"
 	local me, world = raider(nil)
 	local money = me:data().Crystals
 	eq(me:search().Target, nil)
-	deployAll(me, 1, 10, 22, 26)
+	deployAll(me, 1, 10, 14, 24)
 	ok(waitForEnd(me).Stars >= 1)
 	ok(me:sees("Practice raid, no loot"))
 	eq(me:data().Crystals, money)
@@ -465,8 +472,8 @@ test("trophies: stake is taken at the first troop, returned with the prize, lost
 	ok(me:sees("3 stars: +32 trophies. No stars: -14"))
 	eq(target.StarBonus, 200, "260 trophies = Silver league")
 	eq(me:data().Trophies, 260, "looking is free")
-	deployAll(me, 1, 5, 8, 20)
-	deployAll(me, 1, 5, 18, 20)
+	deployAll(me, 1, 5, 7, 20)
+	deployAll(me, 1, 5, 17, 20)
 	world:step(1)
 	eq(me:data().Trophies, 246)
 	ok(me:sees("0/3 stars"))
