@@ -41,9 +41,6 @@ BuildingVisualize.__index = BuildingVisualize
 function BuildingVisualize.new()
 	local self = setmetatable({}, BuildingVisualize)
 	self._playerGui = nil
-	self._MainDisPlay = nil
-	self._MainInfoFrame = nil
-	self._BuildingInfo = nil
 	self._BuildingDataBill = nil
 
 	self._currentBuildingId = nil
@@ -156,31 +153,9 @@ function BuildingVisualize:_updateBuildingDataBillVisibility(buildingId: string)
 	tween:Play()
 end
 
-function BuildingVisualize:_buildingInfo(buildingId: string?)
-	if buildingId == nil then
-		self._MainInfoFrame.Visible = false
-		return
-	end
-
-	local buildingCache = self._BuildingStore:GetBuildingData(buildingId)
-	if not buildingCache then
-		warn("Building data not found for ID:", buildingId)
-		return
-	end
-
-	self._MainInfoFrame.Visible = true
-
-	local buildingLevel = self._BuildingInfo:FindFirstChild("BuildingLevel")
-	local buildingName = self._BuildingInfo:FindFirstChild("BuildingName")
-
-	buildingLevel.Text = levelText(buildingCache)
-	buildingName.Text = GameEnum.Display(GameEnum:GetBuildingTypeById(buildingCache.BuildingEnum))
-end
-
 -- nil = ซ่อนป้ายชื่อ
 function BuildingVisualize:_show(buildingId: any)
 	self._shownId = buildingId
-	self:_buildingInfo(buildingId)
 	self:_updateBuildingDataBill(buildingId)
 end
 
@@ -276,9 +251,6 @@ end
 
 function BuildingVisualize:Init()
 	self._playerGui = Player:WaitForChild("PlayerGui")
-	self._MainDisPlay = self._playerGui:WaitForChild("MainDisPlay")
-	self._MainInfoFrame = self._MainDisPlay:WaitForChild("MainInfoFrame")
-	self._BuildingInfo = self._MainInfoFrame:WaitForChild("BuildingInfo")
 	self._BuildingDataBill = self._playerGui:WaitForChild("BuildingData")
 
 	local params = RaycastParams.new()

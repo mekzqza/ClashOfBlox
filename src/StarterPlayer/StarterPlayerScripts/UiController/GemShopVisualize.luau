@@ -43,6 +43,7 @@ function GemShopVisualize:_rows(): { Ui.Row }
 	for _, resource in { "Crystals", "Aethers" } do
 		local amount, price = GemShop.Fill(save, resource)
 		table.insert(rows, {
+			Picture = { Icon = if resource == "Crystals" then "💠" else "🔮" },
 			Text = if amount > 0
 				then `Fill your {resource} storage\n+{Ui.number(amount)} {resource}`
 				else `Your {resource} storage is full`,
@@ -55,6 +56,7 @@ function GemShopVisualize:_rows(): { Ui.Row }
 	local shieldLeft = save.ShieldUntil - workspace:GetServerTimeNow()
 	local shield = GemShop.SHIELD
 	table.insert(rows, {
+		Picture = { Icon = "🛡️" },
 		Text = if shieldLeft > 0
 			then `Shield: nobody can raid you for {Ui.time(shieldLeft)}`
 			else `Shield for {Ui.time(shield.Seconds)}\nNobody can raid you. Ends when you raid someone.`,
@@ -69,6 +71,7 @@ function GemShopVisualize:_rows(): { Ui.Row }
 		end
 		local price = self._prices[product.Id]
 		table.insert(rows, {
+			Picture = { Icon = "💎" },
 			Text = `{Ui.number(product.Gems)} Gems`,
 			Buttons = {
 				{
@@ -105,7 +108,7 @@ function GemShopVisualize:Start()
 	local window = Ui.window("Gems", function()
 		return self:_rows()
 	end)
-	Ui.menuButton(6, "Gems", function()
+	Ui.menuButton(6, "💎", "Gems", function()
 		self:_loadPrices()
 		window.Toggle()
 	end)

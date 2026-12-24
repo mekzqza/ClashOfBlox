@@ -6,7 +6,7 @@
         local window = Ui.window("Army", function()
             return { { Text = "Goblin", Buttons = { { Text = "Train", OnClick = train } } } }
         end)
-        Ui.menuButton(1, "Army", window.Toggle)
+        Ui.menuButton(1, "⚔️", "Army", window.Toggle)
 
     แถวถูกวาดใหม่ทุกวินาทีและทุกครั้งที่ข้อมูลผู้เล่นเปลี่ยน ฟังก์ชันจึงอ่านค่าปัจจุบันแล้วคืนข้อความได้เลย
 ]]
@@ -14,9 +14,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 
 export type Button = { Text: string, OnClick: () -> (), Enabled: boolean? }
+-- รูปหน้าแถว: โมเดลใน Folder (Assets.Units.Goblin); ยังไม่มีโมเดล = ใช้ Icon (อีโมจิ)
+export type Picture = { Folder: Instance?, Level: number?, Icon: string }
 export type Row = {
+	Picture: Picture?,
 	Text: string?,
 	IsTitle: boolean?,
 	Buttons: { Button }?,
@@ -31,14 +35,23 @@ export type Window = {
 }
 
 local COLORS = {
-	Background = Color3.fromRGB(30, 32, 40),
-	Row = Color3.fromRGB(44, 47, 58),
-	Button = Color3.fromRGB(76, 160, 80),
-	Disabled = Color3.fromRGB(110, 110, 110),
+	Outline = Color3.fromRGB(24, 30, 54), -- ขอบเข้มรอบทุกอย่าง และพื้นข้อความแจ้ง
+	Header = Color3.fromRGB(0, 150, 240),
+	Panel = Color3.fromRGB(214, 234, 255),
+	Row = Color3.new(1, 1, 1),
+	Text = Color3.fromRGB(38, 48, 80),
+	Title = Color3.fromRGB(0, 104, 196),
+	Button = Color3.fromRGB(66, 184, 66),
+	Disabled = Color3.fromRGB(150, 158, 175),
+	Close = Color3.fromRGB(238, 70, 70),
+	Raid = Color3.fromRGB(255, 128, 40),
 	Gold = Color3.fromRGB(255, 200, 61),
 	White = Color3.new(1, 1, 1),
 }
-local WINDOW_SIZE = Vector2.new(480, 440)
+local FONT = Enum.Font.FredokaOne
+local WINDOW_SIZE = Vector2.new(560, 460)
+local HEADER_HEIGHT = 48
+local PICTURE_SIZE = 50
 local ROW_WIDTH = WINDOW_SIZE.X - 28
 local LINE_HEIGHT = 19
 local LETTER_WIDTH = 8.5 -- โดยประมาณ ใช้เดาว่าข้อความจะตัดเป็นกี่บรรทัด
@@ -61,10 +74,20 @@ function Ui.round(parent: Instance, radius: number)
 	Ui.new("UICorner", parent, { CornerRadius = UDim.new(0, radius) })
 end
 
+-- ขอบเข้มแบบการ์ตูน; isText = รอบตัวหนังสือ ไม่ใช่รอบกรอบ
+function Ui.outline(parent: Instance, thickness: number, isText: boolean?)
+	Ui.new("UIStroke", parent, {
+		Name = if isText then "TextOutline" else "Outline",
+		ApplyStrokeMode = if isText then Enum.ApplyStrokeMode.Contextual else Enum.ApplyStrokeMode.Border,
+		Color = COLORS.Outline,
+		Thickness = thickness,
+	})
+end
+
 function Ui.label(parent: Instance, properties: { [string]: any }): TextLabel
 	local label = Ui.new("TextLabel", nil, {
 		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBold,
+		Font = FONT,
 		TextColor3 = COLORS.White,
 		TextSize = 16,
 	})
@@ -78,16 +101,45 @@ end
 function Ui.button(parent: Instance, properties: { [string]: any }): TextButton
 	local button = Ui.new("TextButton", nil, {
 		BackgroundColor3 = COLORS.Button,
-		Font = Enum.Font.GothamBold,
+		Font = FONT,
 		TextColor3 = COLORS.White,
 		TextSize = 15,
 	})
 	for key, value in properties do
 		button[key] = value
 	end
-	Ui.round(button, 8)
+	Ui.round(button, 10)
+	Ui.outline(button, 2)
+	if button.TextColor3 == COLORS.White then
+		Ui.outline(button, 1.5, true)
+	end
 	button.Parent = parent
 	return button
+end
+
+-- ถ่ายรูปโมเดลลงใน ViewportFrame
+function Ui.photograph(viewPort: ViewportFrame, model: Model)
+	viewPort:ClearAllChildren()
+	model.Parent = viewPort
+
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	viewPort.CurrentCamera = camera
+	camera.Parent = viewPort
+
+	local boundsCF, boundsSize = model:GetBoundingBox()
+	local radius = boundsSize.Magnitude / 2
+	local distance = radius / math.tan(math.rad(camera.FieldOfView / 2))
+
+	local rotation = CFrame.fromEulerAnglesYXZ(math.rad(-25), math.rad(45), 0)
+	if model:FindFirstChild("HumanoidRootPart", true) then
+		-- ตัวละคร: ถ่ายจากด้านหน้า ไม่ว่าโมเดลจะหันไปทางไหน
+		rotation = boundsCF.Rotation * CFrame.fromEulerAnglesYXZ(math.rad(-15), math.rad(205), 0)
+	end
+	local offset = rotation:VectorToWorldSpace(Vector3.new(0, 0, distance * 1.05))
+
+	camera.CFrame = CFrame.lookAt(boundsCF.Position + offset, boundsCF.Position)
+	viewPort.LightDirection = -offset.Unit
 end
 
 function Ui.screen(name: string, displayOrder: number): ScreenGui
@@ -145,11 +197,11 @@ function Ui.toast(text: string)
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 70),
 			Size = UDim2.fromOffset(420, 44),
-			BackgroundTransparency = 0.15,
-			BackgroundColor3 = COLORS.Background,
+			BackgroundTransparency = 0.1,
+			BackgroundColor3 = COLORS.Outline,
 			TextWrapped = true,
 		})
-		Ui.round(label :: any, 10)
+		Ui.round(label :: any, 14)
 		Ui.fitToScreen(label :: any)
 		toastLabel = label
 	end
@@ -166,7 +218,16 @@ function Ui.toast(text: string)
 end
 
 -- ── หน้าต่าง ─────────────────────────────────────────────────────
-type RowView = { Frame: Frame, Label: TextLabel, Buttons: { TextButton }, Input: TextBox?, Row: Row }
+type RowView = {
+	Frame: Frame,
+	Label: TextLabel,
+	Buttons: { TextButton },
+	Input: TextBox?,
+	Row: Row,
+	Icon: TextLabel?,
+	Photo: ViewportFrame?,
+	PhotoOf: string?, -- โมเดลที่อยู่ในรูปตอนนี้ ไม่ต้องถ่ายใหม่ทุกวินาที
+}
 
 local openWindow: Window? = nil -- เปิดได้ทีละบาน
 
@@ -177,7 +238,8 @@ local function createRow(list: Instance, index: number): RowView
 		BackgroundColor3 = COLORS.Row,
 		BorderSizePixel = 0,
 	})
-	Ui.round(frame, 8)
+	Ui.round(frame, 10)
+	Ui.outline(frame, 2)
 	return {
 		Frame = frame,
 		Label = Ui.label(frame, {
@@ -203,11 +265,50 @@ local function createRowButton(view: RowView, index: number): TextButton
 	return button
 end
 
+-- คืนความกว้างที่รูปใช้; 0 = แถวนี้ไม่มีรูป
+local function drawPicture(view: RowView, picture: Picture?): number
+	local folder = picture and picture.Folder
+	local photo, icon = view.Photo, view.Icon
+	if picture and not icon then
+		icon = Ui.label(view.Frame, {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			Size = UDim2.fromOffset(PICTURE_SIZE, PICTURE_SIZE),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = COLORS.Panel,
+			TextSize = 30,
+		})
+		Ui.round(icon :: any, 8)
+		view.Icon = icon
+	end
+	if folder and not photo then
+		photo = Ui.new("ViewportFrame", icon :: any, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+		view.Photo = photo
+	end
+	if photo then
+		photo.Visible = folder ~= nil
+	end
+	if icon then
+		icon.Visible = picture ~= nil
+		icon.Text = if picture and not folder then picture.Icon else ""
+	end
+	if folder and photo and picture then
+		local level = picture.Level or 1
+		local key = `{folder:GetFullName()}/{level}`
+		if view.PhotoOf ~= key then
+			view.PhotoOf = key
+			Ui.photograph(photo, Placeholder.forLevel(folder, folder.Name, level, Vector3.one * 4))
+		end
+	end
+	return if picture then PICTURE_SIZE + 8 else 0
+end
+
 -- ใช้ Instance เดิมซ้ำเสมอ: ถ้าสร้างปุ่มใหม่ทุกวินาที คนที่กำลังกดอยู่พอดีจะกดไม่ติด
 local function drawRow(view: RowView, row: Row)
 	view.Row = row
 	view.Frame.Visible = true
 
+	local left = 12 + drawPicture(view, row.Picture)
 	local right = 8
 	local buttons = row.Buttons or {}
 	for index = #buttons, 1, -1 do
@@ -222,6 +323,14 @@ local function drawRow(view: RowView, row: Row)
 		button.Visible = true
 		right += width + 6
 	end
+	-- แถวที่มีแค่ปุ่มเดียว: ปุ่มอยู่กลาง ไม่มีกรอบ
+	local isOnlyButton = #buttons == 1 and not row.Text and not row.Input
+	if #buttons > 0 then
+		view.Buttons[1].AnchorPoint = Vector2.new(if isOnlyButton then 0.5 else 1, 0.5)
+		if isOnlyButton then
+			view.Buttons[1].Position = UDim2.fromScale(0.5, 0.5)
+		end
+	end
 	for index = #buttons + 1, #view.Buttons do
 		view.Buttons[index].Visible = false
 	end
@@ -230,10 +339,10 @@ local function drawRow(view: RowView, row: Row)
 	if row.Input and not input then
 		local box: TextBox = Ui.new("TextBox", view.Frame, {
 			Position = UDim2.fromOffset(12, 5),
-			BackgroundColor3 = COLORS.Background,
-			Font = Enum.Font.Gotham,
+			BackgroundColor3 = COLORS.Panel,
+			Font = FONT,
 			PlaceholderColor3 = COLORS.Disabled,
-			TextColor3 = COLORS.White,
+			TextColor3 = COLORS.Text,
 			TextSize = 16,
 			Text = "",
 			ClearTextOnFocus = false,
@@ -257,18 +366,23 @@ local function drawRow(view: RowView, row: Row)
 	end
 
 	local text = row.Text or ""
-	local width = ROW_WIDTH - right - 16
+	local width = ROW_WIDTH - left - right - 4
 	local lines = 0
 	for _, line in text:split("\n") do
 		lines += math.max(1, math.ceil((utf8.len(line) or #line) * LETTER_WIDTH / width))
 	end
 	view.Label.Visible = row.Input == nil
 	view.Label.Text = text
-	view.Label.TextSize = if row.IsTitle then 18 else 15
-	view.Label.TextColor3 = if row.IsTitle then COLORS.Gold else COLORS.White
-	view.Label.Size = UDim2.new(1, -right - 16, 1, 0)
-	view.Frame.BackgroundTransparency = if row.IsTitle then 1 else 0
-	view.Frame.Size = UDim2.new(1, -10, 0, math.max(42, 14 + lines * LINE_HEIGHT))
+	view.Label.TextSize = if row.IsTitle then 20 else 15
+	view.Label.TextColor3 = if row.IsTitle then COLORS.Title else COLORS.Text
+	view.Label.Position = UDim2.fromOffset(left, 0)
+	view.Label.Size = UDim2.new(1, -left - right - 4, 1, 0)
+	local isPlain = row.IsTitle or isOnlyButton
+	local outline: any = view.Frame:FindFirstChild("Outline")
+	outline.Enabled = not isPlain
+	view.Frame.BackgroundTransparency = if isPlain then 1 else 0
+	local height = if row.Picture then PICTURE_SIZE + 12 else 42
+	view.Frame.Size = UDim2.new(1, -10, 0, math.max(height, 14 + lines * LINE_HEIGHT))
 end
 
 function Ui.window(title: string, getRows: () -> { Row }): Window
@@ -280,42 +394,61 @@ function Ui.window(title: string, getRows: () -> { Row }): Window
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(WINDOW_SIZE.X, WINDOW_SIZE.Y),
-		BackgroundColor3 = COLORS.Background,
+		BackgroundColor3 = COLORS.Panel,
 	})
-	Ui.round(frame, 12)
+	Ui.round(frame, 16)
+	Ui.outline(frame, 3)
 	local scale = Ui.fitToScreen(frame)
-	Ui.label(frame, {
-		Name = "Title",
-		Position = UDim2.fromOffset(16, 8),
-		Size = UDim2.new(1, -80, 0, 34),
-		Text = title,
-		TextSize = 22,
-		TextXAlignment = Enum.TextXAlignment.Left,
+	local header = Ui.new("Frame", frame, {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
+		BackgroundColor3 = COLORS.Header,
 	})
+	Ui.round(header, 16)
+	-- มุมล่างของแถบหัวไม่โค้ง
+	Ui.new("Frame", header, {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundColor3 = COLORS.Header,
+		BorderSizePixel = 0,
+	})
+	local heading = Ui.label(header, {
+		Name = "Title",
+		Size = UDim2.fromScale(1, 1),
+		Text = title,
+		TextSize = 26,
+		ZIndex = 2,
+	})
+	Ui.outline(heading, 2, true)
 	local close = Ui.button(frame, {
 		Name = "Close",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 8),
+		Position = UDim2.new(1, -8, 0, 7),
 		Size = UDim2.fromOffset(34, 34),
-		BackgroundColor3 = COLORS.Disabled,
+		BackgroundColor3 = COLORS.Close,
 		Text = "X",
+		TextSize = 20,
 	})
 
 	local list: ScrollingFrame = Ui.new("ScrollingFrame", frame, {
-		Position = UDim2.fromOffset(12, 50),
-		Size = UDim2.new(1, -20, 1, -60),
+		Position = UDim2.fromOffset(12, HEADER_HEIGHT + 6),
+		Size = UDim2.new(1, -20, 1, -HEADER_HEIGHT - 14),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = COLORS.Header,
 		CanvasSize = UDim2.new(),
 	})
 	local layout: UIListLayout = Ui.new("UIListLayout", list, {
-		Padding = UDim.new(0, 6),
+		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	})
+	-- ขอบของแถวอยู่นอกกรอบแถว ไม่เว้นที่ให้จะโดนตัด
+	Ui.new("UIPadding", list, { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) })
 	-- AutomaticCanvasSize คิดผิดเมื่อมี UIScale จึงตั้งเอง (AbsoluteContentSize เป็นขนาดหลังย่อแล้ว)
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		list.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y / scale.Scale)
+		list.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y / scale.Scale + 6)
 	end)
 
 	local views: { RowView } = {}
@@ -358,6 +491,12 @@ function Ui.window(title: string, getRows: () -> { Row }): Window
 	return window
 end
 
+function Ui.closeWindow()
+	if openWindow then
+		openWindow.Close()
+	end
+end
+
 -- สิ่งที่วาดใหม่ทุกวินาทีและทุกครั้งที่ข้อมูลเปลี่ยน นอกจากหน้าต่างที่เปิดอยู่
 local redraws: { () -> () } = {}
 
@@ -387,31 +526,48 @@ end
 -- ── เมนูข้างจอ ───────────────────────────────────────────────────
 local menu: ScreenGui? = nil
 
--- text เป็นฟังก์ชันได้ ถ้าข้อความบนปุ่มต้องเปลี่ยนตามข้อมูล
-function Ui.menuButton(order: number, text: string | (() -> string), onClick: () -> ()): TextButton
+local function menuGui(): any
 	local gui = menu
-	if not gui then
-		gui = Ui.screen("Menu", 5)
-		menu = gui
-		local frame = Ui.new("Frame", gui, {
-			Name = "List",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 10, 0.5, 0),
-			Size = UDim2.fromOffset(124, 420),
-			BackgroundTransparency = 1,
-		})
-		Ui.fitToScreen(frame)
-		Ui.new("UIListLayout", frame, {
-			Padding = UDim.new(0, 6),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-		})
+	if gui then
+		return gui
 	end
-	local button = Ui.button((gui :: any).List, {
+	local created = Ui.screen("Menu", 5)
+	menu = created
+	local list = Ui.new("Frame", created, {
+		Name = "List",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 12, 0.5, 0),
+		Size = UDim2.fromOffset(184, 240),
+		BackgroundTransparency = 1,
+	})
+	Ui.fitToScreen(list)
+	Ui.new("UIGridLayout", list, {
+		CellPadding = UDim2.fromOffset(8, 8),
+		CellSize = UDim2.fromOffset(88, 72),
+		FillDirectionMaxCells = 2,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	})
+	return created
+end
+
+-- ปุ่มสี่เหลี่ยม: อีโมจิอยู่บน ข้อความอยู่ล่าง
+local function tile(parent: Instance, icon: string, iconSize: number, properties: { [string]: any }): TextButton
+	local button = Ui.button(parent, properties)
+	button.TextYAlignment = Enum.TextYAlignment.Bottom
+	Ui.new("UIPadding", button, { PaddingBottom = UDim.new(0, 6) })
+	Ui.label(button, { Name = "Icon", Size = UDim2.new(1, 0, 1, -button.TextSize), Text = icon, TextSize = iconSize })
+	return button
+end
+
+-- text เป็นฟังก์ชันได้ ถ้าข้อความบนปุ่มต้องเปลี่ยนตามข้อมูล
+function Ui.menuButton(order: number, icon: string, text: string | (() -> string), onClick: () -> ()): TextButton
+	local button = tile(menuGui().List, icon, 32, {
 		LayoutOrder = order,
-		Size = UDim2.new(1, 0, 0, 38),
-		BackgroundColor3 = COLORS.Background,
+		BackgroundColor3 = COLORS.White,
 		Text = if type(text) == "string" then text else "",
+		TextColor3 = COLORS.Text,
+		TextSize = 13,
 	})
 	button.Activated:Connect(onClick)
 	if type(text) == "function" then
@@ -420,6 +576,21 @@ function Ui.menuButton(order: number, text: string | (() -> string), onClick: ()
 		end)
 	end
 	return button
+end
+
+-- ปุ่มใหญ่มุมล่างซ้าย: สิ่งที่ผู้เล่นทำบ่อยที่สุด
+function Ui.mainButton(name: string, icon: string, text: string, onClick: () -> ())
+	local button = tile(menuGui(), icon, 46, {
+		Name = name,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 14, 1, -14),
+		Size = UDim2.fromOffset(104, 96),
+		BackgroundColor3 = COLORS.Raid,
+		Text = text,
+		TextSize = 22,
+	})
+	Ui.fitToScreen(button)
+	button.Activated:Connect(onClick)
 end
 
 -- ── วาดใหม่เมื่อข้อมูลหรือเวลาเปลี่ยน ────────────────────────────

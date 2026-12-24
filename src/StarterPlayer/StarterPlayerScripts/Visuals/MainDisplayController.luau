@@ -9,6 +9,8 @@ local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
+local TOP_MARGIN = 6
+
 local MainDisplayController = {}
 MainDisplayController.__index = MainDisplayController
 function MainDisplayController.new()
@@ -67,6 +69,14 @@ function MainDisplayController:_setPlayerName(player: Player)
 	end
 
 	playerName.Text = player.Name
+	playerName.TextColor3 = Ui.COLORS.White
+	Ui.outline(playerName, 2, true)
+	-- ค่าลบ = อยู่ใต้ปุ่มของ Roblox ที่ขอบบน
+	local overlap = TOP_MARGIN - playerName.AbsolutePosition.Y
+	if overlap > 0 then
+		local profile: Frame = self._ProfileFrame
+		profile.Position += UDim2.fromOffset(0, overlap)
+	end
 end
 
 function MainDisplayController:_updateLevelDisplay(level: number)
@@ -114,6 +124,7 @@ function MainDisplayController:Init()
 	self._PlayerGui = Player:WaitForChild("PlayerGui")
 	self._MainDisPlay = self._PlayerGui:WaitForChild("MainDisPlay")
 	self._MainFrame = self._MainDisPlay:WaitForChild("MainFrame")
+	self._MainFrame.Visible = false -- ตัวเลขใน Studio เป็นแค่ตัวอย่าง ยังไม่โชว์จนกว่าเซฟจะมา
 	self._ResourceFrame = self._MainFrame:WaitForChild("ResourceFrame")
 	self._ProfileFrame = self._MainFrame:WaitForChild("ProfileFrame")
 	self._ProfileContainer = self._ProfileFrame:WaitForChild("ProfileContainer")
@@ -132,6 +143,7 @@ function MainDisplayController:_refresh()
 	if not data then
 		return
 	end
+	self._MainFrame.Visible = true
 	local storage = BaseStats.Storage(data.PlayerBuildings)
 	self:_updateResourceDisplay("Crystals", data.Crystals, storage.Crystals)
 	self:_updateResourceDisplay("Aethers", data.Aethers, storage.Aethers)

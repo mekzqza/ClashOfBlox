@@ -80,7 +80,7 @@ function RaidLogVisualize:Start()
 		self._unseen = 0
 		return self:_rows()
 	end)
-	Ui.menuButton(4, function()
+	Ui.menuButton(4, "📜", function()
 		return if self._unseen > 0 then `Raid log ({self._unseen})` else "Raid log"
 	end, window.Toggle)
 

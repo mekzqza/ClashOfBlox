@@ -235,7 +235,7 @@ local function play(seed: number)
 		function(me)
 			if isHome(me) then
 				note(`P{me.id} raids`)
-				me:press("Test_Raid")
+				me:press("RaidButton")
 				world:step(int(0, 60) / 10)
 			end
 			for _ = 1, int(1, 6) do

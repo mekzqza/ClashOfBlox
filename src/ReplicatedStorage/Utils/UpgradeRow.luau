@@ -18,6 +18,7 @@ local STATS = {
 
 export type Item = {
 	Name: string,
+	Picture: Ui.Picture,
 	Level: number,
 	Now: any, -- ตัวเลขของ level นี้; nil = ยังสร้างไม่เสร็จ
 	Next: any, -- ตัวเลขของ level ถัดไป; nil = สูงสุดแล้ว
@@ -46,6 +47,7 @@ return function(item: Item, save: { Get: (any, string) -> any? }): Ui.Row
 		local left = item.DoneAt - workspace:GetServerTimeNow()
 		local price = BaseStats.FinishPrice(left)
 		return {
+			Picture = item.Picture,
 			Text = `{item.Name}: level {item.Level + 1} ready in {Ui.time(left)}`,
 			Buttons = {
 				{
@@ -59,9 +61,10 @@ return function(item: Item, save: { Get: (any, string) -> any? }): Ui.Row
 
 	local title = `{item.Name}, level {item.Level}`
 	if not item.Next then
-		return { Text = `{title} (highest level)\n{item.Now and item.Now.Description or ""}` }
+		return { Picture = item.Picture, Text = `{title} (highest level)\n{item.Now and item.Now.Description or ""}` }
 	end
 	return {
+		Picture = item.Picture,
 		Text = `{title}\n{describeChange(item.Now, item.Next)}`,
 		Buttons = {
 			{

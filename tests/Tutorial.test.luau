@@ -54,7 +54,7 @@ test(
 
 		-- 3: raid
 		ok(me:sees("Getting started 3/5"))
-		eq(pointed(me), "Test_Raid")
+		eq(pointed(me), "RaidButton")
 		world:step(30)
 		me:search()
 		ok(me:sees("tap the ground"), "still visible in the raid")

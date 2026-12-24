@@ -41,7 +41,7 @@ local STEPS: { Step } = {
 	},
 	{
 		Text = "Time to raid! Pick a troop card, then tap the ground\noutside the enemy base to drop troops there.",
-		Targets = { "Test_Raid", "Troopcard" },
+		Targets = { "RaidButton", "Troopcard" },
 		IsDone = function(save)
 			return save.Raids > 0
 		end,
@@ -92,7 +92,16 @@ local function isShown(instance: Instance): boolean
 	return true
 end
 
+-- ขอบเข้มของปุ่มหลบให้ขอบทองที่กะพริบ
+local function setOutline(target: Instance?, isOn: boolean)
+	local outline = target and target:FindFirstChild("Outline")
+	if outline and outline:IsA("UIStroke") then
+		outline.Enabled = isOn
+	end
+end
+
 local function frame(target: Instance): UIStroke
+	setOutline(target, false)
 	local hint: UIStroke = Ui.new("UIStroke", target, {
 		Name = "TutorialHint",
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -117,6 +126,7 @@ function TutorialVisualize:_pointAt(targets: { string })
 		return
 	end
 
+	setOutline(self._target, true)
 	self._target = target
 	local old: UIStroke? = self._hint
 	if old then

@@ -11,6 +11,21 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
+-- ใช้จนกว่าจะมีโมเดลชื่อเดียวกันใน Assets.Units
+local ICONS: { [string]: string } = {
+	Goblin = "👺",
+	Barbarian = "🪓",
+	Zombie = "🧟",
+	Archer = "🏹",
+	Bomber = "💣",
+	Wizard = "🔮",
+	Gargoyle = "🦇",
+	Lightning = "⚡",
+	Healing = "💚",
+	Rage = "🔥",
+	Knight = "🛡️",
+}
+
 local TroopTrainingVisualize = {}
 TroopTrainingVisualize.__index = TroopTrainingVisualize
 function TroopTrainingVisualize.new()
@@ -33,6 +48,11 @@ end
 
 function TroopTrainingVisualize:_buildings(): BaseStats.Buildings
 	return self._PlayerDataController:Get("PlayerBuildings") or {}
+end
+
+local function pictureOf(unitType: string, level: number): Ui.Picture
+	local units = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Units")
+	return { Folder = units:FindFirstChild(unitType), Level = level, Icon = ICONS[unitType] or "❔" }
 end
 
 local function ask(unitEnum: number, action: string): () -> ()
@@ -84,6 +104,7 @@ function TroopTrainingVisualize:_heroRow(unitEnum: number): Ui.Row
 		}
 	end
 	return {
+		Picture = pictureOf(unitType, Army.LevelOf(self:_troopLevels(), unitEnum, workspace:GetServerTimeNow())),
 		Text = (if missing
 			then unitType
 			elseif left > 0 then `{unitType}: rests for {Ui.time(left)}`
@@ -115,6 +136,7 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 		local unitType = GameEnum:GetUnitTypeById(unitEnum)
 		local space = UnitConfig.SpaceOf(unitEnum)
 		table.insert(rows, {
+			Picture = pictureOf(unitType, level),
 			Text = `{unitType}: {readyCount} ready`
 				.. (if training > 0 then `, {training} training` else "")
 				.. `\n{(UnitConfig:GetUnitData(unitType) :: any).Description}`
@@ -140,6 +162,7 @@ function TroopTrainingVisualize:_levelRows(): { Ui.Row }
 			rows,
 			upgradeRow({
 				Name = GameEnum:GetUnitTypeById(unitEnum),
+				Picture = pictureOf(GameEnum:GetUnitTypeById(unitEnum), level),
 				Level = level,
 				Now = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level),
 				Next = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level + 1),
@@ -167,7 +190,7 @@ function TroopTrainingVisualize:Start()
 	local training = Ui.window("Train Troops", function()
 		return self:_trainRows()
 	end)
-	local button = Ui.menuButton(1, function()
+	local button = Ui.menuButton(1, "🛡️", function()
 		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(self:_buildings())}`
 	end, training.Toggle)
 	button.Name = "Army"
@@ -175,7 +198,7 @@ function TroopTrainingVisualize:Start()
 	local levels = Ui.window("Troop Levels", function()
 		return self:_levelRows()
 	end)
-	Ui.menuButton(2, "Troop levels", levels.Toggle)
+	Ui.menuButton(2, "⭐", "Troop levels", levels.Toggle)
 
 	-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าฝึกแทน
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)

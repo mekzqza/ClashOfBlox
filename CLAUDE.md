@@ -132,8 +132,12 @@ On the client, `PlayerDataController` holds a read-only copy and emits `LOCAL_DA
 local window = Ui.window("Army", function()
 	return { { Text = "Goblin: 3", Buttons = { { Text = "Train", OnClick = train } } } }
 end)
-Ui.menuButton(1, "Army", window.Toggle)
+Ui.menuButton(1, "🛡️", "Army", window.Toggle)
 ```
+
+Colours, the font and sizes are at the top of `Ui.luau`; change them there, not in a window. A row can have a `Picture`: a folder with models (`Assets.Units.Goblin`), or an emoji in `Icon` until the model exists.
+
+The shop, the bars at the top, the raid cards and the label above a building are drawn in Studio (`StarterGui`), which is not in git. Code fills in their texts and says when they show; their colours and sizes belong in Studio. What covers what is the `DisplayOrder`: Studio screens 0, menu 5, bars 6, shop 10, windows 20, messages 50.
 
 The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved.
 
