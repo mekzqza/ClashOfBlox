@@ -359,8 +359,12 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 				value["Action"] = "MakeLeader"
 			elseif bit32.btest(bool_3, 0b0000000100000000) then
 				value["Action"] = "Say"
+			elseif bit32.btest(bool_3, 0b0000001000000000) then
+				value["Action"] = "AskTroops"
+			elseif bit32.btest(bool_3, 0b0000010000000000) then
+				value["Action"] = "Give"
 			end
-			if bit32.btest(bool_3, 0b0000001000000000) then
+			if bit32.btest(bool_3, 0b0000100000000000) then
 				local len_4 = buffer.readu8(incoming_buff, read(1))
 				assert(len_4 <= 240, "value is more than 240!")
 				value["Text"] = buffer.readstring(incoming_buff, read(len_4), len_4)
@@ -368,15 +372,20 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			else
 				value["Text"] = nil
 			end
-			if bit32.btest(bool_3, 0b0000010000000000) then
+			if bit32.btest(bool_3, 0b0001000000000000) then
 				value["UserId"] = buffer.readf64(incoming_buff, read(8))
 			else
 				value["UserId"] = nil
 			end
-			if bit32.btest(bool_3, 0b0000100000000000) then
+			if bit32.btest(bool_3, 0b0010000000000000) then
 				value["Number"] = buffer.readu8(incoming_buff, read(1))
 			else
 				value["Number"] = nil
+			end
+			if bit32.btest(bool_3, 0b0100000000000000) then
+				value["Count"] = buffer.readu8(incoming_buff, read(1))
+			else
+				value["Count"] = nil
 			end
 			if reliable_events[12] then
 				task.spawn(reliable_events[12], player, value)
@@ -665,10 +674,11 @@ local returns = {
 	},
 	C2S_CLAN_ACTION = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
-			["Action"]: ("Search" | "Create" | "Join" | "Leave" | "Kick" | "Promote" | "Demote" | "MakeLeader" | "Say"),
+			["Action"]: ("Search" | "Create" | "Join" | "Leave" | "Kick" | "Promote" | "Demote" | "MakeLeader" | "Say" | "AskTroops" | "Give"),
 			["Text"]: ((string)?),
 			["UserId"]: ((number)?),
 			["Number"]: ((number)?),
+			["Count"]: ((number)?),
 		})) -> ()): () -> ()
 			reliable_events[12] = Callback
 			return function()

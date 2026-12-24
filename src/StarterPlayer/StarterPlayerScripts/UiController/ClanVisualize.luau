@@ -1,9 +1,12 @@
 --!strict
--- หน้าต่างคลัน: ยังไม่มีคลัน = หาและสร้าง, มีแล้ว = แชทกับรายชื่อสมาชิก
+-- หน้าต่างคลัน: ยังไม่มีคลัน = หาและสร้าง, มีแล้ว = แชท ขอทหาร และรายชื่อสมาชิก
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local Army = require(ReplicatedStorage.Shared.Army)
 local ClanConfig = require(ReplicatedStorage.Shared.ClanConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
+local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
@@ -13,13 +16,20 @@ local ClanVisualize = {}
 ClanVisualize.__index = ClanVisualize
 function ClanVisualize.new()
 	local self = setmetatable({}, ClanVisualize)
+	self._PlayerDataController = nil
 	self._clan = nil :: ClanConfig.Clan?
 	self._entries = {} :: { { Name: string, Members: number, Trophies: number } }
 	self._tab = "Chat"
+	self._givingTo = nil :: string? -- กำลังเลือกทหารให้ใคร
 	return self
 end
 
-local function ask(action: string, fields: { Text: string?, UserId: number?, Number: number? }?): () -> ()
+function ClanVisualize:SetDependencies(locator)
+	self._PlayerDataController = locator:Get("PlayerDataController")
+end
+
+type Fields = { Text: string?, UserId: number?, Number: number?, Count: number? }
+local function ask(action: string, fields: Fields?): () -> ()
 	return function()
 		local message: any = table.clone(fields or {})
 		message.Action = action
@@ -66,8 +76,101 @@ function ClanVisualize:_searchRows(): { Ui.Row }
 	return rows
 end
 
+function ClanVisualize:_troops(): { Army.Troop }
+	return self._PlayerDataController:Get("Troops") or {}
+end
+
+-- ปุ่มขอทหาร และคนอื่นที่กำลังขออยู่
+function ClanVisualize:_requestRows(clan: ClanConfig.Clan): { Ui.Row }
+	local myId = tostring(Players.LocalPlayer.UserId)
+	local mine = clan.Requests[myId]
+	local wait = if mine then mine.At + ClanConfig.ASK_SECONDS - workspace:GetServerTimeNow() else 0
+	local _, gifts = Army.Space(self:_troops())
+	local rows: { Ui.Row } = {
+		{
+			Text = if gifts >= ClanConfig.GIFT_SPACE
+				then "Your clan filled your army. Go raid!"
+				else `Your clan can give you {ClanConfig.GIFT_SPACE - gifts} spaces of troops on top of your own army`,
+			Buttons = {
+				{
+					Text = if wait > 0 then `Ask again in {Ui.time(wait)}` else "Ask for troops",
+					Enabled = wait <= 0 and gifts < ClanConfig.GIFT_SPACE,
+					OnClick = ask("AskTroops"),
+				},
+			},
+		},
+	}
+	for _, entry in ClanConfig.Ranking(clan) do
+		local userId = tostring(entry.UserId)
+		local request = clan.Requests[userId]
+		if userId ~= myId and request and request.Space > 0 then
+			table.insert(rows, {
+				Text = `{entry.Member.Name} needs troops: {request.Space} spaces left`,
+				Buttons = {
+					{
+						Text = "Give",
+						OnClick = function()
+							self._givingTo = userId
+							Ui.refresh()
+						end,
+					},
+				},
+			})
+		end
+	end
+	return rows
+end
+
+function ClanVisualize:_giveRows(other: ClanConfig.Member, userId: string, space: number): { Ui.Row }
+	local rows: { Ui.Row } = {
+		{
+			Text = `Troops for {other.Name}: {space} spaces left`,
+			IsTitle = true,
+			Buttons = {
+				{
+					Text = "Back",
+					OnClick = function()
+						self._givingTo = nil
+						Ui.refresh()
+					end,
+				},
+			},
+		},
+	}
+	local own = {}
+	for _, troop in self:_troops() do
+		if not troop.IsGift then
+			table.insert(own, troop)
+		end
+	end
+	local ready = Army.CountReady(own, workspace:GetServerTimeNow())
+	for _, unitEnum in UnitConfig.ALL do
+		local count = ready[unitEnum]
+		if count then
+			local most = math.min(count, space // UnitConfig.SpaceOf(unitEnum))
+			local amounts: { number } = { 1 }
+			if most > 1 then
+				table.insert(amounts, most)
+			end
+			local buttons: { Ui.Button } = {}
+			for _, amount in amounts do
+				table.insert(buttons, {
+					Text = `Give {amount}`,
+					Enabled = most > 0,
+					OnClick = ask("Give", { UserId = tonumber(userId), Number = unitEnum, Count = amount }),
+				})
+			end
+			table.insert(rows, { Text = `{GameEnum:GetUnitTypeById(unitEnum)}: {count} ready`, Buttons = buttons })
+		end
+	end
+	if #rows == 1 then
+		table.insert(rows, { Text = "You have no trained troops. Train some first." })
+	end
+	return rows
+end
+
 function ClanVisualize:_chatRows(clan: ClanConfig.Clan): { Ui.Row }
-	local rows: { Ui.Row } = {}
+	local rows: { Ui.Row } = self:_requestRows(clan)
 	for first = 1, #ClanConfig.PHRASES, PHRASES_PER_ROW do
 		local buttons: { Ui.Button } = {}
 		for index = first, math.min(first + PHRASES_PER_ROW - 1, #ClanConfig.PHRASES) do
@@ -99,7 +202,9 @@ function ClanVisualize:_memberRows(clan: ClanConfig.Clan, me: ClanConfig.Member)
 			table.insert(buttons, { Text = "Kick", OnClick = ask("Kick", target) })
 		end
 		table.insert(rows, {
-			Text = `{rank}. {member.Name}\n{member.Role}, {Ui.number(member.Trophies)} trophies`,
+			Text = `{rank}. {member.Name}\n{member.Role}, {Ui.number(member.Trophies)} trophies, gave {Ui.number(
+				member.Donated
+			)}`,
 			Buttons = buttons,
 		})
 	end
@@ -113,6 +218,13 @@ function ClanVisualize:_rows(): { Ui.Row }
 	if not clan or not me then
 		return self:_searchRows()
 	end
+
+	local givingTo: string? = self._givingTo
+	local request = if givingTo then clan.Requests[givingTo] else nil
+	if givingTo and request and request.Space > 0 then
+		return self:_giveRows(clan.Members[givingTo], givingTo, request.Space)
+	end
+	self._givingTo = nil :: string?
 
 	local tabs: { Ui.Button } = {}
 	for _, tab in { "Chat", "Members" } do

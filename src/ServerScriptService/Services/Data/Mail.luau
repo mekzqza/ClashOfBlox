@@ -80,4 +80,13 @@ function Mail.Raid(save, letter: RaidLetter)
 	return changes
 end
 
+-- ทหารจากเพื่อนในคลัน พร้อมรบทันที
+function Mail.Gift(save, letter: { Kind: "Gift", UnitEnum: number, Count: number })
+	local troops = table.clone(save.Troops or {})
+	for _ = 1, letter.Count do
+		table.insert(troops, 1, { UnitEnum = letter.UnitEnum, DoneAt = 0, IsGift = true })
+	end
+	return { Troops = troops }
+end
+
 return Mail

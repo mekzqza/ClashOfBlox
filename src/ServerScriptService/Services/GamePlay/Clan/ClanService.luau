@@ -11,8 +11,10 @@ local Players = game:GetService("Players")
 local TextService = game:GetService("TextService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local Army = require(ReplicatedStorage.Shared.Army)
 local ClanConfig = require(ReplicatedStorage.Shared.ClanConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
+local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
@@ -37,6 +39,8 @@ ClanService.__index = ClanService
 function ClanService.new()
 	local self = setmetatable({}, ClanService)
 	self._PlayerDataService = nil
+	self._TroopService = nil
+	self._ExperienceService = nil
 	self._clans = {} :: { [string]: Clan } -- คลันของคนที่ออนไลน์อยู่ที่นี่
 	self._submitted = {} :: { [string]: number }
 	self._top = { List = {} :: { ListEntry }, ExpiresAt = 0 }
@@ -48,9 +52,29 @@ local function keyOf(player: Player): string
 	return tostring(player.UserId)
 end
 
+-- คลันใหม่ หรือคลันที่บันทึกไว้ก่อนจะมี field ใหม่ๆ
+local function open(clanId: string, saved: any): Clan
+	local clan = saved or {}
+	for key, default in { Id = clanId, Version = 0, Members = {}, Log = {}, Requests = {} } :: { [string]: any } do
+		if clan[key] == nil then
+			clan[key] = default
+		end
+	end
+	return clan
+end
+
+-- ข้อความเดิมซ้ำติดกันเหลือบรรทัดเดียว
 local function log(clan: Clan, text: string)
+	if clan.Log[1] and clan.Log[1].Text == text then
+		table.remove(clan.Log, 1)
+	end
 	table.insert(clan.Log, 1, { Time = os.time(), Text = text })
 	clan.Log[ClanConfig.LOG_SIZE + 1] = nil
+end
+
+local function removeMember(clan: Clan, userId: string)
+	clan.Members[userId] = nil
+	clan.Requests[userId] = nil
 end
 
 function ClanService:_clanId(player: Player): string
@@ -78,6 +102,7 @@ function ClanService:_member(player: Player, role: ClanConfig.Role): ClanConfig.
 		Role = role,
 		Trophies = self._PlayerDataService:Get(player, "Trophies") or 0,
 		JoinedAt = os.time(),
+		Donated = 0,
 	}
 end
 
@@ -87,7 +112,7 @@ function ClanService:_update(clanId: string, change: (clan: Clan) -> string?): s
 	local problem: string? = nil
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(CONFIG.STORE):UpdateAsync(clanId, function(old: any)
-			local clan: Clan = old or { Id = clanId, Version = 0, Members = {}, Log = {} }
+			local clan = open(clanId, old)
 			problem = change(clan)
 			clan.Version += 1
 			return if problem then nil else clan
@@ -137,7 +162,7 @@ function ClanService:_refresh(clanId: string)
 			return nil
 		end)
 	else
-		self:_show(clanId, clan or { Id = clanId, Version = -1, Members = {}, Log = {} })
+		self:_show(clanId, open(clanId, clan))
 	end
 end
 
@@ -226,8 +251,11 @@ function Actions.Create(self, player, data)
 		if next(clan.Members) then
 			return "That name is taken"
 		end
-		clan.Members = { [keyOf(player)] = self:_member(player, "Leader") }
-		clan.Log = {}
+		local version = clan.Version
+		table.clear(clan :: any) -- คลันเก่าชื่อเดียวกันที่เลิกไปแล้ว
+		open(name, clan)
+		clan.Version = version
+		clan.Members[keyOf(player)] = self:_member(player, "Leader")
 		log(clan, `{player.Name} started the clan`)
 		return nil
 	end)
@@ -270,7 +298,7 @@ function ClanService:_remove(clanId: string, userId: string, text: string?): str
 		if not member then
 			return "That player is not in the clan"
 		end
-		clan.Members[userId] = nil
+		removeMember(clan, userId)
 		if text then
 			log(clan, text)
 		end
@@ -332,7 +360,7 @@ end
 
 function Actions.Kick(self, player, data)
 	return manage(self, player, data, function(clan, _, other)
-		clan.Members[tostring(data.UserId)] = nil
+		removeMember(clan, tostring(data.UserId))
 		log(clan, `{player.Name} removed {other.Name}`)
 		return nil
 	end)
@@ -377,6 +405,68 @@ function Actions.Say(self, player, data)
 		log(clan, `{player.Name}: {phrase}`)
 		return nil
 	end)
+end
+
+function Actions.AskTroops(self, player)
+	local clanId = self:_clanId(player)
+	if clanId == "" then
+		return nil
+	end
+	local _, gifts = Army.Space(self._PlayerDataService:Get(player, "Troops") or {})
+	if gifts >= ClanConfig.GIFT_SPACE then
+		return "Use the troops from your clan first"
+	end
+	return self:_update(clanId, function(clan): string?
+		if not clan.Members[keyOf(player)] then
+			return "You are not in this clan"
+		end
+		local last: { At: number, Space: number }? = clan.Requests[keyOf(player)]
+		if last and os.time() < last.At + ClanConfig.ASK_SECONDS then
+			return "You asked a moment ago"
+		end
+		clan.Requests[keyOf(player)] = { At = os.time(), Space = ClanConfig.GIFT_SPACE - gifts }
+		log(clan, `{player.Name} needs troops`)
+		return nil
+	end)
+end
+
+-- ทหาร Number (UnitEnum) จำนวน Count ให้ UserId
+-- หักจากคนให้ก่อน ไม่สำเร็จค่อยคืน: ทหารตัวเดียวจึงไม่มีทางกลายเป็นสอง
+function Actions.Give(self, player, data)
+	local clanId, target = self:_clanId(player), tostring(data.UserId)
+	local unitEnum, count = data.Number or 0, data.Count or 0
+	if clanId == "" or count < 1 or target == keyOf(player) then
+		return nil
+	elseif not self._TroopService:Take(player, unitEnum, count) then
+		return "Those troops are not ready"
+	end
+
+	local space = UnitConfig.SpaceOf(unitEnum) * count
+	local problem = self:_update(clanId, function(clan): string?
+		local me: ClanConfig.Member? = clan.Members[keyOf(player)]
+		local other, request = clan.Members[target], clan.Requests[target]
+		if not me or not other then
+			return "That player is not in the clan"
+		elseif not request or request.Space < space then
+			return `{other.Name} has no space for that`
+		end
+		request.Space -= space
+		me.Donated += space
+		log(clan, `{player.Name} gave troops to {other.Name}`)
+		return nil
+	end)
+	if
+		not problem
+		and not self._PlayerDataService:SendMail(data.UserId, { Kind = "Gift", UnitEnum = unitEnum, Count = count })
+	then
+		problem = CONFIG.BUSY_TEXT
+	end
+	if problem then
+		self._TroopService:PutBack(player, unitEnum, count)
+	else
+		self._ExperienceService:Add(player, space)
+	end
+	return problem
 end
 
 function Actions.Search(self, player, data)
@@ -446,6 +536,8 @@ function ClanService:Init()
 		return
 	end
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._TroopService = ServiceLocator:Get("TroopService")
+	self._ExperienceService = ServiceLocator:Get("ExperienceService")
 end
 
 function ClanService:Start()

@@ -33,7 +33,7 @@ export type PlayerData = {
 	Experience: number, -- ที่สะสมได้ใน Level ปัจจุบัน
 	ObstacleAt: number,
 	MapSkin: number,
-	Troops: { { UnitEnum: number, DoneAt: number } },
+	Troops: { { UnitEnum: number, DoneAt: number, IsGift: boolean? } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
 	HeroReadyAt: { [string]: number }, -- key = ชื่อฮีโร่; พักฟื้นเสร็จเมื่อไหร่
 }
