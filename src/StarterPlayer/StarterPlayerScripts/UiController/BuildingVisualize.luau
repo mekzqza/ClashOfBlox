@@ -14,19 +14,27 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local Pointer = require(ReplicatedStorage.Utils.Pointer)
 
 local CONFIG = {
-	MAX_DISTANCE = 100,
-	RAY_MODE = "Mouse",
-	INSET_OFFSET = Vector2.new(0, 36),
+	MAX_DISTANCE = 1000, -- ต้องไกลกว่ากล้องตอนซูมออกสุด
 	DEBUG_HIT = false,
 	DEBUG_HIT_SIZE = 1,
 
+	-- กดค้างนานเท่านี้ = หยิบตึก; นิ้วช้ากว่า เพราะเริ่มเลื่อนจอบนตึกบ่อยกว่าเมาส์
 	HOLD_TIME = 0.1,
+	TOUCH_HOLD_TIME = 0.3,
 	MOVE_TOLERANCE = 12,
 
 	TWENN_INFO = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, true),
 }
+
+local function levelText(building: { BuildingEnum: number, BuildingLevel: number }): string
+	if BuildingConfig:GetCategoryByEnum(building.BuildingEnum) == "Obstacle" then
+		return "" -- ต้นไม้กับหินไม่มี level
+	end
+	return if building.BuildingLevel == 0 then "Under construction" else `Level: {building.BuildingLevel}`
+end
 
 local BuildingVisualize = {}
 BuildingVisualize.__index = BuildingVisualize
@@ -42,15 +50,14 @@ function BuildingVisualize.new()
 	self._connInputBegan = nil
 	self._connInputChanged = nil
 	self._connInputEnded = nil
-	self._isDragging = false
 
-	self._holdThread = nil
-	self._pressing = false
-	self._holdFired = false
+	self._pressed = nil :: InputObject? -- นิ้วหรือปุ่มเมาส์ที่กดตึกอยู่
 	self._pressStartPos = nil
 	self._pendingBuildingId = nil
+	self._holdThread = nil
+	self._isDragging = false -- กดค้างครบเวลาแล้ว
+	self._grabOffset = nil :: Vector3? -- จากจุดบนพื้นที่จับ ไปกลางตึก: ตึกจะได้ไม่กระโดดมาอยู่ใต้นิ้ว
 
-	self._mouse = nil
 	self._raycastParams = nil
 	self._debugPart = nil
 
@@ -58,6 +65,7 @@ function BuildingVisualize.new()
 	self._modelIspoping = false
 
 	self._BuildingStore = nil
+	self._CameraController = nil
 	return self
 end
 
@@ -97,9 +105,8 @@ function BuildingVisualize:_updateBuildingDataBill(buildingId: string)
 	local buildingLevelT = mainFrame:FindFirstChild("BuildingLevel")
 	local buildingNameT = mainFrame:FindFirstChild("BuildingName")
 
-	local buildingName = GameEnum:GetBuildingTypeById(building.BuildingEnum)
-	buildingLevelT.Text = "Level: " .. building.BuildingLevel
-	buildingNameT.Text = buildingName
+	buildingLevelT.Text = levelText(building)
+	buildingNameT.Text = GameEnum.Display(GameEnum:GetBuildingTypeById(building.BuildingEnum))
 	self._BuildingDataBill.Adornee = attachment
 end
 
@@ -162,14 +169,11 @@ function BuildingVisualize:_buildingInfo(buildingId: string?)
 
 	self._MainInfoFrame.Visible = true
 
-	local buildingData = BuildingConfig:GetBuildingDataByEnum(buildingCache.BuildingEnum, buildingCache.BuildingLevel)
-	local buildingTypeName = GameEnum:GetBuildingTypeById(buildingCache.BuildingEnum)
-
 	local buildingLevel = self._BuildingInfo:FindFirstChild("BuildingLevel")
 	local buildingName = self._BuildingInfo:FindFirstChild("BuildingName")
 
-	buildingLevel.Text = "Level: " .. buildingCache.BuildingLevel
-	buildingName.Text = buildingTypeName
+	buildingLevel.Text = levelText(buildingCache)
+	buildingName.Text = GameEnum.Display(GameEnum:GetBuildingTypeById(buildingCache.BuildingEnum))
 end
 
 function BuildingVisualize:_raycastFromInput(input: InputObject): RaycastResult?
@@ -180,18 +184,8 @@ function BuildingVisualize:_raycastFromInput(input: InputObject): RaycastResult?
 	end
 	self._raycastParams.FilterDescendantsInstances = filter
 
-	local origin: Vector3
-	local direction: Vector3
-	if CONFIG.RAY_MODE == "Mouse" then
-		local unitRay = self._mouse.UnitRay
-		origin, direction = unitRay.Origin, unitRay.Direction
-	else
-		local p = input.Position
-		local ray = Camera:ViewportPointToRay(p.X - CONFIG.INSET_OFFSET.X, p.Y - CONFIG.INSET_OFFSET.Y)
-		origin, direction = ray.Origin, ray.Direction
-	end
-
-	local result = workspace:Raycast(origin, direction * CONFIG.MAX_DISTANCE, self._raycastParams)
+	local ray = Camera:ScreenPointToRay(input.Position.X, input.Position.Y)
+	local result = workspace:Raycast(ray.Origin, ray.Direction * CONFIG.MAX_DISTANCE, self._raycastParams)
 	if CONFIG.DEBUG_HIT and result then
 		self:_showDebugHit(result.Position)
 	end
@@ -226,8 +220,6 @@ function BuildingVisualize:_showDebugHit(position: Vector3)
 end
 
 function BuildingVisualize:_stopConnections()
-	self._isDragging = false
-	self._currentBuildingId = nil
 	if self._connInputBegan then
 		self._connInputBegan:Disconnect()
 		self._connInputBegan = nil
@@ -247,16 +239,31 @@ function BuildingVisualize:_cancelPress()
 		task.cancel(self._holdThread)
 		self._holdThread = nil
 	end
-	self._pressing = false
-	self._holdFired = false
+	self._pressed = nil
 	self._pendingBuildingId = nil
 	self._pressStartPos = nil
 	self._isDragging = false
+	self._grabOffset = nil
 	self._currentBuildingId = nil
+end
+
+function BuildingVisualize:_startDrag()
+	self._holdThread = nil
+	local buildingId = self._pendingBuildingId
+	local building: any = self._BuildingStore:GetBuildingData(buildingId)
+	local ground: Vector3? = self._CameraController:ScreenToGround(self._pressStartPos)
+	if not building or not building.BuildingModel or not ground then
+		return -- ตึกหายไประหว่างกดค้าง
+	end
+	self._isDragging = true
+	self._currentBuildingId = buildingId
+	self._grabOffset = building.BuildingModel:GetPivot().Position - ground
+	EventBus:Emit(Events.LOCAL_MOVE_BUILDING, buildingId)
 end
 
 function BuildingVisualize:SetDependencies(locator)
 	self._BuildingStore = locator:Get("BuildingStore")
+	self._CameraController = locator:Get("CameraController")
 end
 
 function BuildingVisualize:Init()
@@ -265,8 +272,6 @@ function BuildingVisualize:Init()
 	self._MainInfoFrame = self._MainDisPlay:WaitForChild("MainInfoFrame")
 	self._BuildingInfo = self._MainInfoFrame:WaitForChild("BuildingInfo")
 	self._BuildingDataBill = self._playerGui:WaitForChild("BuildingData")
-
-	self._mouse = Player:GetMouse()
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -281,75 +286,65 @@ function BuildingVisualize:_bindInput()
 	end
 
 	self._connInputBegan = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then
+		if gameProcessed or not Pointer.IsPress(input) then
 			return
 		end
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+		local pressed: InputObject? = self._pressed
+		if pressed and not Pointer.IsFrom(input, pressed) then
+			if not self._isDragging then
+				self:_cancelPress() -- นิ้วที่สองมา = จะซูม
+			end
 			return
 		end
+		self:_cancelPress()
 
 		local raycastResult = self:_raycastFromInput(input)
 		local buildId = raycastResult and self:_resolveBuildingId(raycastResult.Instance)
+		self:_buildingInfo(buildId)
+		self:_updateBuildingDataBill(buildId)
+		self:_updateBuildingDataBillVisibility(buildId)
 		if not buildId then
-			self:_buildingInfo(buildId)
-			self:_updateBuildingDataBill(buildId)
-			self:_updateBuildingDataBillVisibility(buildId)
 			EventBus:Emit(Events.LOCAL_MOVE_BUILDING, nil) -- คลิกไม่โดนไร
 			return
 		end
 
-		self._pressing = true
-		self._holdFired = false
+		self._pressed = input
 		self._pressStartPos = input.Position
 		self._pendingBuildingId = buildId
-		self:_buildingInfo(buildId)
-		self:_updateBuildingDataBill(buildId)
-		self:_updateBuildingDataBillVisibility(buildId)
 		EventBus:Emit(Events.LOCAL_PLAYER_CLICK_BUILDING, buildId)
 
-		self._holdThread = task.delay(CONFIG.HOLD_TIME, function()
-			self._holdThread = nil
-			if not self._pressing then
-				return
-			end
-
-			self._holdFired = true
-			self._isDragging = true
-			self._currentBuildingId = self._pendingBuildingId
-			EventBus:Emit(Events.LOCAL_MOVE_BUILDING, self._currentBuildingId) -- คลิกโดนและถือครบเวลา = เริ่มลาก
+		local isTouch = input.UserInputType == Enum.UserInputType.Touch
+		self._holdThread = task.delay(if isTouch then CONFIG.TOUCH_HOLD_TIME else CONFIG.HOLD_TIME, function()
+			self:_startDrag()
 		end)
 	end)
 
 	self._connInputChanged = UserInputService.InputChanged:Connect(function(input)
-		if input.UserInputType ~= Enum.UserInputType.MouseMovement then
-			return
-		end
-		if not self._pressing then
+		local pressed: InputObject? = self._pressed
+		if not pressed or not Pointer.IsFrom(input, pressed) then
 			return
 		end
 
-		if not self._holdFired then -- เฟสรอ: เลื่อนไกล = ยกเลิก
-			local p, s = input.Position, self._pressStartPos
-			if (Vector2.new(p.X, p.Y) - Vector2.new(s.X, s.Y)).Magnitude > CONFIG.MOVE_TOLERANCE then
+		if not self._isDragging then -- เฟสรอ: เลื่อนไกล = จะเลื่อนจอ ไม่ใช่หยิบตึก
+			if (input.Position - self._pressStartPos).Magnitude > CONFIG.MOVE_TOLERANCE then
 				self:_cancelPress()
 			end
 			return
 		end
 
-		local r = self:_raycastFromInput(input)
-		if r then
-			EventBus:Emit(Events.LOCAL_MOVE_BUILDING_UPDATE, r.Position)
+		-- ใช้พื้น ไม่ใช่ raycast: เส้นจากกล้องจะโดนตึกที่กำลังลากอยู่เอง
+		local ground: Vector3? = self._CameraController:ScreenToGround(input.Position)
+		if ground then
+			EventBus:Emit(Events.LOCAL_MOVE_BUILDING_UPDATE, ground + self._grabOffset :: Vector3)
 		end
 	end)
 
 	self._connInputEnded = UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+		local pressed: InputObject? = self._pressed
+		if not pressed or not Pointer.IsPress(input) or not Pointer.IsFrom(input, pressed) then
 			return
 		end
-		if not self._pressing then
-			return
-		end
-		if self._holdFired then
+		if self._isDragging then
 			EventBus:Emit(Events.LOCAL_MOVE_BUILDING_CONFIRM)
 		end
 		self:_cancelPress()

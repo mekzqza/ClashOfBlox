@@ -443,9 +443,11 @@ function BuildingController:_moveTo(gridx: number, gridz: number)
 	self:_moveModel(session.Model, gridx, gridz, session.Size)
 end
 
-function BuildingController:_updateMovePreview(position: Vector3)
+-- center = กลางตึกที่อยากให้อยู่; บวกครึ่งช่องเพื่อปัดไปช่องที่ใกล้สุด (GetFootPrintStart ปัดลงเสมอ)
+function BuildingController:_updateMovePreview(center: Vector3)
 	local session: Session? = self._session
 	if session then
+		local position = center + Vector3.new(CONFIG.CELL_SIZE / 2, 0, CONFIG.CELL_SIZE / 2)
 		self:_moveTo(self._GridController:GetFootPrintStart(position, session.Size.Length, session.Size.Width))
 	end
 end
@@ -535,8 +537,8 @@ function BuildingController:Start()
 		end
 	end)
 
-	EventBus:On(Events.LOCAL_MOVE_BUILDING_UPDATE, function(position: Vector3)
-		self:_updateMovePreview(position)
+	EventBus:On(Events.LOCAL_MOVE_BUILDING_UPDATE, function(center: Vector3)
+		self:_updateMovePreview(center)
 	end)
 
 	EventBus:On(Events.LOCAL_MOVE_BUILDING_CONFIRM, function()

@@ -3,8 +3,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local Pointer = require(ReplicatedStorage.Utils.Pointer)
 
 local CONFIG = {
 	ZOOM_MAX = 130,
@@ -19,21 +21,26 @@ local CONFIG = {
 	DRAG_SENSITIVITY = 10,
 }
 
+type Held = { Input: InputObject, Position: Vector3 }
+type Pinch = { Distance: number, Zoom: number }
+
 local CameraController = {}
 CameraController.__index = CameraController
 function CameraController.new()
 	local self = setmetatable({}, CameraController)
 
 	--state
-	self._isDragging = false
+	-- นิ้วหรือปุ่มเมาส์ที่กดค้างอยู่ ตามลำดับที่กด: หนึ่ง = เลื่อน, สอง = ซูม
+	self._pointers = {} :: { Held }
+	self._pressedAt = nil :: Vector3? -- nil = ไม่ใช่การแตะแล้ว (มีนิ้วที่สอง)
+	self._pinch = nil :: Pinch?
 	self._isMoveBuildingMode = false
-	self._dragStart = Vector3.new(0, 0, 0)
 
 	--references
 	self._focus = Vector3.new(0, 0, 0)
 	self._lastFocus = Vector3.new(0, 0, 0)
 
-	self._grabPoint = Vector3.new(0, 0, 0)
+	self._grabPoint = nil :: Vector3? -- จุดบนพื้นที่จับลากอยู่
 	self._velocity = Vector3.new(0, 0, 0)
 	self._PlayerFolder = nil
 	self._pitch = math.rad(61)
@@ -64,8 +71,10 @@ function CameraController:GetFocus(): Vector3
 	return self._focus
 end
 
-function CameraController:_ScreenToGround(screenPos: Vector2): Vector3?
-	local ray = self._Camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+-- จุดบนพื้นที่อยู่ใต้ InputObject.Position ซึ่งนับจากใต้แถบบนของ Roblox
+-- (ViewportPointToRay นับจากขอบจอจริง จะเพี้ยนไปเท่าความสูงของแถบ)
+function CameraController:ScreenToGround(screenPos: Vector3): Vector3?
+	local ray = self._Camera:ScreenPointToRay(screenPos.X, screenPos.Y)
 	local groundY = self._focus.Y -- ระดับพื้น
 	if math.abs(ray.Direction.Y) < 1e-6 then
 		return nil
@@ -81,16 +90,58 @@ function CameraController:OnCameraChanged()
 	self._Camera.CFrame = CFrame.lookAt(camPos, self._focus)
 end
 
+-- จับใหม่ทุกครั้งที่จำนวนนิ้วเปลี่ยน ภาพจะได้ไม่กระโดด
+function CameraController:_grab()
+	local first: Held?, second: Held? = self._pointers[1], self._pointers[2]
+	self._grabPoint = nil :: Vector3?
+	self._pinch = nil :: Pinch?
+	if first and second then
+		self._pinch = { Distance = (first.Position - second.Position).Magnitude, Zoom = self._zoom }
+	elseif first and not self._isMoveBuildingMode then
+		self._grabPoint = self:ScreenToGround(first.Position)
+	end
+end
+
+function CameraController:_drag()
+	local first: Held?, second: Held? = self._pointers[1], self._pointers[2]
+	local pinch: Pinch?, grabPoint: Vector3? = self._pinch, self._grabPoint
+	if self._isMoveBuildingMode or not first then
+		return
+	elseif pinch and second then
+		local distance = math.max((first.Position - second.Position).Magnitude, 1)
+		self._zoom = math.clamp(pinch.Zoom * pinch.Distance / distance, CONFIG.ZOOM_MIN, CONFIG.ZOOM_MAX)
+	elseif grabPoint then
+		local hitNow = self:ScreenToGround(first.Position)
+		if hitNow then
+			local focus: Vector3 = self._focus
+			self._focus = focus + (grabPoint - hitNow)
+		end
+	end
+end
+
+-- รวมถึงนิ้วที่หายไปโดยไม่มี InputEnded เช่นสลับแอปทั้งที่ยังแตะจออยู่ ไม่งั้นจะค้างเป็นสองนิ้วตลอด
+function CameraController:_release(input: InputObject)
+	for index = #self._pointers, 1, -1 do
+		local pressed: InputObject = self._pointers[index].Input
+		local state = pressed.UserInputState
+		if
+			Pointer.IsFrom(input, pressed)
+			or state == Enum.UserInputState.End
+			or state == Enum.UserInputState.Cancel
+		then
+			table.remove(self._pointers, index)
+		end
+	end
+end
+
 function CameraController:BlindInput()
 	RunService:BindToRenderStep("CameraController", Enum.RenderPriority.Camera.Value, function(dt)
 		local zAlpha = 1 - math.exp(-CONFIG.ZOOM_DECAY * dt)
 		self._currentZoom += (self._zoom - self._currentZoom) * zAlpha
 
-		if self._isDragging then
+		if self._grabPoint then
 			self._velocity = (self._focus - self._lastFocus) / dt
-		end
-
-		if not self._isDragging then
+		else
 			self._focus += self._velocity * dt
 			self._velocity *= math.exp(-CONFIG.FRICTION * dt)
 			if self._velocity.Magnitude < CONFIG.EPSILON then
@@ -104,53 +155,51 @@ function CameraController:BlindInput()
 	end)
 
 	self._ChangeConn = UserInputService.InputChanged:Connect(function(input, gameProcessed)
-		if gameProcessed then
+		if input.UserInputType == Enum.UserInputType.MouseWheel then
+			if not gameProcessed then
+				self._zoom = math.clamp(
+					self._zoom - (input.Position.Z * CONFIG.WHEEL_SENSITIVITY),
+					CONFIG.ZOOM_MIN,
+					CONFIG.ZOOM_MAX
+				)
+			end
 			return
 		end
-		if input.UserInputType == Enum.UserInputType.MouseWheel then
-			self._zoom =
-				math.clamp(self._zoom - (input.Position.Z * CONFIG.WHEEL_SENSITIVITY), CONFIG.ZOOM_MIN, CONFIG.ZOOM_MAX)
-		elseif self._isDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-			local hitNow = self:_ScreenToGround(input.Position)
-			if not hitNow then
-				return
+		-- เริ่มกดบนพื้นแล้ว ลากผ่านปุ่มก็ยังลากต่อ จึงไม่สน gameProcessed
+		for _, pointer in self._pointers do
+			if Pointer.IsFrom(input, pointer.Input) then
+				pointer.Position = input.Position
+				self:_drag()
 			end
-			self._focus = self._focus + (self._grabPoint - hitNow)
 		end
 	end)
 
 	self._BeginConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then
+		if gameProcessed or not Pointer.IsPress(input) then
 			return
 		end
-		self._dragStart = input.Position
-
-		if self._isMoveBuildingMode then
-			return
-		end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			self._isDragging = true
-			self._grabPoint = self:_ScreenToGround(input.Position)
-		end
+		self:_release(input)
+		table.insert(self._pointers, { Input = input, Position = input.Position })
+		self._pressedAt = if #self._pointers == 1 then input.Position else nil
+		self:_grab()
 	end)
 
 	self._EndConn = UserInputService.InputEnded:Connect(function(input, gameProcessed)
-		if gameProcessed then
-			return
+		if not Pointer.IsPress(input) then
+			return -- ปุ่มคีย์บอร์ดก็ยิง InputEnded
 		end
+		local first: Held?, pressedAt: Vector3? = self._pointers[1], self._pressedAt
+		local isTap = not gameProcessed
+			and first ~= nil
+			and pressedAt ~= nil
+			and Pointer.IsFrom(input, first.Input)
+			and (first.Position - pressedAt).Magnitude < CONFIG.DRAG_SENSITIVITY
+		self:_release(input)
+		self:_grab()
 
-		-- ปุ่มคีย์บอร์ดก็ยิง InputEnded (Position = 0,0,0) ถ้าไม่กรองจะนับเป็น tap แล้ววางทหารทิ้ง
-		local isTap = input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-		if isTap and (input.Position - self._dragStart).Magnitude < CONFIG.DRAG_SENSITIVITY then
-			local hit = self:_ScreenToGround(input.Position)
-			if hit then
-				EventBus:Emit(Events.LOCAL_GROUND_TAP, hit)
-			end
-		end
-
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			self._isDragging = false
+		local hit = if isTap and first then self:ScreenToGround(first.Position) else nil
+		if hit then
+			EventBus:Emit(Events.LOCAL_GROUND_TAP, hit)
 		end
 	end)
 end
@@ -175,6 +224,8 @@ function CameraController:Init() end
 
 function CameraController:Start()
 	self._Camera.CameraType = Enum.CameraType.Scriptable
+	-- จอยเดินของตัวละครบังจอซ้ายล่าง และแย่งนิ้วที่จะเลื่อนกล้อง
+	GuiService.TouchControlsEnabled = false
 
 	EventBus:On(Events.LOCAL_FOLDER_READY, function(data)
 		self._PlayerFolder = data.Folder
@@ -197,9 +248,13 @@ function CameraController:Start()
 	EventBus:On(Events.LOCAL_MOVE_BUILDING, function(data)
 		self._isMoveBuildingMode = data ~= nil
 		if self._isMoveBuildingMode then
-			self._isDragging = false
+			self._grabPoint = nil
 			self._velocity = Vector3.zero
 		end
+	end)
+	-- raid เริ่มทั้งที่ยังจับตึกอยู่
+	EventBus:On(Events.LOCAL_MODE_CHANGED, function()
+		self._isMoveBuildingMode = false
 	end)
 
 	EventBus:On(Events.LOCAL_MOVE_BUILDING_CONFIRM, function()
