@@ -197,7 +197,7 @@ function InraidController:Start()
 		end
 
 		local gridX, gridZ = self._BattleController:GetFootPrintStart(hitPosition, 1, 1)
-		if not self._BattleController:CanDeploy(gridX, gridZ) then
+		if not self._BattleController:CanDeploy(gridX, gridZ, Unitdata.unitEnum) then
 			Ui.toast("Drop troops further away from buildings and walls")
 			self._BattleController:FlashNoDropZone()
 			return

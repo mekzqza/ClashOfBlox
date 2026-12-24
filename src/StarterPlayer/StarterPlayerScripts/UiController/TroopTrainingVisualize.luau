@@ -79,11 +79,13 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 		local readyCount = ready[unitEnum] or 0
 		local training = (all[unitEnum] or 0) - readyCount
 		local missingAltar = self:_missingAltar(unitEnum, level)
+		local unitType = GameEnum:GetUnitTypeById(unitEnum)
 		local space = UnitConfig.SpaceOf(unitEnum)
 		table.insert(rows, {
-			Text = `{GameEnum:GetUnitTypeById(unitEnum)}: {readyCount} ready` .. (if training > 0
-				then `, {training} training`
-				else "") .. (if space > 1 then `\nTakes {space} spaces` else ""),
+			Text = `{unitType}: {readyCount} ready`
+				.. (if training > 0 then `, {training} training` else "")
+				.. `\n{(UnitConfig:GetUnitData(unitType) :: any).Description}`
+				.. (if space > 1 then ` Takes {space} spaces.` else ""),
 			Buttons = {
 				{
 					Text = if missingAltar then `Needs {missingAltar}` else `{cost} {Army.RESOURCE}`,

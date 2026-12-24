@@ -163,6 +163,42 @@ test("every kind of troop against every kind of defence", function()
 	eq(#me:match().Deployments, 22)
 end)
 
+test("spells land on buildings, and a trap stays hidden until it goes off", function()
+	local me, world = raider({
+		a = { 10, 20, 10, 1, 0, 0 },
+		b = { 20, 20, 10, 1, 0, 0 },
+		trap = { 8, 21, 20, 1, 0, 0 },
+	})
+	me:give("Troops", World.army(10, 0, 0, 0, 0, 0, 0, 1, 1, 1))
+	local money = me:data().Crystals
+	me:search()
+	local battle = me:controller("BattleController")
+	ok(battle._buildings.trap, "part of the fight")
+	eq(battle._buildingModels.trap, nil, "but not on the screen")
+	ok(battle._buildingModels.a)
+	me:deploy(8, 11, 21)
+	eq(me:sees("further away"), nil)
+	world:step(0.3)
+	eq(battle._buildings.a.Hp, 250)
+	me:deploy(10, 6, 21)
+	me:deploy(9, 6, 21)
+	deployAll(me, 1, 10, 5, 20)
+	world:step(1)
+	eq(battle._buildings.trap.Hp, 0, "somebody stepped on it")
+	waitForEnd(me)
+	agree(me, money)
+	eq(#me:match().Deployments, 13)
+	eq(#me:data().Troops, 0, "spells are used up too")
+end)
+
+test("a trap on the own base is visible in a practice raid", function()
+	local me = raider(nil)
+	me:give("PlayerBuildings.t1", { 10, 24, 20, 1, 0, 0 })
+	eq(me:search().Target, nil)
+	ok(me:controller("BattleController")._buildingModels.t1)
+	giveUp(me)
+end)
+
 test("deploying onto the ruins of a destroyed building", function()
 	local me, world = raider(TARGET)
 	local money = me:data().Crystals
