@@ -1007,11 +1007,16 @@ function Client:_boot(options)
 		makeAssets(options.buildingModels or BUILDING_MODELS, options.unitModels or UNIT_MODELS)
 
 	side.service("Workspace", {
-		-- กล้องมองดิ่งลงมา: จุดบนจอ (x, y) = จุดบนพื้น (x, z)
+		-- กล้องมองดิ่งลงมาตรงกลางจอ: จุดบนจอ (x, y) = จุดบนพื้น (x, z) เลื่อนตามจุดที่กล้องมอง
+		-- InputObject.Position นับจากใต้แถบบนของ Roblox (58 จุด) คู่กับ ScreenPointToRay เท่านั้น
 		CurrentCamera = {
 			ViewportSize = roblox.Vector2.new(1280, 720),
-			ViewportPointToRay = function(_, x, y)
-				return { Origin = Vector3.new(x, 100, y), Direction = Vector3.new(0, -1, 0) }
+			ScreenPointToRay = function(_, x, y)
+				local moved = self:_cameraMoved()
+				return { Origin = Vector3.new(x + moved.X, 100, y + moved.Z), Direction = Vector3.new(0, -1, 0) }
+			end,
+			ViewportPointToRay = function(camera, x, y)
+				return camera:ScreenPointToRay(x, y - 58)
 			end,
 			GetPropertyChangedSignal = function()
 				return newSignal(task)
@@ -1051,9 +1056,6 @@ function Client:_boot(options)
 			UserId = self.player.UserId,
 			WaitForChild = function()
 				return self.gui
-			end,
-			GetMouse = function()
-				return { UnitRay = { Origin = Vector3.zero, Direction = Vector3.new(0, -1, 0) } }
 			end,
 		},
 		PlayerRemoving = newSignal(task),
@@ -1205,6 +1207,37 @@ end
 
 local function pointer(kind: string, x: number, z: number)
 	return { UserInputType = roblox.Enum.UserInputType[kind], Position = Vector3.new(x, z, 0) }
+end
+
+-- กล้องเลื่อนจากกลางฐานไปเท่าไหร่
+function Client:_cameraMoved(): any
+	local camera = self:controller("CameraController")
+	self._cameraStart = self._cameraStart or camera:GetFocus()
+	return camera:GetFocus() - self._cameraStart
+end
+
+-- นิ้วหรือปุ่มเมาส์ที่กดค้างที่จุด (x, z) บนจอ; ต่อด้วย :moveTo(x, z) และ :up(โดนปุ่มอื่นไหม)
+-- ทำตามเอกสาร Roblox: นิ้วใช้ InputObject เดียวที่ Position เปลี่ยนไปเรื่อยๆ
+-- ส่วนของปุ่มเมาส์ค้างอยู่ที่จุดที่กด การขยับมาเป็น MouseMovement
+function Client:hold(kind: string, x: number, z: number)
+	local signals = self.input
+	local input = pointer(kind, x, z)
+	local held = { input = input }
+	function held:moveTo(toX: number, toZ: number)
+		local moved = input
+		if kind == "Touch" then
+			input.Position = Vector3.new(toX, toZ, 0)
+		else
+			moved = pointer("MouseMovement", toX, toZ)
+		end
+		signals.InputChanged:Fire(moved, false)
+	end
+	function held:up(processed: boolean?)
+		signals.InputEnded:Fire(input, processed == true)
+	end
+	currentTask = self.side.task
+	signals.InputBegan:Fire(input, false)
+	return held
 end
 
 -- แตะพื้นที่ช่อง (gridX, gridZ)
