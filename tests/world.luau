@@ -94,9 +94,10 @@ function World.army(...: number)
 end
 
 -- ── นาฬิกาและ task ───────────────────────────────────────────────
-function World:_push(at: number, thread: thread, ...)
+-- owner = task library ของเครื่องที่สั่ง: เครื่องที่ล่มไปแล้วไม่มีเธรดไหนตื่นอีก
+function World:_push(owner, at: number, thread: thread, ...)
 	self._seq += 1
-	local entry = { at = at, seq = self._seq, thread = thread, args = table.pack(...) }
+	local entry = { owner = owner, at = at, seq = self._seq, thread = thread, args = table.pack(...) }
 	local queue = self._queue
 	local low, high = 1, #queue + 1
 	while low < high do
@@ -130,18 +131,18 @@ function World:_taskLibrary()
 	end
 	function task.defer(fn, ...)
 		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
-		world:_push(world.now, thread, ...)
+		world:_push(task, world.now, thread, ...)
 		return thread
 	end
 	function task.delay(seconds, fn, ...)
 		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
-		world:_push(world.now + (seconds or 0), thread, ...)
+		world:_push(task, world.now + (seconds or 0), thread, ...)
 		return thread
 	end
 	function task.wait(seconds)
 		-- ตื่นเร็วสุดคือเฟรมถัดไปเหมือน Roblox
 		local delay = math.max(seconds or 0, world:frameTime())
-		world:_push(world.now + delay, coroutine.running(), delay)
+		world:_push(task, world.now + delay, coroutine.running(), delay)
 		return coroutine.yield()
 	end
 	function task.cancel(thread)
@@ -166,7 +167,9 @@ function World:step(seconds: number)
 	while self._queue[1] and self._queue[1].at <= stop do
 		local entry = table.remove(self._queue, 1)
 		self.now = math.max(self.now, entry.at)
-		self:_resume(entry.thread, table.unpack(entry.args, 1, entry.args.n))
+		if not entry.owner.isDead then
+			self:_resume(entry.thread, table.unpack(entry.args, 1, entry.args.n))
+		end
 	end
 	self.now = stop
 end
@@ -746,6 +749,7 @@ function World.new(options)
 	self._clockDrift = 0
 	self._servers = {}
 	self._topics = {}
+	self.receipts = {} -- userId → ใบเสร็จ Robux ที่เกมยังไม่ตอบ PurchaseGranted
 	local seed = options.seed or 1
 	self._random = {
 		NextNumber = function()
@@ -951,9 +955,50 @@ function Server:join(who, options)
 	self.clients[player.UserId] = client
 	table.insert(self.online, player)
 	self.PlayerAdded:Fire(player)
+	self:_sendReceipts(client)
 	client:_boot(options)
 	world:step(options.settle or 2)
 	return client
+end
+
+-- จ่าย Robux ซื้อสินค้า; Roblox ส่งใบเสร็จที่ค้างอยู่ทุกใบให้เกมใหม่ทุกครั้งที่ซื้อหรือเข้าเกม
+function Server:buy(client, productId: number)
+	local receipts = self.world.receipts
+	local userId = client.player.UserId
+	receipts[userId] = receipts[userId] or {}
+	self.world._purchases = (self.world._purchases or 0) + 1
+	table.insert(receipts[userId], {
+		PurchaseId = `purchase-{self.world._purchases}`,
+		PlayerId = userId,
+		ProductId = productId,
+		PlaceIdWherePurchased = 1,
+		CurrencySpent = 49,
+	})
+	self:_sendReceipts(client)
+end
+
+function Server:_sendReceipts(client)
+	local pending = self.world.receipts[client.player.UserId] or {}
+	for _, receipt in table.clone(pending) do
+		self.side.task.spawn(function()
+			local decision = self.side.game:GetService("MarketplaceService").ProcessReceipt(table.clone(receipt))
+			local index = table.find(pending, receipt)
+			if decision == roblox.Enum.ProductPurchaseDecision.PurchaseGranted and index then
+				table.remove(pending, index)
+			end
+		end)
+	end
+end
+
+-- เซิร์ฟเวอร์ล่ม: ทุกเธรดหยุดทันที ไม่มีการเซฟ ไม่มี PlayerRemoving
+function Server:crash()
+	self.side.task.isDead = true
+	self.side.running = false
+	for _, client in self.clients do
+		client.side.task.isDead = true
+		client.side.running = false
+	end
+	self.clients, self.online = {}, {}
 end
 
 function Server:leave(client)
@@ -1064,6 +1109,15 @@ function Client:_boot(options)
 		end,
 	})
 	side.service("ContentProvider", { PreloadAsync = function() end })
+	side.service("MarketplaceService", {
+		GetProductInfoAsync = function(_, productId)
+			task.wait(0.2)
+			return { ProductId = productId, PriceInRobux = 49 }
+		end,
+		PromptProductPurchase = function(_, _, productId) -- ผู้เล่นในโลกนี้กดยืนยันเสมอ
+			server:buy(self, productId)
+		end,
+	})
 	side.service("Players", {
 		LocalPlayer = {
 			Name = self.player.Name,

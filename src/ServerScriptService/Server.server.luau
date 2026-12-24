@@ -29,7 +29,11 @@ local LAYERS: { { Name: string, Services: { ModuleScript } } } = {
 	},
 	{
 		Name = "Economy",
-		Services = { Services.GamePlay.Economy.ResourceService, Services.GamePlay.Economy.ExperienceService },
+		Services = {
+			Services.GamePlay.Economy.ResourceService,
+			Services.GamePlay.Economy.ExperienceService,
+			Services.GamePlay.Economy.GemService,
+		},
 	},
 }
 

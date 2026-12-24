@@ -53,6 +53,15 @@ event C2S_PLAYER_CLICK_COLLECTOR = {
     }
 }
 
+event C2S_BUY_WITH_GEMS = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Offer: enum { Crystals, Aethers, Shield },
+    }
+}
+
 event C2S_TROOP_ACTION = {
     from: Client,
     type: Reliable,
