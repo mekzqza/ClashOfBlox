@@ -272,7 +272,7 @@ local returns = {
 	C2S_TROOP_ACTION = {
 		Fire = function(Value: ({
 			["UnitEnum"]: (number),
-			["Action"]: ("Train" | "Upgrade" | "FinishNow"),
+			["Action"]: ("Train" | "Upgrade" | "FinishNow" | "Recover"),
 		}))
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 5)
@@ -286,6 +286,8 @@ local returns = {
 				bool_2 = bit32.bor(bool_2, 0b0000000000000010)
 			elseif Value["Action"] == "FinishNow" then
 				bool_2 = bit32.bor(bool_2, 0b0000000000000100)
+			elseif Value["Action"] == "Recover" then
+				bool_2 = bit32.bor(bool_2, 0b0000000000001000)
 			else
 				error("Invalid enumerator")
 			end

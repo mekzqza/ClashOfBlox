@@ -254,6 +254,8 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 				value["Action"] = "Upgrade"
 			elseif bit32.btest(bool_1, 0b0000000000000100) then
 				value["Action"] = "FinishNow"
+			elseif bit32.btest(bool_1, 0b0000000000001000) then
+				value["Action"] = "Recover"
 			end
 			if reliable_events[5] then
 				task.spawn(reliable_events[5], player, value)
@@ -510,7 +512,7 @@ local returns = {
 	C2S_TROOP_ACTION = {
 		SetCallback = function(Callback: (Player: Player, Value: ({
 			["UnitEnum"]: (number),
-			["Action"]: ("Train" | "Upgrade" | "FinishNow"),
+			["Action"]: ("Train" | "Upgrade" | "FinishNow" | "Recover"),
 		})) -> ()): () -> ()
 			reliable_events[5] = Callback
 			return function()

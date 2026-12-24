@@ -4,6 +4,7 @@ local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 
 local PLACEHOLDER_SIZE = Vector3.new(2, 4, 2)
+local HERO_SCALE = 1.5
 
 local UnitController = {}
 UnitController.__index = UnitController
@@ -133,8 +134,14 @@ function UnitController:RecycleUnit(unitModel: Model)
 end
 
 function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
-	local newUnitModel =
-		Placeholder.forLevel(self._UnitsTemplate:FindFirstChild(unitType), unitType, unitLevel, PLACEHOLDER_SIZE)
+	local unitData = UnitConfig:GetUnitData(unitType)
+	local isHero = unitData and unitData.IsHero
+	local newUnitModel = Placeholder.forLevel(
+		self._UnitsTemplate:FindFirstChild(unitType),
+		unitType,
+		unitLevel,
+		PLACEHOLDER_SIZE * (if isHero then HERO_SCALE else 1)
+	)
 	newUnitModel.Parent = self._pool_Unit_Floder
 	newUnitModel:PivotTo(CFrame.new(self._pool_Position_Floder))
 	newUnitModel:SetAttribute("UnitType", unitType)

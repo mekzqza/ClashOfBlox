@@ -22,15 +22,18 @@ export type UnitLevelData = {
 	-- เวทมนตร์
 	Heal: number?, -- HP ต่อวินาทีของทหารในวง
 	Boost: number?, -- % ดาเมจและความเร็วที่เพิ่มให้ทหารในวง
+	-- ฮีโร่
+	RecoverTime: number?, -- วินาทีที่ต้องพักหลังถูกวาง
 }
 
 -- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
 export type AnimationId = { [number]: string }
 
 export type UnitData = {
-	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้; 0 = ฝึกได้เลย
+	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้ (ฮีโร่: HeroCamp); 0 = ฝึกได้เลย
 	AnimationId: AnimationId,
 	Description: string,
+	IsHero: boolean?, -- มีตัวเดียว ไม่ต้องฝึก ไม่กินที่ ไม่หมดไป แค่ต้องพักฟื้น
 	Spell: { Radius: number, Duration: number }?, -- มี = เป็นเวทมนตร์: วงกว้างกี่ช่อง อยู่นานกี่ tick
 
 	-- นิสัยของทหารชนิดนี้ เหมือนกันทุก level (ไม่ใส่ = ไม่มี)
@@ -181,6 +184,26 @@ local Units: { [string]: UnitData } = {
 			AttackCooldown = 10,
 		},
 	},
+	["Knight"] = {
+		UnlockLevel = 2,
+		IsHero = true,
+		Description = "Hero: can join every raid, but needs a rest afterwards.",
+		AnimationId = {},
+		[1] = {
+			TrainCost = 0,
+			TrainTime = 0,
+			UpgradeCost = 500,
+			UpgradeTime = 60,
+			RecoverTime = 300,
+			MaxHp = 800,
+
+			Damage = 60,
+			WalkSpeed = 3,
+			Range = 1,
+			AttackCooldown = 10,
+		},
+	},
+
 	-- เวทมนตร์: ฝึกในคิวเดียวกับทหาร กินที่ในกองทัพ วางตรงไหนของสนามก็ได้ ใช้แล้วหมดไป
 	["Lightning"] = {
 		UnlockLevel = 2,
@@ -216,6 +239,7 @@ local GROWTH = {
 	Damage = 1.2,
 	Heal = 1.2,
 	Boost = 1.2,
+	RecoverTime = 1.3,
 }
 local MAX_LEVEL = 5
 
@@ -254,6 +278,11 @@ end
 function UnitConfig.SpellOf(unitEnum: number): { Radius: number, Duration: number }?
 	local unitData = Units[GameEnum:GetUnitTypeById(unitEnum)]
 	return if unitData then unitData.Spell else nil
+end
+
+function UnitConfig.IsHero(unitEnum: number): boolean
+	local unitData = Units[GameEnum:GetUnitTypeById(unitEnum)]
+	return unitData ~= nil and unitData.IsHero == true
 end
 
 function UnitConfig.SpaceOf(unitEnum: number): number

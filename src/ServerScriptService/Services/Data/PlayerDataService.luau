@@ -34,6 +34,7 @@ export type PlayerData = {
 	MapSkin: number,
 	Troops: { { UnitEnum: number, DoneAt: number } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
+	HeroReadyAt: { [string]: number }, -- key = ชื่อฮีโร่; พักฟื้นเสร็จเมื่อไหร่
 }
 
 -- key ซ้อนได้ เช่น "PlayerBuildings.n5"
@@ -107,6 +108,7 @@ function PlayerDataService.new()
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
 		Troops = {},
 		TroopLevels = {}, -- ชนิดที่ไม่มีในนี้ = level 1
+		HeroReadyAt = {}, -- ไม่มีในนี้ = พร้อมรบ
 	} :: PlayerData
 	self._ProfileStore = nil
 	self._Profiles = {} :: { [number]: any }
