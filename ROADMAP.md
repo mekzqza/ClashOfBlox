@@ -11,9 +11,9 @@ Updated 2026-12-24, checked against the code on `main`.
 ## Do this next: play it
 
 1. `git switch main`, `git pull`, `rojo serve`, then connect from Studio.
-2. In Studio, turn on **Game Settings > Security > Enable Studio Access to API Services**. Without it you can still play, but nothing is saved, and clans and rankings don't work.
-3. **Test tab > Local Server, 2 players > Start.**
-4. Go through this table and write down everything that looks wrong. `tests/Studio.test.luau` plays the same list (all but the phone) and it works there, so look for what a test can't notice: how it looks, sounds and feels.
+2. In Studio, turn on **File > Experience Settings > Security > Enable Studio Access to API Services**. Without it you can still play, but nothing is saved, and clans and rankings don't work.
+3. In the dropdown at the top left, choose **Server & Clients** with 2 clients, then press Play.
+4. Go through this table and write down everything that looks wrong. [TESTING.md](TESTING.md) has the full checklist and the other ways to test. `tests/Studio.test.luau` plays the same list (all but the phone) and it works there, so look for what a test can't notice: how it looks, sounds and feels.
 
 | Try this | You should see |
 |---|---|
@@ -26,7 +26,7 @@ Updated 2026-12-24, checked against the code on `main`.
 | Build a line of walls with the second player, raid them again with the first | Troops walk around it, or break through if the way around is long |
 | Make a clan with one player, join it with the other | Chat, members, **Ask for troops** and **Give** |
 | Make one clan each, start a war from both | Within half a minute, each clan can attack the other one |
-| Turn on the Device Emulator (phone) | Everything fits. One finger moves the camera or a building, two fingers zoom |
+| Turn on the Device Simulator (phone) | Everything fits. One finger moves the camera or a building, two fingers zoom |
 
 **Tips**
 - A player who was raided has a shield, so nobody finds them for a while. Their own next raid ends it.

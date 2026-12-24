@@ -1,0 +1,246 @@
+# How to test ClashOfBlox
+
+A **use case** is one thing a player wants to do, like "build a turret" or "take revenge". You test it by doing it, and comparing what happens with what should happen.
+
+## Four ways to test
+
+| | Way | What it finds | Time |
+|---|---|---|---|
+| 1 | **Play it yourself** in Studio | Things that look, sound or feel wrong | A few minutes per part |
+| 2 | **Automatic tests** | Broken rules: money, limits, saves, cheating | 15 seconds for all of them |
+| 3 | **Random players** | Bugs nobody thought of | 45 seconds for 20 games |
+| 4 | **Friends** in a private test game | Real phones, real internet, and whether it's fun | An evening |
+
+Use way 2 after every change, and way 1 for everything a player can see. Use way 3 after a big change, and way 4 before you release.
+
+## Way 1: play it yourself
+
+### Set up Studio
+
+1. Run `rojo serve` and connect from Studio.
+2. **Saves, clans and rankings** need a published game with **File > Experience Settings > Security > Enable Studio Access to API Services** turned on. Studio then uses the same saves as the real game, so when you have real players, test in a separate copy of the game.
+3. **One player:** choose **Test** in the dropdown at the top left (F5).
+4. **Two players:** choose **Server & Clients** in the same dropdown, set 2 clients, and press Play (F7). **End Session** stops it.
+5. **Phone and slow internet:** turn on **File > Beta Features > New Device Simulator** and restart Studio. The new toolbar above the 3D view lets you pick a phone, and a connection under **Network**. To pinch with a mouse, hold Alt and drag.
+
+### Jump to the situation you need
+
+Press F2 and type a command. Only admins can do this, and the list is in `src/ServerStorage/Secrets/Hooks/Admins.luau`. Add your two test players with `[-1] = true, [-2] = true`. No real player has a negative id.
+
+| You want | Type |
+|---|---|
+| Money | `setdata me Crystals 50000` (also `Aethers` or `Gems`) |
+| A higher league | `setdata me Trophies 500` |
+| No shield, so others can raid you | `setdata me ShieldUntil -100000` |
+| To see your whole save | `getdata me all` |
+| To be a new player again | `resetdata me RESET_ALL_FIELD` |
+| To watch two troops walk, during a raid | `path` |
+
+`setdata` adds to what you have, and a minus takes away.
+
+Some things take hours. Make the number smaller while you test, and change it back before you commit:
+
+| To test | Change |
+|---|---|
+| The end of a clan war | `SECONDS` to 300 and `GRACE_SECONDS` to 10 in `WarConfig.luau`. The war then takes 5 minutes |
+| The end of a shield | `SHIELD_SECONDS` in `RaidConfig.luau` |
+| New trees and rocks | `OBSTACLE_SECONDS` in `BuildingService.luau` |
+
+### The checklist
+
+Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 above). Short messages appear at the top of the screen and disappear after 3 seconds.
+
+#### 1. Starting (1 player)
+
+- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/5".
+- [ ] **1.2 Tutorial.** Do what the bar says until step 5 is done. → "Well done, you know the basics now!" The bar is gone, also next time.
+- [ ] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
+- [ ] **1.4 Game full.** Start more players than your map has bases. → The last one reads "Every base here is taken. You get the next free one". When someone leaves, they get that base.
+
+#### 2. Building (1 player)
+
+- [ ] **2.1 Buy.** Open the shop, pick the Arcane Turret, choose a free spot, confirm. → You pay 150 Crystals, one builder is busy, and after 10 seconds the turret is ready.
+- [ ] **2.2 Too expensive.** Spend your Crystals, then try to buy. → The price is red, and a click says "Not enough Crystals". You pay nothing.
+- [ ] **2.3 No room.** Confirm on top of another building. → "You can't build there". You pay nothing.
+- [ ] **2.4 Builders busy.** Start two jobs, then a third. → "All builders are busy".
+- [ ] **2.5 Limit.** Buy a second Arcane Turret with a level 1 Nexus. → "You need a level 2 Nexus first".
+- [ ] **2.6 Upgrade.** Click the Nexus and upgrade it for 1,000 Crystals. → After 2 minutes its label says "Level: 2", and the shop sells more.
+- [ ] **2.7 Finish now.** Click a building that is being upgraded, and press the "Finish now" button. → It's done at once, for 1 Gem per minute that was left.
+- [ ] **2.8 Move.** Hold a building, drag it, let go. → It stays there. On top of another building, it jumps back.
+- [ ] **2.9 Walls.** Buy a wall and confirm. → The next wall waits beside it in the same direction. Walls don't need a builder.
+- [ ] **2.10 Clear a tree.** Click a tree or rock and press "Clear". → It's gone, and you get XP and sometimes Gems.
+
+#### 3. Resources (1 player)
+
+- [ ] **3.1 Collect.** Wait 30 seconds, then click the Crystal Mine. → You get about 30 Crystals.
+- [ ] **3.2 Storage full.** Fill your Crystals to the maximum, then click the mine. → "Your Crystals storage is full". The rest stays in the mine.
+- [ ] **3.3 While you're away.** 💾 Stop, wait 2 minutes, play again, click the mine. → 100 Crystals, which is all a level 1 mine can hold.
+
+#### 4. Army (1 player)
+
+- [ ] **4.1 Train.** Open Army and press "5 Aethers" next to the Goblin. → After 2 seconds "Goblin: 1 ready", and the menu button says "Army 1/35".
+- [ ] **4.2 Army full.** Train 35 Goblins. → The train buttons turn grey.
+- [ ] **4.3 Locked.** Look at the Bomber. → "Needs Summon Altar level 2".
+- [ ] **4.4 Troop levels.** With a level 2 Nexus, build a Summon Altar, upgrade it to level 2, then upgrade the Goblin in "Troop levels". Try the Barbarian too. → The Goblin gets a timer. For the Barbarian: "Another troop is being upgraded".
+- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → First "Knight: ready", afterwards "Knight: rests for" about 5 minutes.
+
+#### 5. Raiding (2 players)
+
+- [ ] **5.1 No troops.** Press the raid button without troops. → The training window opens.
+- [ ] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
+- [ ] **5.3 Win.** Drop 10 Goblins around a new player's base. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
+- [ ] **5.4 Lose.** Drop your only Goblin close to a turret. → "Defeat" and "All troops defeated". You lose trophies if you had any.
+- [ ] **5.5 Give up.** Drop one troop and give up. → "You gave up". That troop is gone, the others are still yours.
+- [ ] **5.6 Time's up.** Raid with a single Barbarian. → After 2 minutes "Time's up". You keep the stars you have.
+- [ ] **5.7 Too close.** Tap right next to a building. → "Drop troops further away from buildings and walls". No troop is used.
+- [ ] **5.8 Walls.** Raid a base with a short line of walls, then one with a closed ring around the Nexus (20 walls). → Troops walk around the short line and break through the ring. A Bomber opens three walls at once.
+- [ ] **5.9 Quit halfway.** 💾 Stop the game in the middle of a raid, play again. → The dropped troops are gone, and it counts as a defeat.
+- [ ] **5.10 Nobody to raid.** Raid when you're the only player. → "Practice raid on your own base". No loot, but you keep your troops.
+
+#### 6. Being raided (2 players)
+
+- [ ] **6.1 The log.** Let the other player raid you. → Your raid log opens with who it was, their stars, and what you lost.
+- [ ] **6.2 Shield.** Look at the top of the log. → After 3 stars: "Shield: nobody can raid you for 11h 59m". The other player can't find you.
+- [ ] **6.3 Replay.** Press "Replay". → The same battle, with the same end.
+- [ ] **6.4 Revenge.** Press "Revenge" and drop a troop. → You raid them back. Your shield is gone, and the button turns grey.
+- [ ] **6.5 While you're away.** 💾 Leave, let someone raid you, come back. → The log opens and shows it. Test this one with friends (way 4).
+
+#### 7. Clans (2 players) 💾
+
+- [ ] **7.1 Start one.** Open Clan and type a name. → You pay 500 Crystals and you're the Leader.
+- [ ] **7.2 Name taken.** The other player types the same name. → "That name is taken". They pay nothing.
+- [ ] **7.3 Join.** The other player searches the name and presses "Join". → Both read "Player2 joined" in the chat.
+- [ ] **7.4 Chat.** Press "Hello!". → The other player reads it.
+- [ ] **7.5 Give troops.** One player presses "Ask for troops", the other presses "Give". → The troops move over. They don't need space in the camp.
+- [ ] **7.6 Ranks.** The Leader opens Members and presses "Promote". → The member is an Elder now, and can kick members but not the Leader.
+- [ ] **7.7 The Leader leaves.** Press "Leave clan". → The other player is the Leader now.
+
+You can do one clan action every 2 seconds. If you're faster, you read "One moment...".
+
+#### 8. Clan war (2 players, one clan each) 💾
+
+Make the war shorter before you start it (table above). Otherwise 8.3 takes 24 hours.
+
+- [ ] **8.1 Start.** Both leaders open War and press "Start a war". → Within half a minute both see the other clan's bases.
+- [ ] **8.2 Attack.** Press "Attack" and win. → "War attack: 3 stars for" your clan. No loot and no trophies, but the score goes up.
+- [ ] **8.3 The end.** Wait until the time is up. → "Your clan won!" The "Collect" button works once.
+
+#### 9. Gems (1 player)
+
+- [ ] **9.1 Fill a storage.** Open Gems and press a price. → The storage is full, for 1 Gem per 100.
+- [ ] **9.2 Shield.** Buy the shield for 100 Gems. → "Nobody can raid you now. Raiding someone removes the shield".
+- [ ] **9.3 Too few Gems.** Look at the shield with 50 Gems. → The button is grey.
+- [ ] **9.4 Buy Gems with Robux.** 💾 Put a product id in `GemShop.luau` and buy it. → You get the Gems once, and still have them when you come back.
+
+For 9.4, use your cheapest product first. Buying inside Studio is normally free, but no official page seems to promise it, and [one developer says they were charged](https://devforum.roblox.com/t/roblox-playtest-gamepass-subtracted-real-robux/4753185).
+
+#### 10. Phone (1 player, Device Simulator)
+
+- [ ] **10.1 Camera.** Move with one finger, pinch with two. → The camera moves and zooms.
+- [ ] **10.2 Build.** Hold a building for a moment, then drag. Then swipe quickly over a building. → The first moves the building, the second only the camera.
+- [ ] **10.3 Raid.** Tap, then swipe. → A tap drops a troop, a swipe doesn't.
+- [ ] **10.4 Windows.** Open every window on a small phone. → Nothing is cut off, and your thumb can hit every button.
+
+#### 11. When things go wrong (2 players)
+
+- [ ] **11.1 Slow internet.** Under **Network** choose "Bad Connection (3G)", press **Apply**, then raid. → The result shows the stars you saw, and the right troops are gone.
+- [ ] **11.2 No saves.** Turn off the switch from step 2 of the setup. → You can still build and raid. Clans say "The clan service is busy, try again".
+- [ ] **11.3 Quick rejoin.** Leave and join again at once. → You read "Still loading your save, this can take a minute" at worst, and then your base is there. Test this one with friends (way 4).
+- [ ] **11.4 Strangers have no commands.** Start 3 players. As Player3, who isn't an admin, press F2 and type `setdata me Gems 100`. → The command is refused, and Player3 still has 50 Gems.
+
+## Way 2: automatic tests
+
+They run the real server and the real screens, only without Studio:
+
+```bash
+lune run tests/run                  # all of them
+lune run tests/Home.test.luau       # one file
+```
+
+| Use cases | Tested in |
+|---|---|
+| 1 Starting | `Home`, `Tutorial`, `Saves` |
+| 2, 3 Building, resources | `Home`, `BuildingService` |
+| 4 Army | `Army`, `TroopService` |
+| 5 Raiding | `Raids`, `BattleService`, `Simulation` |
+| 6 Being raided | `Defence` |
+| 7, 8 Clans and wars | `Clans`, `Wars` |
+| 9 Gems | `GemShop` |
+| 10 Phone | `Controls` |
+| 11 When things go wrong | `Raids`, `Saves`, `Monkey` |
+| All of it in one go | `Studio` |
+
+**Cheating** can only be tested this way, because normal buttons can't cheat. In a test, `me:forge(...)` sends any message a cheater could send, like "place a turret for free".
+
+### Write your own
+
+Every use case has three parts: **given** (the start), **when** (what the player does) and **then** (what must be true). Save this as `tests/MyFirst.test.luau`:
+
+```lua
+--!nonstrict
+local process = require("@lune/process")
+local testkit = require("./testkit")
+local World = require("./world")
+
+testkit.test("a turret you can't afford is refused", function()
+	-- Given: a player with 100 Crystals
+	local me, world = World.solo({ Crystals = 100 })
+
+	-- When: they place an Arcane Turret, which costs 150
+	me:place("ArcaneTurret", 2, 2)
+	world:step(1)
+
+	-- Then: they are told why, nothing is paid and nothing is built
+	testkit.ok(me:sees("Not enough Crystals"))
+	testkit.eq(me:data().Crystals, 100)
+	testkit.eq(me:buildingModel("n5"), nil)
+	world:check()
+end)
+
+process.exit(testkit.run())
+```
+
+Run it with `lune run tests/MyFirst.test.luau`. Then change 100 to 150 and run it again. It must fail now. **A test that can't fail tells you nothing.**
+
+| Part | Useful functions |
+|---|---|
+| Given | `World.solo({ Gems = 5 })`, `me:give("Troops", World.army(10))` (10 Goblins), `world:rival(9, { ... })` (someone to raid) |
+| When | `me:press("Army")`, `me:pressRow("Goblin", "Upgrade")`, `me:place(...)`, `me:clickBuilding("n2")`, `me:search()`, `me:deploy(1, 5, 5)` (a Goblin at cell 5, 5), `world:step(60)` (a minute later) |
+| Then | `me:sees("text")` (on the screen), `me:data()` (the save), `testkit.eq(a, b)`, `world:check()` (no errors anywhere) |
+
+Lost? `print(table.concat(me:texts(), " | "))` prints everything on the player's screen. `tests/README.md` has more.
+
+## Way 3: random players
+
+Three players press random buttons, and one of them cheats. Servers crash and the internet is slow. After every round the test checks that the screens and the server still agree:
+
+```bash
+lune run tests/Monkey.test.luau 100 119
+```
+
+Each number is a different game, and the same number always plays the same game. If game 107 fails, run `lune run tests/Monkey.test.luau 107 107` until you understand why.
+
+## Way 4: friends
+
+1. Publish a second game that only your friends can open, so testing never touches real saves.
+2. Give them the game and say nothing. Watch where they stop or ask something. That's where the game is unclear.
+3. Afterwards ask: What did you want to do next? What was annoying? Would you play again tomorrow?
+
+## When a use case fails
+
+Write down: its number, what you did, what you expected, what you saw, and the red and yellow lines from the Output window.
+
+Then, in this order:
+
+1. Write an automatic test that fails in the same way.
+2. Fix the code until the test passes.
+3. Keep the test. If the bug ever comes back, you'll know in 15 seconds.
+
+## Practice: two real bugs for you
+
+These two turned up while this guide was written, and were left in for you. They only show a wrong number, so nothing is damaged.
+
+1. **"-0 trophies".** Raid someone when you have 0 trophies, drop one troop and give up. The result window says "-0 trophies". The number comes from `RaidConfig.Reward`. In Luau `-0 == 0` is true, but they print differently. What should the player read here?
+2. **Trophies you never had.** Let someone win against a new player. The raid log says "-30 trophies", but the player had 0 and lost none. The log entry is made in `Mail.Raid` in `Mail.luau`. What did the save really lose?
+
+For each one: see it in the game, write the test, watch it fail, fix it, watch it pass.

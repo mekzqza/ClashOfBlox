@@ -21,7 +21,7 @@ exit code = 0 เมื่อผ่านหมด, ≠ 0 เมื่อมี�
 | `testkit.luau` | assertion จิ๋ว (`eq`, `ok`, `isNil`, `notNil`, `throws`) + ตัวรัน |
 | `run.luau` | ค้นหาและรันไฟล์ `*.test.luau` ทุกไฟล์พร้อมกัน (แต่ละไฟล์เป็น subprocess) |
 | `*.test.luau` | ไฟล์เทส |
-| `Studio.test.luau` | เล่นตามตาราง "play it" ใน `ROADMAP.md`: ผู้เล่นจำลองสองคนแบบ Local Server ใน Studio |
+| `Studio.test.luau` | เล่นตามตาราง "play it" ใน `ROADMAP.md`: ผู้เล่นจำลองสองคนแบบ Server & Clients ใน Studio |
 | `Monkey.test.luau` | ผู้เล่นสามคนกดมั่ว (คนหนึ่งโกง) เซิร์ฟเวอร์ล่ม เน็ตช้า แล้วเช็คว่าจอกับ server ยังตรงกัน |
 | `Commands.test.luau` | คำสั่งทุกตัวในแถบ Cmdr (F2) ยังทำงาน |
 
