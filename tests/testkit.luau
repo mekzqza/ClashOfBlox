@@ -18,6 +18,8 @@ end
 
 -- ── assertions ───────────────────────────────────────────────────
 function testkit.eq(actual: any, expected: any, msg: string?)
+	-- == ของตารางเทียบว่าเป็นตารางใบเดียวกันไหม ไม่ได้เทียบของข้างใน: เทียบเป็นข้อความหรือจำนวนแทน
+	assert(type(expected) ~= "table", "eq ใช้กับตารางไม่ได้")
 	if actual ~= expected then
 		error(
 			`{msg or "ค่าไม่ตรงกัน"} (expected '{tostring(expected)}', got '{tostring(actual)}')`,

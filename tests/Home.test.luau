@@ -87,6 +87,37 @@ test("new player gets the starting base, money, and some trees to clear", functi
 	eq(count(me:search().Buildings), 4, "no trees in raids")
 end)
 
+test("the name label follows the selected building: built, upgraded, cleared", function()
+	local me, world = World.solo({
+		Crystals = 2000,
+		Aethers = 2000,
+		PlayerBuildings = { n1 = { 23, 20, 1, 2, 0, 0 }, tree = { 5, 20, 4, 1, 0, 0 } },
+	})
+	local frame = me.gui.MainDisPlay.MainInfoFrame
+	local bill = me.gui.BuildingData
+	local function shows(text: string)
+		eq(frame.BuildingInfo.BuildingLevel.Text, text)
+		eq(bill.MainFrame.BuildingLevel.Text, text)
+		ok(bill.Adornee:IsDescendantOf(me:buildingModel("n5")), "the label hangs on the model that is there now")
+	end
+	me:place("ArcaneTurret", 2, 2)
+	world:step(1)
+	me:clickBuilding("n5")
+	shows("Under construction")
+	world:step(12)
+	shows("Level: 1")
+	me:pressRow("Arcane Turret, level 1", "Upgrade")
+	world:step(45)
+	shows("Level: 2")
+
+	me:clickBuilding("tree")
+	ok(frame.Visible and bill.MainFrame.Visible)
+	me:pressRow("Clear it for XP", "Clear")
+	world:step(1)
+	eq(frame.Visible or bill.MainFrame.Visible, false)
+	world:check()
+end)
+
 test("placing charges the right resource once, finishes, and is live in a raid", function()
 	local me, world = World.solo(RICH)
 	me:place("ArcaneTurret", 2, 2)

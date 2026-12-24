@@ -47,6 +47,7 @@ function BuildingVisualize.new()
 	self._BuildingDataBill = nil
 
 	self._currentBuildingId = nil
+	self._shownId = nil :: string? -- ตึกที่ป้ายชื่อกำลังบอกอยู่
 	self._connInputBegan = nil
 	self._connInputChanged = nil
 	self._connInputEnded = nil
@@ -176,6 +177,13 @@ function BuildingVisualize:_buildingInfo(buildingId: string?)
 	buildingName.Text = GameEnum.Display(GameEnum:GetBuildingTypeById(buildingCache.BuildingEnum))
 end
 
+-- nil = ซ่อนป้ายชื่อ
+function BuildingVisualize:_show(buildingId: any)
+	self._shownId = buildingId
+	self:_buildingInfo(buildingId)
+	self:_updateBuildingDataBill(buildingId)
+end
+
 function BuildingVisualize:_raycastFromInput(input: InputObject): RaycastResult?
 	local filter: { Instance } = {}
 	local character = Player.Character
@@ -300,8 +308,7 @@ function BuildingVisualize:_bindInput()
 
 		local raycastResult = self:_raycastFromInput(input)
 		local buildId = raycastResult and self:_resolveBuildingId(raycastResult.Instance)
-		self:_buildingInfo(buildId)
-		self:_updateBuildingDataBill(buildId)
+		self:_show(buildId)
 		self:_updateBuildingDataBillVisibility(buildId)
 		if not buildId then
 			EventBus:Emit(Events.LOCAL_MOVE_BUILDING, nil) -- คลิกไม่โดนไร
@@ -354,7 +361,21 @@ end
 function BuildingVisualize:Start()
 	self:_bindInput()
 
+	-- สร้างเสร็จ อัปเกรดเสร็จ หรือถูกเคลียร์ระหว่างที่เลือกอยู่
+	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
+		local shownId: any = self._shownId
+		if not shownId or not string.find(change.Key, "^PlayerBuildings") then
+			return
+		end
+		task.defer(function() -- ให้ BuildingController เปลี่ยนโมเดลก่อน
+			if self._shownId == shownId then
+				self:_show(if self._BuildingStore:GetBuildingData(shownId) then shownId else nil)
+			end
+		end)
+	end)
+
 	EventBus:On(Events.LOCAL_MODE_CHANGED, function(mode)
+		self:_show(nil)
 		if mode ~= "OwnHome" then
 			self:_cancelPress()
 			self:_stopConnections()

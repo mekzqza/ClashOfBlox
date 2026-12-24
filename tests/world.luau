@@ -515,6 +515,12 @@ end
 function World:_dataStoreService(task)
 	local world = self
 	-- world.ds = "down" → ทุกคำขอ error, "hang" → ไม่ตอบเลย
+	-- "unpublished" → เทสใน Studio ก่อนเผยแพร่เกม: ขอตัว DataStore ก็ error แล้ว
+	local function open()
+		if world.ds == "unpublished" then
+			error("You must publish this place to the web to access DataStore.")
+		end
+	end
 	local function request()
 		world.requests += 1
 		if world.ds == "hang" then
@@ -532,6 +538,7 @@ function World:_dataStoreService(task)
 
 	local service = {}
 	function service.GetDataStore(_, name)
+		open()
 		local data = bucket("", name)
 		local store = {}
 		local info = {
@@ -565,6 +572,7 @@ function World:_dataStoreService(task)
 		return store
 	end
 	function service.GetOrderedDataStore(_, name)
+		open()
 		local data = bucket("ordered:", name)
 		local store = {}
 		function store:SetAsync(key, value)
@@ -700,7 +708,7 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 		Heartbeat = heartbeat,
 		RenderStepped = heartbeat,
 		IsStudio = function()
-			return false
+			return world.studio == true
 		end,
 		IsServer = function()
 			return isServer
@@ -755,6 +763,7 @@ function World.new(options)
 	self.latency = options.latency or 0.05 -- วินาทีต่อเที่ยว
 	self.frame = options.frame or 1 / 30 -- วินาทีต่อเฟรม หรือฟังก์ชันที่คืนค่านั้น
 	self.storeDelay = options.storeDelay or 0.1
+	self.studio = options.studio -- true = กด Play ใน Studio: ProfileService เช็คว่าใช้ DataStore ได้ไหม และโหลดโฟลเดอร์ Dev
 	self.clockCost = 0 -- วินาทีที่ os.clock ของ server เดินเองทุกครั้งที่ถูกอ่าน (จำลองเครื่องช้า)
 	self._clockDrift = 0
 	self._servers = {}

@@ -283,7 +283,7 @@ test("revenge pressed twice on a slow connection: the fight that started is the 
 	bob:press("Btn", "GiveUpframe")
 	world:step(3)
 	eq(#bob:data().Troops, army - 1)
-	eq(server:service("PlayerDataService"):Get(bob.player, "Troops"), bob:data().Troops)
+	eq(#bob:controller("PlayerDataController"):Get("Troops"), army - 1, "the screen shows the same")
 	world:check()
 end)
 
