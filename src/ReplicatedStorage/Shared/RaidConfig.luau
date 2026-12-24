@@ -33,6 +33,7 @@ export type Target = {
 	Win: number, -- ถ้วยที่ได้เมื่อได้ครบ 3 ดาว
 	Lose: number, -- ถ้วยที่เสียเมื่อไม่ได้สักดาว
 	Loot: { [string]: Bag }, -- key = id ตึก: พังหลังไหนได้ของในหลังนั้น
+	RevengeId: string?, -- แก้แค้นรายการไหนใน RaidLog
 }
 
 -- league ของถ้วยเท่านี้ และ league ถัดไป (nil = สูงสุดแล้ว)

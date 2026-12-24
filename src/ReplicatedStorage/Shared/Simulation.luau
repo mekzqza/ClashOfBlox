@@ -43,6 +43,8 @@ export type BuildingState = {
 
 export type UnitState = {
 	UnitId: string,
+	UnitEnum: number,
+	UnitLevel: number,
 	MaxHp: number,
 	Hp: number,
 	Damage: number,
@@ -120,6 +122,10 @@ Simulation.EVENT = {
 	Building_Attack = 4, -- BuildingId ยิงใส่ UnitId
 }
 
+-- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
+-- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
+Simulation.VERSION = 1
+
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
 
@@ -187,6 +193,8 @@ function Simulation.RegisterUnit(
 	end
 	return {
 		UnitId = unitId,
+		UnitEnum = unitEnum,
+		UnitLevel = unitLevel,
 		MaxHp = unitData.MaxHp,
 		Hp = unitData.MaxHp,
 		Damage = unitData.Damage,
@@ -500,8 +508,13 @@ end
 -- loop เรียก stepTick ตั้งแต่เริ่ม จนจบ → ผลการรบ (deployments ต้องเรียงตาม Tick)
 -- ผู้เรียกตั้ง state.TroopsLeft = จำนวนทหารทั้งกองทัพมาก่อน
 -- ถึง endTick แล้วยังไม่จบเอง = ผู้เล่นกดยอมแพ้ตรงนั้น
--- afterTick ให้ server พักระหว่าง tick ได้ (sim เองไม่ yield)
-function Simulation.runMathc(state: State, deployments: { Deployment }, endTick: number, afterTick: (() -> ())?): Result
+-- afterTick ให้ผู้เรียกพักหรือวาดภาพระหว่าง tick ได้ (sim เองไม่ yield)
+function Simulation.runMathc(
+	state: State,
+	deployments: { Deployment },
+	endTick: number,
+	afterTick: ((events: { SimEvent }) -> ())?
+): Result
 	local nextDeploy = 1
 	while true do
 		while nextDeploy <= #deployments and deployments[nextDeploy].Tick <= state.Tick do
@@ -519,13 +532,13 @@ function Simulation.runMathc(state: State, deployments: { Deployment }, endTick:
 		if state.Tick >= endTick then
 			return Simulation.GetResult(state, "GiveUp")
 		end
-		Simulation.stepTick(state)
+		local _, events = Simulation.stepTick(state)
+		if afterTick then
+			afterTick(events)
+		end
 		local reason: EndReason? = Simulation.GetEndReason(state)
 		if reason then
 			return Simulation.GetResult(state, reason)
-		end
-		if afterTick then
-			afterTick()
 		end
 	end
 end

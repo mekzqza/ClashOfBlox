@@ -34,6 +34,8 @@ local names = {
 	"LOCAL_DEPLOY_UNIT",
 	"LOCAL_RAID_FOUND", -- ฐานคู่ต่อสู้มาแล้วและเรายังรออยู่; ข้อมูลเดียวกับ S2C_FOUND_RAID_TARGET
 	"LOCAL_RAID_ENDED",
+	"C2S_RAID_LOG_ACTION", -- ดูย้อนหลัง หรือแก้แค้น รายการใน RaidLog
+	"S2C_REPLAY", -- { Replay } ดู BattleService
 	"C2S_REQUEST_LEADERBOARD",
 	"S2C_LEADERBOARD", -- { Entries = { { UserId, Name, Trophies } } }
 

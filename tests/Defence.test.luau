@@ -163,6 +163,118 @@ test("raids waiting in the mailbox count for the next raider: less loot, shield"
 	world:check()
 end)
 
+-- เจ้าของฐานโดน me ตีตอนออฟไลน์ แล้วเข้าเกมมาดู
+local function robbedOwner(world)
+	world:rival(8, rich({ Troops = World.army(5) }))
+	local server = world:server()
+	local me = thief(world, server)
+	local ended = me:record("LOCAL_RAID_ENDED")
+	raid(me)
+	local bob = world:server():join({ UserId = 8, Name = "Bob" })
+	world:step(20)
+	ok(bob:sees("Me raided you"))
+	return bob, me, ended[1]
+end
+
+test("replay: the owner sees the same fight, nothing is sent, and they come home", function()
+	local world = World.new()
+	local bob = robbedOwner(world)
+	eq(bob:controller("PlayerDataController"):Get("_Replays"), nil, "the big part stays on the server")
+	local save = World.copy(bob:data())
+	local battle = bob:controller("BattleController")
+	bob:pressRow("Me raided you", "Replay")
+	world:step(1)
+	ok(bob:sees("Replay: 0/3 stars"))
+	eq(bob:sees("Me raided you"), nil, "windows are closed")
+	bob:tap(40, 40) -- ไม่มีการ์ดทหาร แตะสนามแล้วต้องไม่มีอะไรเกิดขึ้น
+	local result, units = nil, 0
+	for _ = 1, 2400 do
+		if not battle:IsAway() then
+			break
+		end
+		result = battle:GetResult()
+		units = #battle._state.Units
+		world:step(0.05)
+	end
+	eq(battle:IsAway(), false)
+	eq(result.Stars, 3, "the last picture stays for a moment")
+	eq(units, 10)
+	world:step(1)
+	eq(bob:sees("Victory"), nil)
+	eq(bob:match(), nil)
+	eq(#bob:data().Troops, #save.Troops)
+	eq(bob:data().Trophies, save.Trophies)
+	eq(next(battle._unitModels), nil)
+
+	bob:press("Raid log", "Menu")
+	bob:pressRow("Me raided you", "Replay")
+	world:step(1)
+	bob:press("Leave")
+	world:step(1)
+	eq(battle:IsAway(), false)
+	world:check()
+end)
+
+test("a replay from an older version of the rules cannot be started", function()
+	local world = World.new()
+	local bob = robbedOwner(world)
+	local log = World.copy(bob:data().RaidLog)
+	log[1].Version = 0
+	bob:give("RaidLog", log)
+	world:step(1)
+	bob:pressRow("Me raided you", "Replay")
+	world:step(1)
+	eq(bob:controller("BattleController"):IsAway(), false)
+	world:check()
+end)
+
+test("revenge: against the raider, once, not while they have a shield", function()
+	local world = World.new()
+	local bob, me = robbedOwner(world)
+	me:give("ShieldUntil", world.now + NOW + 100)
+	me.server:leave(me)
+	world:step(10)
+	bob:pressRow("Me raided you", "Revenge")
+	world:step(1)
+	ok(bob:sees("Me has a shield right now"))
+	eq(bob:controller("BattleController"):IsAway(), false, "still at home")
+	ok(bob:sees("Me raided you"))
+
+	world:step(120)
+	bob:pressRow("Me raided you", "Revenge")
+	world:step(4)
+	eq(bob:match().Target.UserId, 7)
+	ok(bob:sees("To steal:"))
+	eq(bob:data().RaidLog[1].IsAvenged, nil, "looking is free")
+	bob:deploy(1, 40, 40)
+	world:step(1)
+	eq(bob:data().RaidLog[1].IsAvenged, true)
+	eq(bob:data().ShieldUntil, 0)
+	bob:press("Btn", "GiveUpframe")
+	world:step(3)
+
+	bob:press("Raid log", "Menu")
+	bob:pressRow("Me raided you", "Revenge")
+	world:step(4)
+	eq(bob:controller("BattleController"):IsAway(), false, "only once")
+	world:check()
+end)
+
+test("no troops: revenge tells the player to train first; forged ids do nothing", function()
+	local world = World.new()
+	local bob = robbedOwner(world)
+	bob:give("Troops", {})
+	world:step(1)
+	bob:pressRow("Me raided you", "Revenge")
+	world:step(1)
+	ok(bob:sees("Train some troops first"))
+	bob:forge("C2S_RAID_LOG_ACTION", { Id = "nope", Action = "Replay" })
+	bob:forge("C2S_RAID_LOG_ACTION", { Id = "nope", Action = "Revenge" })
+	world:step(3)
+	eq(bob:match(), nil)
+	world:check()
+end)
+
 test("ten raids at most in the log, newest first", function()
 	local me, world, server = World.solo({ Crystals = 500 })
 	for index = 1, 12 do

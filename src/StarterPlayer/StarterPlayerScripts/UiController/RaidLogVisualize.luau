@@ -1,7 +1,9 @@
 --!strict
 -- ใครมาตีฐานเราบ้าง และโล่เหลือเท่าไหร่; มีรายการใหม่ระหว่างที่อยู่บ้าน = เปิดให้ดูเลย
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Army = require(ReplicatedStorage.Shared.Army)
 local Events = require(ReplicatedStorage.Shared.Events)
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
@@ -40,12 +42,37 @@ function RaidLogVisualize:_rows(): { Ui.Row }
 				.. `\n{if isWon then "Lost" else "You held! Lost"} {Ui.number(entry.Stolen.Crystals)} Crystals, {Ui.number(
 					entry.Stolen.Aethers
 				)} Aethers, {if entry.Trophies > 0 then "+" else ""}{entry.Trophies} trophies`,
+			Buttons = {
+				{
+					Text = "Replay",
+					Enabled = entry.Version == Simulation.VERSION, -- กติกาเปลี่ยนไปแล้ว เล่นซ้ำจะไม่เหมือนเดิม
+					OnClick = function()
+						EventBus:Emit(Events.C2S_RAID_LOG_ACTION, { Id = entry.Id, Action = "Replay" })
+					end,
+				},
+				{
+					Text = "Revenge",
+					Enabled = not entry.IsAvenged,
+					OnClick = function()
+						self:_revenge(entry.Id)
+					end,
+				},
+			},
 		})
 	end
 	if #log == 0 then
 		table.insert(rows, { Text = "Nobody has raided you yet." })
 	end
 	return rows
+end
+
+function RaidLogVisualize:_revenge(id: string)
+	local troops = self._PlayerDataController:Get("Troops") or {} :: any
+	if not next(Army.CountReady(troops, workspace:GetServerTimeNow())) then
+		Ui.toast("Train some troops first")
+		return
+	end
+	EventBus:Emit(Events.C2S_RAID_LOG_ACTION, { Id = id, Action = "Revenge" })
 end
 
 function RaidLogVisualize:Start()

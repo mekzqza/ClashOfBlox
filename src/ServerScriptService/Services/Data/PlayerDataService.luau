@@ -26,6 +26,7 @@ export type PlayerData = {
 	Name: string, -- ชื่อล่าสุด ให้คนอื่นเห็นแม้เจ้าของออฟไลน์
 	Trophies: number,
 	ShieldUntil: number, -- ใครก็ตีไม่ได้จนถึงเวลานี้
+	_Replays: { [string]: any }, -- key = Id ใน RaidLog
 	RaidLog: { any }, -- ใครมาตีเราบ้าง ล่าสุดอยู่หน้า ดู Mail.Raid
 	Level: number,
 	Experience: number, -- ที่สะสมได้ใน Level ปัจจุบัน
@@ -99,6 +100,7 @@ function PlayerDataService.new()
 		Trophies = 0,
 		ShieldUntil = 0,
 		RaidLog = {},
+		_Replays = {},
 		Level = 1,
 		Experience = 0,
 		ObstacleAt = 0, -- เวลาที่ต้นไม้/หินงอกล่าสุด; 0 = ยังไม่เคย จะได้มาครบชุดทันที

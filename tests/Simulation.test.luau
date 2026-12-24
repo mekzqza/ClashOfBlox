@@ -12,7 +12,10 @@ local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG = 1, 2, 4, 7, 10, 16
 local GOBLIN = 1 -- Hp 100
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
+local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
+local UnitConfig = Harness.new():require("ReplicatedStorage.Shared.UnitConfig")
 local EVENT = Simulation.EVENT
+local FULL_TIME = Simulation.MATCH_TICKS
 
 local function building(id: string, enum: number, x: number, z: number): any
 	local b = Simulation.RegisterBuilding(id, x, z, enum, 1, 0, 0)
@@ -399,5 +402,59 @@ testkit.test(
 		testkit.eq(new.Hp, 400)
 	end
 )
+
+-- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
+testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
+	local GOLDEN = "v1: tick 1091, AllDestroyed, 100%, 450988"
+
+	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
+	local buildings, deployments = {}, {}
+	for enum = 1, 60 do
+		for _, level in { 1, 5 } do
+			local index = #buildings
+			local found = BuildingConfig:GetBuildingDataByEnum(enum, level)
+				and Simulation.RegisterBuilding(
+					`{enum}_{level}`,
+					5 + index % 7 * 6,
+					5 + index // 7 * 6,
+					enum,
+					level,
+					0,
+					0
+				)
+			if found then
+				table.insert(buildings, found)
+			end
+		end
+	end
+	for index, enum in UnitConfig.ALL do
+		for _, level in { 1, 5 } do
+			for copy = 1, 4 do
+				table.insert(deployments, {
+					Tick = index * 10,
+					UnitEnum = enum,
+					UnitLevel = level,
+					Position = { GridX = copy * 11, GridZ = level },
+				})
+			end
+		end
+	end
+
+	local state = Simulation.NewState(buildings)
+	state.TroopsLeft = #deployments
+	local hash = 0
+	local result = Simulation.runMathc(state, deployments, FULL_TIME, function(events)
+		for _, unit in state.Units do
+			hash = (hash * 31 + unit.Hp * 7 + unit.Position.GridX * 3 + unit.Position.GridZ) % 1000003
+		end
+		hash = (hash * 31 + #events) % 1000003
+	end)
+	local fight = `v{Simulation.VERSION}: tick {state.Tick}, {result.Reason}, {result.DestroyedPercent}%, {hash}`
+	testkit.eq(
+		fight,
+		GOLDEN,
+		"การรบเดิมให้ผลไม่เหมือนเดิม: บวก Simulation.VERSION แล้วแก้ GOLDEN ให้ตรง"
+	)
+end)
 
 process.exit(testkit.run())

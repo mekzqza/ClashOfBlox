@@ -63,6 +63,16 @@ event C2S_TROOP_ACTION = {
     }
 }
 
+event C2S_RAID_LOG_ACTION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Id: string.utf8(..40),
+        Action: enum { Replay, Revenge },
+    }
+}
+
 event C2S_REQUEST_LEADERBOARD = {
     from: Client,
     type: Reliable,

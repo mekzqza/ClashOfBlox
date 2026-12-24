@@ -32,6 +32,19 @@ function RaidHudVisualize:_row(): Ui.Row?
 	end
 	local target: RaidConfig.Target? = raid.Target
 	local result: Simulation.Result? = battle:GetResult()
+	if result and raid.Replay then
+		return {
+			Text = `Replay: {result.Stars}/3 stars, {result.DestroyedPercent}% destroyed`,
+			Buttons = {
+				{
+					Text = "Leave",
+					OnClick = function()
+						battle:GiveUp()
+					end,
+				},
+			},
+		}
+	end
 	if result then
 		local text =
 			`{Ui.time(battle:GetSecondsLeft())} left, {result.Stars}/3 stars, {result.DestroyedPercent}% destroyed`
