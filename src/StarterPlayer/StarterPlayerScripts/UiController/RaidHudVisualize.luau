@@ -48,7 +48,7 @@ function RaidHudVisualize:_row(): Ui.Row?
 	if result then
 		local text =
 			`{Ui.time(battle:GetSecondsLeft())} left, {result.Stars}/3 stars, {result.DestroyedPercent}% destroyed`
-		if target then
+		if target and not target.War then
 			local stolen = RaidConfig.Sum(target.Loot, result.Destroyed)
 			text ..= `\nStolen: {Ui.number(stolen.Crystals)} Crystals, {Ui.number(stolen.Aethers)} Aethers`
 		end
@@ -56,6 +56,19 @@ function RaidHudVisualize:_row(): Ui.Row?
 	end
 	if not target then
 		return { Text = "Practice raid on your own base.\nNothing to win, nothing to lose." }
+	end
+	if target.War then
+		return {
+			Text = `War attack on {target.Name}, level {target.Level}\nWin stars for {target.War.ClanId}!`,
+			Buttons = {
+				{
+					Text = "Leave",
+					OnClick = function()
+						battle:GiveUp()
+					end,
+				},
+			},
+		}
 	end
 	local loot = RaidConfig.Sum(target.Loot)
 	return {

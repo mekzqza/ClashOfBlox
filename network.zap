@@ -125,6 +125,16 @@ event C2S_CLAN_ACTION = {
     }
 }
 
+event C2S_WAR_ACTION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Action: enum { Show, Start, Attack, Collect },
+        UserId: f64?,
+    }
+}
+
 -- ── server → ผู้เล่น ─────────────────────────────────────────────
 -- Events.S2C_* ทุกตัวใช้ช่องนี้ร่วมกัน เพิ่มข้อความใหม่จึงไม่ต้องแก้ไฟล์นี้
 

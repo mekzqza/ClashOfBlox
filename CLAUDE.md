@@ -49,7 +49,8 @@ Both server and client follow the same **Init → Start** two-phase lifecycle wi
 ```
 Layer 1 (Core):     CmdrService, ServerNetWorkHandler
 Layer 2 (Data):     PlayerDataService, FirstLoadService
-Layer 3 (GamePlay): BattleService, RaidService, TroopService, GridService, BuildingService
+Layer 3 (GamePlay): BattleService, RaidService, TroopService, TrophyService, GridService, BuildingService,
+                    ClanService, WarService
 Layer 4 (Economy):  ResourceService, ExperienceService
 ```
 
@@ -151,6 +152,13 @@ Ui.menuButton(1, "Army", window.Toggle)
 - A trap is a defence with the category `Trap`: attackers cannot see it, it fires once, and it is not part of the no-drop zone (that would give it away).
 - Everything that stands in the way costs 12 extra steps. A troop walks around it, or breaks it when the way around is longer. Walls, traps and obstacles give no stars.
 - Troops cannot be dropped within 2 cells of a building or wall.
+
+### Clans
+
+- `ClanService` owns every clan: one DataStore key per clan, and the key is the clan's name. Change a clan only with `ClanService:Change(clanId, function(clan) ... end)`. Return a text from the function to cancel and say why. The function can run more than once, so never pay or send anything inside it.
+- A new button on the clan page is a name in the `enum` of `C2S_CLAN_ACTION` and a function with the same name in `Actions`.
+- To change the save of someone who may be offline or on another server, send a letter: `PlayerDataService:SendMail(userId, { Kind = "Gift", ... })`. A new kind of letter is a new function in `Mail.luau`.
+- `WarService` pairs clans in one shared list and keeps one record per war. The numbers are in `WarConfig.luau`. A war attack is a normal raid whose `Target` has a `War` field: nothing to steal, no trophies.
 
 ## Key Conventions
 

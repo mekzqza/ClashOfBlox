@@ -603,8 +603,8 @@ end
 
 function BattleController:Start()
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
-		-- แก้แค้น: ยังอยู่บ้านจนกว่า server จะตกลง
-		if data.Target and data.Target.RevengeId then
+		-- แก้แค้นหรือสงคราม: ยังอยู่บ้านจนกว่า server จะตกลง
+		if data.Target and (data.Target.RevengeId or data.Target.War) then
 			self:_leaveHome()
 		end
 		if self._isAway and not self._raid then
