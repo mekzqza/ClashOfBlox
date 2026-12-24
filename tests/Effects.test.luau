@@ -475,6 +475,25 @@ test(
 	end
 )
 
+test(
+	"หน้าตาเปลี่ยนทุก 3 level: โมเดล 1 ใช้ถึง level 3 โมเดล 4 ใช้ต่อจากนั้น",
+	function()
+		local me = World.solo()
+		local Placeholder = me.side.h:require("ReplicatedStorage.Utils.Placeholder")
+		local folder = roblox.Instance.new("Folder")
+		for _, name in { "1", "4" } do
+			local model = roblox.Instance.new("Model")
+			model.Name = name
+			model.Parent = folder
+		end
+		for level = 1, 6 do
+			local model = Placeholder.forLevel(folder, "Tower", level, Vector3.one)
+			eq(model.Name, if level < 4 then "1" else "4", `level {level}`)
+		end
+		eq(Placeholder.forLevel(nil, "Tower", 4, Vector3.one).Name, "Tower", "no model at all: a box with a name")
+	end
+)
+
 -- ── ที่บ้าน ──────────────────────────────────────────────────────
 test(
 	"ฮีโร่เดินเล่นรอบค่าย ไม่เหยียบตึกหรือกำแพง ตามค่ายไป และไม่อยู่บ้านตอนเราไปบุก",
