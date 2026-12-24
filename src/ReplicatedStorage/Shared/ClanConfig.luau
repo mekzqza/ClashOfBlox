@@ -15,6 +15,8 @@ export type Clan = {
 	Members: { [string]: Member }, -- key = tostring(UserId); ไม่มีใครเลย = คลันนี้เลิกไปแล้ว
 	Log: { LogEntry }, -- แชทและเหตุการณ์ ล่าสุดอยู่หน้า
 	Requests: { [string]: { At: number, Space: number } }, -- ใครขอทหารเมื่อไหร่ และยังรับได้อีกกี่ที่
+	Wins: number, -- ชนะสงครามกี่ครั้ง
+	WarNews: string, -- ข่าวสงครามล่าสุดที่ประกาศในแชทไปแล้ว ดู WarService
 }
 
 local RANK: { [Role]: number } = { Member = 1, Elder = 2, Leader = 3 }
@@ -41,6 +43,15 @@ local ClanConfig = {
 		"See you later!",
 	},
 }
+
+-- ข้อความเดิมซ้ำติดกันเหลือบรรทัดเดียว
+function ClanConfig.AddLog(clan: Clan, text: string)
+	if clan.Log[1] and clan.Log[1].Text == text then
+		table.remove(clan.Log, 1)
+	end
+	table.insert(clan.Log, 1, { Time = os.time(), Text = text })
+	clan.Log[ClanConfig.LOG_SIZE + 1] = nil
+end
 
 -- คนที่ตำแหน่งสูงกว่าเท่านั้นที่จัดการอีกคนได้
 function ClanConfig.IsAbove(role: Role, other: Role): boolean

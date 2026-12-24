@@ -1,5 +1,5 @@
 --!strict
--- หน้าต่างคลัน: ยังไม่มีคลัน = หาและสร้าง, มีแล้ว = แชท ขอทหาร และรายชื่อสมาชิก
+-- หน้าต่างคลัน: ยังไม่มีคลัน = หาและสร้าง, มีแล้ว = แชท ขอทหาร สงคราม และรายชื่อสมาชิก
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Army = require(ReplicatedStorage.Shared.Army)
@@ -7,6 +7,7 @@ local ClanConfig = require(ReplicatedStorage.Shared.ClanConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
+local WarConfig = require(ReplicatedStorage.Shared.WarConfig)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
@@ -21,6 +22,8 @@ function ClanVisualize.new()
 	self._entries = {} :: { { Name: string, Members: number, Trophies: number } }
 	self._tab = "Chat"
 	self._givingTo = nil :: string? -- กำลังเลือกทหารให้ใคร
+	self._entry = nil :: WarConfig.Entry?
+	self._war = nil :: WarConfig.War?
 	return self
 end
 
@@ -34,6 +37,12 @@ local function ask(action: string, fields: Fields?): () -> ()
 		local message: any = table.clone(fields or {})
 		message.Action = action
 		EventBus:Emit(Events.C2S_CLAN_ACTION, message)
+	end
+end
+
+local function askWar(action: string, userId: number?): () -> ()
+	return function()
+		EventBus:Emit(Events.C2S_WAR_ACTION, { Action = action, UserId = userId })
 	end
 end
 
@@ -185,6 +194,126 @@ function ClanVisualize:_chatRows(clan: ClanConfig.Clan): { Ui.Row }
 	return rows
 end
 
+local OUTCOME_TEXT: { [WarConfig.Outcome]: string } =
+	{ Won = "Your clan won!", Lost = "Your clan lost.", Draw = "It is a draw." }
+
+-- ฐานที่ยังตีได้น้อยสุดอยู่บนสุด
+local function byStars(fighters: { [string]: WarConfig.Fighter }): { { UserId: number, Fighter: WarConfig.Fighter } }
+	local list = {}
+	for userId, fighter in fighters do
+		table.insert(list, { UserId = tonumber(userId) :: number, Fighter = fighter })
+	end
+	table.sort(list, function(a, b)
+		local toA, toB = a.Fighter.Stars * 1000 + a.Fighter.Percent, b.Fighter.Stars * 1000 + b.Fighter.Percent
+		return if toA == toB then a.UserId < b.UserId else toA < toB
+	end)
+	return list
+end
+
+local function baseText(fighter: WarConfig.Fighter): string
+	return if fighter.By
+		then `{fighter.Name}\n{fighter.Stars} stars, {fighter.Percent}% by {fighter.By}`
+		else `{fighter.Name}\nnot attacked yet`
+end
+
+function ClanVisualize:_attack(userId: number)
+	if not next(Army.CountReady(self:_troops(), workspace:GetServerTimeNow())) then
+		Ui.toast("Train some troops first")
+		return
+	end
+	askWar("Attack", userId)()
+end
+
+function ClanVisualize:_fightRows(clan: ClanConfig.Clan, war: WarConfig.War): { Ui.Row }
+	local now = workspace:GetServerTimeNow()
+	local isOver = WarConfig.IsOver(war.EndsAt, now)
+	local opponentId, enemies = WarConfig.Enemies(war, clan.Id)
+	local stars = WarConfig.Score(war, clan.Id)
+	local theirStars = WarConfig.Score(war, opponentId)
+	local fighters = war.Sides[clan.Id]
+	local mine = fighters[tostring(Players.LocalPlayer.UserId)]
+	local outcome: WarConfig.Outcome = WarConfig.Outcome(war, clan.Id)
+	local trophies = self._PlayerDataController:Get("Trophies") or 0
+
+	local status: string
+	local buttons: { Ui.Button }? = nil
+	if isOver then
+		status = OUTCOME_TEXT[outcome]
+		local reward: number = if mine then WarConfig.Reward(outcome, mine.Earned, trophies) else 0
+		if reward > 0 then
+			status ..= `\n{Ui.number(reward)} Crystals and Aethers for you`
+			buttons = {
+				{
+					Text = if mine.IsPaid then "Collected" else "Collect",
+					Enabled = not mine.IsPaid,
+					OnClick = askWar("Collect"),
+				},
+			}
+		end
+	elseif now >= war.EndsAt then
+		status = "Counting the last attacks..."
+	else
+		status = `{Ui.time(war.EndsAt - now)} left. `
+			.. (if mine then `You have {mine.Attacks} attacks left.` else "You joined after this war began.")
+			.. `\nIf your clan wins, every star you get is worth {Ui.number(WarConfig.Reward("Won", 1, trophies))} Crystals and Aethers.`
+	end
+
+	local rows: { Ui.Row } = {
+		{ Text = `{clan.Id} {stars} : {theirStars} {opponentId}`, IsTitle = true },
+		{ Text = status, Buttons = buttons },
+		{ Text = `Bases of {opponentId}`, IsTitle = true },
+	}
+	for _, entry in byStars(enemies) do
+		table.insert(rows, {
+			Text = baseText(entry.Fighter),
+			Buttons = if isOver
+				then nil
+				else {
+					{
+						Text = "Attack",
+						Enabled = mine ~= nil and mine.Attacks > 0 and now < war.EndsAt,
+						OnClick = function()
+							self:_attack(entry.UserId)
+						end,
+					},
+				},
+		})
+	end
+	table.insert(rows, { Text = "Our bases", IsTitle = true })
+	for _, entry in byStars(fighters) do
+		table.insert(rows, { Text = baseText(entry.Fighter) })
+	end
+	return rows
+end
+
+function ClanVisualize:_warRows(clan: ClanConfig.Clan, me: ClanConfig.Member): { Ui.Row }
+	local entry: WarConfig.Entry?, war: WarConfig.War? = self._entry, self._war
+	local now = workspace:GetServerTimeNow()
+	if entry and not entry.WarId then
+		return {
+			{
+				Text = `Looking for another clan for {Ui.time(now - entry.Since)}.\nThe search goes on while you are away.`,
+			},
+		}
+	elseif entry and not war then
+		return { { Text = "The war is about to begin..." } }
+	end
+
+	local rows: { Ui.Row } = {}
+	if not war or WarConfig.IsOver(war.EndsAt, now) then
+		table.insert(rows, {
+			Text = `Clan war: 24 hours, {WarConfig.ATTACKS} attacks each, the best result on every base counts.`
+				.. `\nWars won: {clan.Wins}`,
+			Buttons = { { Text = "Start a war", Enabled = me.Role ~= "Member", OnClick = askWar("Start") } },
+		})
+	end
+	if war then
+		local fight: { Ui.Row } = self:_fightRows(clan, war)
+		table.move(fight, 1, #fight, #rows + 1, rows)
+	end
+	return rows
+end
+
 function ClanVisualize:_memberRows(clan: ClanConfig.Clan, me: ClanConfig.Member): { Ui.Row }
 	local rows: { Ui.Row } = {}
 	for rank, entry in ClanConfig.Ranking(clan) do
@@ -227,12 +356,15 @@ function ClanVisualize:_rows(): { Ui.Row }
 	self._givingTo = nil :: string?
 
 	local tabs: { Ui.Button } = {}
-	for _, tab in { "Chat", "Members" } do
+	for _, tab in { "Chat", "War", "Members" } do
 		table.insert(tabs, {
 			Text = tab,
 			Enabled = self._tab ~= tab,
 			OnClick = function()
 				self._tab = tab
+				if tab == "War" then
+					askWar("Show")()
+				end
 				Ui.refresh()
 			end,
 		})
@@ -240,7 +372,10 @@ function ClanVisualize:_rows(): { Ui.Row }
 	local rows: { Ui.Row } = {
 		{ Text = `{clan.Id}\n{Ui.number(ClanConfig.Trophies(clan))} trophies`, IsTitle = true, Buttons = tabs },
 	}
-	local content: { Ui.Row } = if self._tab == "Members" then self:_memberRows(clan, me) else self:_chatRows(clan)
+	local content: { Ui.Row } = if self._tab == "Members"
+		then self:_memberRows(clan, me)
+		elseif self._tab == "War" then self:_warRows(clan, me)
+		else self:_chatRows(clan)
 	return table.move(content, 1, #content, #rows + 1, rows)
 end
 
@@ -257,6 +392,10 @@ function ClanVisualize:Start()
 
 	EventBus:On(Events.S2C_CLAN, function(data)
 		self._clan = data.Clan
+		Ui.refresh()
+	end)
+	EventBus:On(Events.S2C_WAR, function(data)
+		self._entry, self._war = data.Entry, data.War
 		Ui.refresh()
 	end)
 	EventBus:On(Events.S2C_CLAN_LIST, function(data)

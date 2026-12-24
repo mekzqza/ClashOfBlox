@@ -36,7 +36,9 @@ function RaidResultVisualize:_rows(close: () -> ()): { Ui.Row }
 		{ Text = `{result.DestroyedPercent}% destroyed. {REASON_TEXT[result.Reason]}.` },
 	}
 	local target: RaidConfig.Target? = self._target
-	if target then
+	if target and target.War then
+		table.insert(rows, { Text = `War attack: {result.Stars} stars for {target.War.ClanId}` })
+	elseif target then
 		local reward = RaidConfig.Reward(target, result)
 		local bonus = target.StarBonus * result.Stars
 		table.insert(rows, {

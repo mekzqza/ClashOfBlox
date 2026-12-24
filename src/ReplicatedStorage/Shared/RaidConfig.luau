@@ -22,6 +22,7 @@ RaidConfig.MINE_SHARE = 0.5 -- ส่วนของที่ยังไม่�
 RaidConfig.SHIELD_SECONDS = { 4 * 3600, 8 * 3600, 12 * 3600 } -- โล่ที่ได้หลังโดนตี 1, 2, 3 ดาว
 
 export type Bag = { Crystals: number, Aethers: number }
+export type WarRef = { Id: string, ClanId: string } -- ClanId = คลันของคนตี
 
 -- คู่ต่อสู้และสิ่งที่เดิมพันกัน server คิดครั้งเดียวตอนหาเจอ แล้วใช้ชุดนี้จนจบ
 export type Target = {
@@ -34,6 +35,7 @@ export type Target = {
 	Lose: number, -- ถ้วยที่เสียเมื่อไม่ได้สักดาว
 	Loot: { [string]: Bag }, -- key = id ตึก: พังหลังไหนได้ของในหลังนั้น
 	RevengeId: string?, -- แก้แค้นรายการไหนใน RaidLog
+	War: WarRef?, -- ตีในสงครามคลัน: ไม่มีของหรือถ้วยเดิมพัน ได้ดาวให้คลันแทน
 }
 
 -- league ของถ้วยเท่านี้ และ league ถัดไป (nil = สูงสุดแล้ว)
@@ -89,7 +91,8 @@ function RaidConfig.NewTarget(
 	userId: number,
 	owner: any,
 	buildings: BaseStats.Buildings,
-	now: number
+	now: number,
+	war: WarRef?
 ): Target
 	local trophies = owner.Trophies or 0
 	local harder = (trophies - myTrophies) // 20 -- ตีคนที่ถ้วยสูงกว่า ได้มากกว่าและเสียน้อยกว่า
@@ -99,10 +102,11 @@ function RaidConfig.NewTarget(
 		Name = owner.Name or "Unknown",
 		Level = owner.Level or 1,
 		Trophies = trophies,
-		StarBonus = league.StarBonus,
-		Win = math.clamp(30 + harder, 6, 60),
-		Lose = math.min(myTrophies, math.clamp(15 - harder // 2, 3, 30)),
-		Loot = RaidConfig.LootIn(buildings, owner, now),
+		StarBonus = if war then 0 else league.StarBonus,
+		Win = if war then 0 else math.clamp(30 + harder, 6, 60),
+		Lose = if war then 0 else math.min(myTrophies, math.clamp(15 - harder // 2, 3, 30)),
+		Loot = if war then {} else RaidConfig.LootIn(buildings, owner, now),
+		War = war,
 	}
 end
 

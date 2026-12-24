@@ -46,6 +46,9 @@ local names = {
 	"C2S_REQUEST_TOP_CLANS",
 	"S2C_CLAN_LIST", -- { Entries = { { Name, Members, Trophies } } }
 
+	"C2S_WAR_ACTION", -- "Show" = ขอ S2C_WAR, นอกนั้นดู Actions ใน WarService
+	"S2C_WAR", -- { Entry, War } ดู WarConfig; Entry = nil คือคลันไม่ได้หาคู่และไม่มีสงคราม
+
 	-- หน้าจอ
 	"S2C_NOTICE", -- { Text } ข้อความสั้นๆ บอกผู้เล่น เช่นเหตุผลที่ server ไม่ทำตามคำขอ
 	"LOCAL_TOGGLE_UI",

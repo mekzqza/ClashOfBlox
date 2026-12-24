@@ -55,6 +55,7 @@ function BattleService.new()
 	self._ExperienceService = nil
 	self._PlayerDataService = nil
 	self._TrophyService = nil
+	self._WarService = nil
 	return self
 end
 
@@ -81,6 +82,7 @@ function BattleService:RegisterMatch(
 	troops: { TroopEntry },
 	target: RaidConfig.Target?
 )
+	self:_abandon(player)
 	local buildingStates: { Simulation.BuildingState } = {}
 	for buildingId, record in buildings do
 		-- nil = ไม่มีใน BuildingConfig ฝั่ง client ก็ข้ามเหมือนกัน
@@ -109,6 +111,15 @@ function BattleService:RegisterMatch(
 		NotBefore = self._raidFreeAt[player] or 0,
 		Target = target,
 	}
+end
+
+-- ทิ้งการตีในสงครามไปกลางคัน = เสียสิทธิ์ครั้งนั้น (raid ธรรมดาหักถ้วยไว้ตั้งแต่เริ่มแล้ว)
+function BattleService:_abandon(player: Player)
+	local match: MatchData? = self._PlayerInmatch[player]
+	self._PlayerInmatch[player] = nil
+	if match and match.Target and match.Target.War and match.StartTime and not match.EndTick then
+		self._WarService:Report(player, match.Target, 0, 0)
+	end
 end
 
 -- ยังไม่เช็คว่าช่องว่างไหม: ช่องของตึกที่พังไปแล้ววางได้ ซึ่งจะรู้ก็ตอนเล่นซ้ำถึง tick นั้น
@@ -149,6 +160,9 @@ end
 
 -- ทหารตัวแรกลงสนาม: ถอยไม่ได้แล้ว
 function BattleService:_begin(player: Player, target: RaidConfig.Target)
+	if target.War then
+		return
+	end
 	local data = self._PlayerDataService
 	-- หักถ้วยเดิมพันตั้งแต่เริ่ม ชนะค่อยคืน: ออกจากเกมกลางคันจึงเท่ากับแพ้
 	data:Increment(player, "Trophies", -target.Lose)
@@ -203,10 +217,14 @@ function BattleService:EndRaid(player: Player, tick: number)
 end
 
 function BattleService:_settle(player: Player, match: MatchData, target: RaidConfig.Target, result: Simulation.Result)
+	self._ExperienceService:Add(player, result.Stars * PlayerLevel.XP_PER_STAR)
+	if target.War then
+		self._WarService:Report(player, target, result.Stars, result.DestroyedPercent)
+		return
+	end
 	local reward: RaidConfig.Reward = RaidConfig.Reward(target, result)
-	self:_payLoot(player, reward.Total :: any)
+	self:PayLoot(player, reward.Total :: any)
 	if result.Stars > 0 then
-		self._ExperienceService:Add(player, result.Stars * PlayerLevel.XP_PER_STAR)
 		self._PlayerDataService:Increment(player, "Trophies", target.Lose + reward.Trophies)
 	end
 	local trophies: number? = self._PlayerDataService:Get(player, "Trophies")
@@ -245,7 +263,7 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 	end)
 end
 
-function BattleService:_payLoot(player: Player, loot: { [string]: number })
+function BattleService:PayLoot(player: Player, loot: { [string]: number })
 	local isFull = false
 	for resource, amount in loot do
 		isFull = self._ResourceService:Add(player, resource, amount) < amount or isFull
@@ -265,6 +283,7 @@ function BattleService:Init()
 	self._ExperienceService = ServiceLocator:Get("ExperienceService")
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
 	self._TrophyService = ServiceLocator:Get("TrophyService")
+	self._WarService = ServiceLocator:Get("WarService")
 end
 
 function BattleService:Start()
@@ -286,7 +305,7 @@ function BattleService:Start()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		self._PlayerInmatch[player] = nil
+		self:_abandon(player)
 		self._raidFreeAt[player] = nil
 	end)
 end
