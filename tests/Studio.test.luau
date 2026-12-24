@@ -1,5 +1,5 @@
 --!nonstrict
--- เล่นครั้งแรกใน Studio (Test > Local Server, 2 คน: UserId ติดลบ) ตามตาราง "play it" ใน ROADMAP.md
+-- เล่นครั้งแรกใน Studio (Server & Clients, 2 คน: UserId ติดลบ) ตามตาราง "play it" ใน ROADMAP.md
 local process = require("@lune/process")
 local testkit = require("./testkit")
 local World = require("./world")
