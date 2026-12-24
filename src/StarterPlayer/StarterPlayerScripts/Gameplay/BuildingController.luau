@@ -11,7 +11,9 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Effects = require(ReplicatedStorage.Utils.Effects)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
+local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local Player = Players.LocalPlayer
 
@@ -36,6 +38,10 @@ local CONFIG = {
 	ATTACHMENT = "Attachment",
 	PREVIEW_ID = "fake_building_id_for_preview",
 	PREVIEW_LEVEL = 1,
+
+	DONE_COLOR = Color3.fromRGB(255, 214, 90),
+	DONE_TIME = 0.8, -- วินาที
+	CLEARED_COLOR = Color3.fromRGB(110, 90, 60),
 }
 
 -- ตึกที่กำลังลากอยู่ หรือตึกใหม่ที่กำลังเลือกที่วาง (BuildingId = PREVIEW_ID)
@@ -263,6 +269,33 @@ function BuildingController:Apply(buildingId: string, record: BaseStats.Record?)
 	local last = self._lastWall
 	if not old and last and last.Gridx == gridx and last.Gridz == gridz and not self._session then
 		EventBus:Emit(Events.LOCAL_WALL_PLACED, GameEnum:GetBuildingTypeById(buildingEnum))
+	end
+end
+
+-- ตึกหลังหนึ่งเปลี่ยนไปต่อหน้าผู้เล่น: แสงและเสียงบอกว่าเกิดอะไรขึ้น (record = nil: เก็บกวาดไปแล้ว)
+function BuildingController:_announce(old: any, record: BaseStats.Record?)
+	if not self._BuildingFolder.Parent then
+		return -- ไม่อยู่บ้าน
+	end
+	local current: any = record
+		or { old.Gridx, old.Gridz, old.BuildingEnum, old.BuildingLevel, old.EndTime, old.LastCollectedTime }
+	local gridx, gridz = current[FIELD.Gridx], current[FIELD.Gridz]
+	local size = BuildingConfig:GetBuildingDimensionByEnum(current[FIELD.BuildingEnum])
+	if not size then
+		return
+	end
+	local center = self._GridController:GridCoordsToWorld(gridx, gridz, size.Length, size.Width)
+
+	if not record then
+		Effects.burst(self._BuildingFolder, center, size.Length * CONFIG.CELL_SIZE, CONFIG.CLEARED_COLOR)
+		Sounds.play("Collapse")
+	elseif not old or old.Gridx ~= gridx or old.Gridz ~= gridz then
+		Sounds.play("Place")
+	elseif old.BuildingLevel < record[FIELD.BuildingLevel] then
+		Effects.ring(self._BuildingFolder, center, size.Length / 2, CONFIG.DONE_COLOR, CONFIG.DONE_TIME)
+		Sounds.play("Done")
+	elseif old.LastCollectedTime ~= record[FIELD.LastCollectedTime] then
+		Sounds.play("Collect")
 	end
 end
 
@@ -557,7 +590,11 @@ function BuildingController:Start()
 	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
 		local buildingId = string.match(change.Key, "^PlayerBuildings%.(.+)$")
 		if buildingId and self._PlayerFolder then
+			local old = self._BuildingStore:GetBuildingData(buildingId)
 			self:Apply(buildingId, change.Value)
+			if old or change.Value then
+				self:_announce(old, change.Value)
+			end
 		elseif change.Key == "PlayerBuildings" then
 			self:_applyAll()
 		end

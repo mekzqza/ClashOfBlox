@@ -6,6 +6,12 @@ local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 local PLACEHOLDER_SIZE = Vector3.new(2, 4, 2)
 local HERO_SCALE = 1.5
 
+-- 1 = IDLE, 2 = MOVING, 3 = ATTACKING, 4 = DYING
+local MOVING, ATTACKING = 2, 3
+local HOP_HEIGHT = 1 --stud
+local LUNGE_DISTANCE = 1.5 --stud
+local LUNGE_TIME = 0.25 -- วินาที
+
 local UnitController = {}
 UnitController.__index = UnitController
 function UnitController.new()
@@ -16,7 +22,6 @@ function UnitController.new()
 	self._pool_Position_Floder = nil
 	self._UnitsTemplate = nil
 
-	-- 1 = IDLE, 2 = MOVING, 3 = ATTACKING, 4 = DYING
 	self._tracks = {} :: { [Model]: { [number]: AnimationTrack } }
 	self._currentAnimationState = {} :: { [Model]: number }
 	return self
@@ -152,10 +157,19 @@ function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
 	return newUnitModel
 end
 
-function UnitController:UnitMove(model: Model) end
-
--- @TODO UpdateUnit Walk, Attack, Die,
-function UnitController:UpdateUnit(model: Model, prevPosition: Vector3, curr) end
+-- ท่าจากโค้ด: กระโดดทีละช่องตอนเดิน พุ่งเข้าใส่ตอนตี; ใส่ id ของท่านั้นใน UnitConfig เมื่อไหร่ก็เลิกใช้
+-- step = เดินก้าวนี้ไปแล้วเท่าไหร่ 0-1 (nil = ยืนอยู่), sinceAttack = วินาทีตั้งแต่ตีครั้งล่าสุด
+function UnitController:Motion(model: Model, step: number?, sinceAttack: number): CFrame
+	local tracks = self._tracks[model]
+	if tracks and tracks[if step then MOVING else ATTACKING] then
+		return CFrame.identity
+	end
+	if step then
+		return CFrame.new(0, math.sin(step * math.pi) * HOP_HEIGHT, 0)
+	end
+	local progress = math.min(sinceAttack / LUNGE_TIME, 1)
+	return CFrame.new(0, 0, -math.sin(progress * math.pi) * LUNGE_DISTANCE)
+end
 
 function UnitController:Init()
 	local Assets = ReplicatedStorage:WaitForChild("Assets", 30)

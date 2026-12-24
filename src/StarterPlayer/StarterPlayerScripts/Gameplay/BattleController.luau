@@ -7,13 +7,14 @@
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Debris = game:GetService("Debris")
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Army = require(ReplicatedStorage.Shared.Army)
+local Effects = require(ReplicatedStorage.Utils.Effects)
+local Sounds = require(ReplicatedStorage.Utils.Sounds)
 
 local CONFIG = {
 	CELL_SIZE = 4, --stud
@@ -33,13 +34,12 @@ local CONFIG = {
 
 	FLY_HEIGHT = 9, --stud เหนือพื้น
 
-	-- เส้นกระสุน และวงระเบิด
 	SHOT_HEIGHT = 6, --stud เหนือพื้นตรงกลางป้อม
-	SHOT_TIME = 0.1, -- วินาที
-	BLAST_TIME = 0.25,
-	SHOT_THICKNESS = 0.3, --stud
-	SHOT_COLOR = Color3.fromRGB(120, 200, 255),
+	BLAST_TIME = 0.25, -- วินาที
 	BLAST_COLOR = Color3.fromRGB(255, 160, 60),
+	SKY_HEIGHT = 60, --stud ที่สายฟ้าลงมา
+	RUBBLE_COLOR = Color3.fromRGB(92, 84, 76),
+	RUBBLE_FILL = 0.9, -- ของความกว้างตึก
 	SPELL_COLORS = {
 		Lightning = Color3.fromRGB(120, 170, 255),
 		Healing = Color3.fromRGB(255, 220, 90),
@@ -78,11 +78,20 @@ function BattleController.new()
 	self._UnitsTemplate = nil
 	self._unitModels = {} :: { [string]: Model }
 	self._buildingModels = {} :: { [string]: Model }
+	self._healthBars = {} :: { [string]: BillboardGui } -- key = UnitId หรือ BuildingId
 
 	-- Dir = ทิศเดินของช่วงนี้ คำนวณตอนสร้าง entry (10Hz) ไม่ใช่ทุกเฟรม
 	self._unitVisuals = {} :: {
-		[string]: { Prev: Vector3, Current: Vector3, Dir: Vector3, StartTime: number, Duration: number },
+		[string]: {
+			Prev: Vector3,
+			Current: Vector3,
+			Dir: Vector3,
+			StartTime: number,
+			Duration: number,
+			IsMoving: boolean,
+		},
 	}
+	self._unitStruckAt = {} :: { [string]: number } -- os.clock ที่ตีครั้งล่าสุด
 	-- ระยะเยื้องจากกลาง cell ตอนวาง unit ครั้งแรก (visual เท่านั้น — simulation อยู่บน grid ล้วน)
 	self._unitOffsets = {} :: { [string]: Vector3 }
 	-- จุดที่ unit หันหน้าเข้าหาตอนยืนนิ่ง = ตำแหน่งตึกเป้าหมาย (ตอนเดินหันตามทิศเดินแทน)
@@ -182,48 +191,33 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 	-- ท่าเริ่มต้นตาม state ที่ RegisterUnit ตั้งมา (IDLE) — tick แรกจะสลับเป็น MOVING เอง
 	self._UnitController:PlayAnimation(unitModel, unit.state)
 	self._unitModels[unitId] = unitModel
+	Sounds.play("Deploy")
 end
 
 function BattleController:CanDeploy(gridX: number, gridZ: number, unitEnum: number): boolean
 	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ, unitEnum)
 end
 
--- ชิ้นที่มีไว้ดูอย่างเดียว หายไปเองเมื่อครบเวลา
-function BattleController:_showPart(properties: { [string]: any }, seconds: number)
-	local part: any = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	part.CastShadow = false
-	for key, value in properties do
-		part[key] = value
+-- ระเบิดเกิดที่พื้นเสมอ ถึงเป้าจะบินอยู่
+function BattleController:_drawBlast(center: Vector3, radius: number)
+	local ground = Vector3.new(center.X, self._gridSurfaceY, center.Z)
+	Effects.ring(self._BattleFolder, ground, radius, CONFIG.BLAST_COLOR, CONFIG.BLAST_TIME)
+	Sounds.play("Blast")
+end
+
+-- หลอดเลือดขึ้นเมื่อโดนตีแล้วเท่านั้น; model = nil: กับดักที่คนบุกมองไม่เห็น
+function BattleController:_drawHealth(id: string, model: Model?, hp: number, maxHp: number)
+	local bar: BillboardGui? = self._healthBars[id]
+	if not model or hp <= 0 or hp >= maxHp then
+		if bar then
+			bar:Destroy()
+			self._healthBars[id] = nil
+		end
+		return
 	end
-	part.Parent = self._BattleFolder
-	Debris:AddItem(part, seconds)
-end
-
-function BattleController:_drawShot(from: Vector3, to: Vector3)
-	local length = (to - from).Magnitude
-	self:_showPart({
-		Material = Enum.Material.Neon,
-		Color = CONFIG.SHOT_COLOR,
-		Size = Vector3.new(CONFIG.SHOT_THICKNESS, CONFIG.SHOT_THICKNESS, length),
-		CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -length / 2),
-	}, CONFIG.SHOT_TIME)
-end
-
-function BattleController:_drawBlast(center: Vector3, radius: number, color: Color3?, seconds: number?)
-	local size = (radius * 2 + 1) * CONFIG.CELL_SIZE
-	self:_showPart({
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Neon,
-		Color = color or CONFIG.BLAST_COLOR,
-		Transparency = 0.5,
-		Size = Vector3.new(0.4, size, size),
-		CFrame = CFrame.new(center.X, (self._gridSurfaceY :: number) + 0.3, center.Z)
-			* CFrame.Angles(0, 0, math.pi / 2),
-	}, seconds or CONFIG.BLAST_TIME)
+	local shown = bar or Effects.healthBar(self._BattleFolder, model)
+	self._healthBars[id] = shown
+	Effects.setHealth(shown, hp / maxHp)
 end
 
 -- พื้นแดงตรงที่วางทหารไม่ได้ ขึ้นให้เห็นครู่หนึ่ง
@@ -241,7 +235,7 @@ function BattleController:FlashNoDropZone()
 			if isClosed then
 				from = from or x
 			elseif from then
-				self:_showPart({
+				Effects.part(self._BattleFolder, {
 					Color = Color3.new(1, 0, 0),
 					Transparency = 0.7,
 					Size = Vector3.new((x - from) * CONFIG.CELL_SIZE, 0.2, CONFIG.CELL_SIZE),
@@ -271,21 +265,22 @@ function BattleController:GetSecondsLeft(): number
 	return (Simulation.MATCH_TICKS - self._state.Tick) / Simulation.TICKS_PER_SECOND
 end
 
+-- event นี้ยิงตรงจังหวะที่ดาเมจลงจริง ใช้กับสิ่งที่ต้องตรงจังหวะ
+-- ส่วนท่าตีที่เป็นอนิเมชันเปลี่ยนตาม state ใน _drawTick
 EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.SimEvent)
-	-- @TODO [ANIM] อนิเมชันตี — ปกติ state ATTACKING จาก tick loop จะสลับ track ให้อยู่แล้ว
-	--   event นี้ยิงทุกครั้งที่ "ตีโดน" จริง ใช้กับสิ่งที่ต้องตรงจังหวะดาเมจแทน:
-	--   effect ฟันโดน, เสียงกระแทก, เด้งเลขดาเมจ, อัปเดตหลอดเลือดตึก
-	--   ถ้าอยากให้ท่าตีเล่นจบครบรอบ ให้เล่นแบบ Looped = false ที่นี่แล้วปล่อยกลับ IDLE เอง
 	local model = if event.UnitId then self._unitModels[event.UnitId] else nil
 	local target = if event.TargetId then self:_buildingCenterWorld(event.TargetId) else nil
 	if not model or not target then
 		return
 	end
+	self._unitStruckAt[event.UnitId] = os.clock()
 	if event.IsRanged then
-		self:_drawShot(model:GetPivot().Position, target)
+		Effects.shot(self._BattleFolder, model:GetPivot().Position, target)
 	end
 	if (event.SplashRadius or 0) > 0 then
 		self:_drawBlast(target, event.SplashRadius)
+	else
+		Sounds.play(if event.IsRanged then "Shot" else "Hit")
 	end
 end
 
@@ -298,7 +293,8 @@ EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulatio
 
 	local hitPosition = model:GetPivot().Position
 	if self._buildings[event.BuildingId].Category ~= "Trap" then
-		self:_drawShot(center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0), hitPosition)
+		Effects.shot(self._BattleFolder, center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0), hitPosition)
+		Sounds.play("Shot")
 	end
 	if (event.SplashRadius or 0) > 0 then
 		self:_drawBlast(hitPosition, event.SplashRadius)
@@ -311,12 +307,24 @@ EventHandler[Simulation.EVENT.Building_Destroyed] = function(self, event: Simula
 		return
 	end
 
-	-- @TODO play building destroyed animation แล้วค่อยลบ model
 	local model = self._buildingModels[buildingId]
-	if model then
-		model:Destroy()
-		self._buildingModels[buildingId] = nil
+	local center: Vector3? = self:_buildingCenterWorld(buildingId)
+	if not model or not center then
+		return
 	end
+	model:Destroy()
+	self._buildingModels[buildingId] = nil
+
+	-- ซากอยู่จนจบ raid (_clearBase เก็บ)
+	local size = self._buildings[buildingId].Dimensions
+	local width, length = size.Width * CONFIG.CELL_SIZE, size.Length * CONFIG.CELL_SIZE
+	Effects.part(self._BattleFolder, {
+		Color = CONFIG.RUBBLE_COLOR,
+		Size = Vector3.new(width * CONFIG.RUBBLE_FILL, 0.4, length * CONFIG.RUBBLE_FILL),
+		Position = center,
+	}, Simulation.MATCH_TICKS * CONFIG.INTERVAL + CONFIG.REPLAY_END_PAUSE)
+	Effects.burst(self._BattleFolder, center, width, CONFIG.RUBBLE_COLOR)
+	Sounds.play("Collapse")
 end
 
 EventHandler[Simulation.EVENT.Unit_Died] = function(self, event: Simulation.SimEvent)
@@ -337,9 +345,13 @@ EventHandler[Simulation.EVENT.Unit_Died] = function(self, event: Simulation.SimE
 			end)
 		else
 			-- ไม่มีท่าตายให้เล่น (ยังไม่ได้ใส่ id ใน UnitConfig) — คืน pool เลย
+			Effects.puff(self._BattleFolder, model:GetPivot().Position)
 			self._UnitController:RecycleUnit(model)
 		end
+		self:_drawHealth(unitId, nil, 0, 0)
+		Sounds.play("Died")
 	end
+	self._unitStruckAt[unitId] = nil
 	self._unitVisuals[unitId] = nil
 	self._unitOffsets[unitId] = nil
 	self._unitFacing[unitId] = nil
@@ -359,7 +371,9 @@ function BattleController:StartRiding()
 				local interpolatedPos = prevPos:Lerp(currentPos, alpha)
 
 				-- กำลังเดิน → หันตามทิศเดิน, ยืนนิ่ง (เช่นตอนตีตึก) → หันเข้าหาเป้าหมาย
-				local desired = if visual.Dir.Magnitude > 0.01
+				-- alpha ครบ 1 ก่อนก้าวถัดไปได้หนึ่งเฟรม ถ้ายังเดินอยู่ต้องไม่หันกลับไปกลับมา
+				local isWalking = visual.Dir.Magnitude > 0.01 and (alpha < 1 or visual.IsMoving)
+				local desired = if isWalking
 					then CFrame.lookAt(interpolatedPos, interpolatedPos + visual.Dir)
 					else lookAtFlat(interpolatedPos, self._unitFacing[unitId])
 
@@ -367,7 +381,12 @@ function BattleController:StartRiding()
 				if desired then
 					rotation = rotation:Lerp(desired.Rotation, turnAlpha)
 				end
-				model:PivotTo(rotation + interpolatedPos)
+				local motion = self._UnitController:Motion(
+					model,
+					if isWalking then alpha else nil,
+					os.clock() - (self._unitStruckAt[unitId] or 0)
+				)
+				model:PivotTo((rotation + interpolatedPos) * motion)
 			end
 		end
 	end)
@@ -415,14 +434,21 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 
 	for index = self._spellsDrawn + 1, #self._state.Spells do
 		local spell = self._state.Spells[index]
-		self:_drawBlast(
-			self:GridCoordsToWorld(spell.Position.GridX, spell.Position.GridZ, 1, 1),
-			spell.Radius,
-			CONFIG.SPELL_COLORS[GameEnum:GetUnitTypeById(spell.UnitEnum)],
-			math.max(spell.Duration / Simulation.TICKS_PER_SECOND, CONFIG.BLAST_TIME)
-		)
+		local center = self:GridCoordsToWorld(spell.Position.GridX, spell.Position.GridZ, 1, 1)
+		local seconds = math.max(spell.Duration / Simulation.TICKS_PER_SECOND, CONFIG.BLAST_TIME)
+		local color = CONFIG.SPELL_COLORS[GameEnum:GetUnitTypeById(spell.UnitEnum)]
+		Effects.ring(self._BattleFolder, center, spell.Radius, color, seconds)
+		if spell.Damage > 0 then
+			Effects.shot(self._BattleFolder, center + Vector3.new(0, CONFIG.SKY_HEIGHT, 0), center)
+		end
+		Sounds.play("Spell")
 	end
 	self._spellsDrawn = #self._state.Spells
+
+	for _, building in self._state.Buildings do
+		local buildingId = building.BuildingId
+		self:_drawHealth(buildingId, self._buildingModels[buildingId], building.Hp, building.MaxHp)
+	end
 
 	--@Unit Loop
 	for _, unit in self._state.Units do
@@ -446,6 +472,7 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 		if unitModel then
 			self._UnitController:PlayAnimation(unitModel, unit.state)
 		end
+		self:_drawHealth(unitId, unitModel, unit.Hp, unit.MaxHp)
 
 		local unitTargetId = unit.TargetId
 
@@ -467,8 +494,10 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 				Duration = if (10 / unit.WalkSpeed) * CONFIG.INTERVAL == 0
 					then CONFIG.INTERVAL
 					else (10 / unit.WalkSpeed) * CONFIG.INTERVAL,
+				IsMoving = false,
 			}
 		end
+		self._unitVisuals[unitId].IsMoving = unit.state == Simulation.UNIT_STATE.MOVING
 	end
 end
 
@@ -506,6 +535,7 @@ function BattleController:_clearBase()
 	self._unitVisuals = {}
 	self._unitOffsets = {}
 	self._unitFacing = {}
+	self._unitStruckAt = {}
 	self._spellsDrawn = 0
 
 	if self._runServiceConnection then
@@ -516,10 +546,12 @@ function BattleController:_clearBase()
 		self._UnitController:RecycleUnit(model)
 	end
 	self._unitModels = {}
-	for _, model in self._buildingModels do
-		model:Destroy()
+	-- ตึก ซาก หลอดเลือด และวงเวทมนตร์ที่ยังไม่หมดเวลา
+	if self._BattleFolder then
+		self._BattleFolder:ClearAllChildren()
 	end
 	self._buildingModels = {}
+	self._healthBars = {}
 end
 
 -- ออกจากบ้านไปหาคู่ต่อสู้ หรือเปลี่ยนคู่ถ้ายังไม่เริ่มสู้

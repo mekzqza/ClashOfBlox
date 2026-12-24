@@ -131,6 +131,12 @@ end)
 Ui.menuButton(1, "Army", window.Toggle)
 ```
 
+### Effects and sound
+
+- Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own.
+- `ReplicatedStorage/Utils/Effects.luau` draws parts that disappear by themselves. They are only for looking at and may never change a battle.
+- A troop without an animation for a state hops and lunges in code (`UnitController:Motion`). Put the id in `AnimationId` in `UnitConfig.luau` and the code version stops for that state.
+
 ### Grid & Building Systems
 
 - Grid cell size = **4 studs**. All positions snap to grid with a 0.5 stud offset.
