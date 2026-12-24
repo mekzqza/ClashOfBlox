@@ -5,21 +5,23 @@
 ]]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 local testkit = require("./testkit")
 local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
+local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 
-local GOBLIN, BARBARIAN, ZOMBIE, HEALING = 1, 2, 3, 9
+local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, HEALING, KNIGHT = 1, 2, 3, 7, 9, 11
 local TURRET, MINE = 2, 10
-local TOWER, TREE, WALL, MORTAR, TRAP = 3, 4, 17, 18, 20
+local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP = 3, 4, 7, 17, 18, 20
 local CELL = 4
 
 -- ออกไปเจอฐานนี้พร้อมกองทัพนี้
-local function raider(buildings, troops)
+local function raider(buildings, troops, options)
 	local world = World.new()
 	world:rival(8, { PlayerBuildings = buildings })
 	world:save(7, { Troops = troops })
-	local me = world:server():join({ UserId = 7, Name = "Me" })
+	local me = world:server():join({ UserId = 7, Name = "Me" }, options)
 	me.battle = me:controller("BattleController")
 	me:search()
 	return me, world
@@ -89,6 +91,15 @@ end
 
 local function near(actual: number, expected: number, message: string?)
 	ok(math.abs(actual - expected) < 0.01, `{message or ""} {actual}, expected {expected}`)
+end
+
+-- คลิปที่ยกตัวขึ้นไปค้างที่ความสูงนี้ตลอด ดูความสูงแล้วรู้ว่าคลิปไหนกำลังเล่น
+local function raised(height: number, seconds: number?)
+	return { { 0, CFrame.new(0, height, 0) }, { seconds or 1, CFrame.new(0, height, 0) } }
+end
+
+local function heightOf(model): number
+	return model:FindFirstChild("RootJoint", true).Transform.Position.Y
 end
 
 -- เสียงที่ได้ยินหลังวินาทีที่ since
@@ -200,15 +211,16 @@ test(
 )
 
 test(
-	"เดินแล้วกระโดดทีละก้าว เฉพาะทหารที่ยังไม่มีอนิเมชันเดิน",
+	"เดินแล้วกระโดดทีละก้าว เฉพาะทหารที่ยังไม่มีคลิปท่าเดิน",
 	function()
+		local clips = { Zombie = { Moving = { { 0, CFrame.new() }, { 1, CFrame.new(0, 1, 0) } } } }
 		local rises = {}
-		for index, unitEnum in { GOBLIN, ZOMBIE } do -- Zombie มี id ท่าเดินแล้ว
+		for index, unitEnum in { GOBLIN, ZOMBIE } do
 			local troops = {}
 			for _ = 1, 3 do
 				table.insert(troops, { UnitEnum = unitEnum, DoneAt = 0 })
 			end
-			local me, world = raider({ mine = { 40, 40, MINE, 1, 0, 0 } }, troops)
+			local me, world = raider({ mine = { 40, 40, MINE, 1, 0, 0 } }, troops, { clips = clips })
 			me:deploy(unitEnum, 5, 5)
 			local model = me.battle._unitModels[me.battle._state.Units[1].UnitId]
 			local low, high = math.huge, -math.huge
@@ -222,6 +234,120 @@ test(
 		end
 		ok(rises[1] > 0.8 and rises[1] <= 1, `goblin hops {rises[1]}`)
 		eq(rises[2], 0, "the zombie has its own animation")
+	end
+)
+
+test(
+	"คลิป: ท่าระหว่าง key การวน และการค้างท่าสุดท้าย",
+	function()
+		local far = CFrame.new(8, 0, 0)
+		local clips = {
+			Goblin = {
+				Moving = { { 0, CFrame.new() }, { 1, far }, { 2, CFrame.new() } },
+				Dead = { { 0, CFrame.new(), "CubicV2" }, { 1, far, "CubicV2" } },
+			},
+		}
+		local me = World.solo({}, { clips = clips })
+		local Poses = me.side.h:require("ReplicatedStorage.Utils.Poses")
+		local folder = me.side.game.ReplicatedStorage.__children.Assets.UnitsAnimations.Goblin
+		local walk, dead = Poses.read(folder.Moving), Poses.read(folder.Dead)
+		local function x(clip, at: number): number
+			return Poses.sample(clip, "Torso", at).Position.X
+		end
+		eq(walk.Length, 2)
+		near(x(walk, 0.25), 2, "steady")
+		near(x(walk, 1.5), 4, "on the way back")
+		near(x(walk, 2.25), 2, "starts again")
+		near(x(dead, 0.25), 1.25, "starts slowly")
+		near(x(dead, 0.5), 4, "half way")
+		near(x(dead, 99), 8, "stays down")
+		eq(Poses.sample(walk, "HumanoidRootPart", 1), CFrame.new(), "weight 0 is not a pose")
+	end
+)
+
+test(
+	"ท่าจากคลิป: ของตัวเองก่อนของกลาง เปลี่ยนตามสถานะ ท่าตายจบแล้วค่อยหาย และไม่ติดไปถึงคนถัดไป",
+	function()
+		local clips = {
+			Goblin = { Moving = raised(1) },
+			Default = { Moving = raised(9), Attacking = raised(2), Dead = raised(3, 0.6) },
+		}
+		local me, world = raider({ a = { 20, 20, TURRET, 1, 0, 0 } }, World.army(2), { clips = clips })
+		me:deploy(GOBLIN, 17, 21)
+		local unit = me.battle._state.Units[1]
+		local model = me.battle._unitModels[unit.UnitId]
+		eq(model.HumanoidRootPart.Anchored, true)
+		eq(model.Torso.Anchored, false, "or the joint cannot move it")
+		world:step(0.3)
+		near(heightOf(model), 1, "its own walk")
+		waitUntil(world, function()
+			return unit.state == 3
+		end)
+		world:step(0.3)
+		near(heightOf(model), 2, "the shared attack")
+		waitUntil(world, function()
+			return unit.state == 4
+		end)
+		world:step(0.4)
+		near(heightOf(model), 3)
+		eq(model.Parent, me.battle._BattleFolder, "still falling")
+		world:step(0.5)
+		ok(model:IsDescendantOf(me.pool))
+		eq(heightOf(model), 0)
+
+		me:deploy(GOBLIN, 17, 21)
+		eq(me.battle._unitModels.Unit_2, model, "used again")
+		world:step(0.3)
+		near(heightOf(model), 1)
+		world:check()
+	end
+)
+
+test(
+	"ตัวบินกระพือปีกต่อระหว่างการโจมตี ตัวบนพื้นค้างท่าสุดท้าย",
+	function()
+		local clips = { Default = { Idle = raised(5), Attacking = raised(6, 0.2) } }
+		for unitEnum, lowest in { [GARGOYLE] = 5, [ZOMBIE] = 6 } do
+			local troops = { { UnitEnum = unitEnum, DoneAt = 0 } }
+			local options = { clips = clips, unitModels = { "Gargoyle", "Zombie" } }
+			local me, world = raider({ mine = { 20, 20, MINE, 1, 0, 0 } }, troops, options)
+			me:deploy(unitEnum, 17, 20)
+			local unit = me.battle._state.Units[1]
+			local model = me.battle._unitModels[unit.UnitId]
+			waitUntil(world, function()
+				return unit.state == 3
+			end)
+			world:step(2)
+			local low, high = math.huge, -math.huge
+			for _ = 1, 90 do
+				world:step(1 / 30)
+				low, high = math.min(low, heightOf(model)), math.max(high, heightOf(model))
+			end
+			near(low, lowest)
+			ok(high > 5.9, `{high}`)
+			world:check()
+		end
+	end
+)
+
+test(
+	"ออกจาก raid ตอนท่าตายยังไม่จบ: ตัวนั้นกลับเข้า pool ครั้งเดียว",
+	function()
+		local clips = { Default = { Dead = raised(3, 5) } }
+		local me, world = raider({ a = { 20, 20, TURRET, 1, 0, 0 } }, World.army(2), { clips = clips })
+		me:deploy(GOBLIN, 14, 21)
+		local unit = me.battle._state.Units[1]
+		local model = me.battle._unitModels[unit.UnitId]
+		waitUntil(world, function()
+			return unit.state == 4
+		end)
+		eq(model.Parent, me.battle._BattleFolder)
+		me:press("Btn", "GiveUpframe")
+		ok(model:IsDescendantOf(me.pool))
+		world:step(6)
+		eq(#me:controller("UnitController")._unitAvaliable.Goblin[1], 1)
+		eq(#me.battle._BattleFolder:GetChildren(), 0)
+		world:check()
 	end
 )
 
@@ -319,6 +445,65 @@ test(
 )
 
 -- ── ที่บ้าน ──────────────────────────────────────────────────────
+test(
+	"ฮีโร่เดินเล่นรอบค่าย ไม่เหยียบตึกหรือกำแพง ตามค่ายไป และไม่อยู่บ้านตอนเราไปบุก",
+	function()
+		local world = World.new()
+		world:rival(8, { PlayerBuildings = { mine = { 40, 40, MINE, 1, 0, 0 } } })
+		local buildings = {
+			n1 = { 20, 20, HERO_CAMP, 1, 0, 0 },
+			n2 = { 30, 30, 1, 2, 0, 0 },
+			mine = { 14, 17, MINE, 1, 0, 0 },
+		}
+		for x = 15, 26 do
+			buildings[`wall{x}`] = { x, 26, WALL, 1, 0, 0 }
+		end
+		world:save(7, { Troops = World.army(3), PlayerBuildings = buildings })
+		local me = world:server():join({ UserId = 7, Name = "Me" })
+		local heroes, grid = me:controller("HomeHeroController")._heroes, me:controller("GridController")
+		eq(next(heroes), nil, "the camp is too low")
+
+		me:give("PlayerBuildings.n1", { 20, 20, HERO_CAMP, 2, 0, 0 })
+		local hero = heroes[KNIGHT]
+		local function watch(postX: number, postZ: number, seconds: number): number
+			local cells, count = {}, 0
+			for _ = 1, seconds * 10 do
+				world:step(0.1)
+				local x, z = hero.Cell.GridX, hero.Cell.GridZ
+				ok(grid:CanPlaceAt(x, z, 1, 1), `stands on something at {x},{z}`)
+				ok(math.max(math.abs(x - postX), math.abs(z - postZ)) <= 6, `{x},{z} is too far away`)
+				local shown = hero.Model:GetPivot().Position * Vector3.new(1, 0, 1)
+				local center = grid:GridCoordsToWorld(x, z, 1, 1) * Vector3.new(1, 0, 1)
+				ok((shown - center).Magnitude <= CELL + 0.01, "the model follows")
+				count += if cells[x * 100 + z] then 0 else 1
+				cells[x * 100 + z] = true
+			end
+			return count
+		end
+		ok(watch(19, 19, 60) > 10, "walks around")
+		ok(hero.Model:IsDescendantOf(me.map))
+		me:give("Crystals", 5)
+		ok(heroes[KNIGHT] == hero, "the same one after a change that has nothing to do with it")
+
+		me:move("n1", 40, 10)
+		world:step(0.5)
+		hero = heroes[KNIGHT]
+		watch(39, 9, 10)
+		me:give("TroopLevels", { Knight = { Level = 2, DoneAt = 0 } })
+		eq(heroes[KNIGHT].Level, 2)
+		local cell = heroes[KNIGHT].Cell
+		me:give("PlayerBuildings.rock", { cell.GridX, cell.GridZ, WALL, 1, 0, 0 })
+		hero = heroes[KNIGHT]
+		ok(grid:CanPlaceAt(hero.Cell.GridX, hero.Cell.GridZ, 1, 1), "steps aside for a new building")
+
+		me:search()
+		eq(next(heroes), nil)
+		me:press("Btn", "GiveUpframe")
+		ok(heroes[KNIGHT].Model:IsDescendantOf(me.map))
+		world:check()
+	end
+)
+
 test(
 	"เส้นขาวที่บ้าน = เขตที่คนบุกวางทหารไม่ได้ ตามตึกไปทุกครั้งที่ฐานเปลี่ยน",
 	function()

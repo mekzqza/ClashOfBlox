@@ -48,7 +48,7 @@ local function forgery(int, one): (string, any)
 		},
 		C2S_PLAYER_CLICK_COLLECTOR = { CollectorType = one({ "CrystalCollector", "AetherCollector", "Nothing" }) },
 		C2S_TROOP_ACTION = {
-			UnitEnum = int(0, 13),
+			UnitEnum = int(0, 16),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
 		},
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
@@ -56,7 +56,7 @@ local function forgery(int, one): (string, any)
 		C2S_REQUEST_FINDING_RAID = {},
 		C2S_RAID_TARGET_ARRIVED = {},
 		C2S_DEPLOY_TROOP = {
-			UnitEnum = int(0, 13),
+			UnitEnum = int(0, 16),
 			Gridx = spot.Gridx,
 			Gridz = spot.Gridz,
 			Tick = int(0, 1300),
@@ -237,7 +237,7 @@ local function play(seed: number)
 		end,
 		function(me)
 			if isHome(me) then
-				local kind = GameEnum:GetBuildingTypeById(int(1, 20))
+				local kind = GameEnum:GetBuildingTypeById(int(1, 21))
 				local x, z = int(0, 47), int(0, 47)
 				note(`P{me.id} places {kind} at {x},{z}`)
 				me:place(kind, x, z)
@@ -421,11 +421,29 @@ local function play(seed: number)
 				wrong = difference(onClient:split(" | "), onServer:split(" | "), `P{me.id} base on screen / real`)
 			end
 			if wrong == "" then
-				return
+				break
 			end
 			world:step(0.1)
 		end
-		error(wrong, 0)
+		eq(wrong, "")
+
+		if isHome(me) then
+			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่ที่เดินอยู่ในบ้าน: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
+			local awake, heroes = me:controller("UnitController")._awake, me:controller("HomeHeroController")._heroes
+			local expected = Army.Guards(me:data().PlayerBuildings, me:data().TroopLevels, world:time())
+			for _, guard in expected do
+				local hero = heroes[guard.UnitEnum]
+				ok(hero and awake[hero.Model], `P{me.id} has no hero at home`)
+				ok(hero.Model:IsDescendantOf(me.map), "the hero is not in the world")
+				local x, z = hero.Cell.GridX, hero.Cell.GridZ
+				ok(me:controller("GridController"):CanPlaceAt(x, z, 1, 1), `the hero stands on something at {x},{z}`)
+			end
+			local count = 0
+			for _ in awake do
+				count += 1
+			end
+			eq(count, #expected, "models outside of the pool")
+		end
 	end
 
 	-- raid ล่าสุดที่เพิ่งจบ: server คิดได้ผลเดียวกับที่เห็น; คนโกงส่งทหารที่จอไม่รู้จัก จึงไม่ต้องตรง

@@ -700,7 +700,7 @@ test("shop: a tab shows only its buildings, and nothing that is not for sale is 
 	eq(shown(), "BombTrap")
 	eq(tabs.Trap.Frame.Visible, false, "traps need a level 2 Nexus")
 	me:press("Defrens", "Category Frame")
-	eq(shown(), "ArcaneTurret ArcherTower Mortar SkyBallista Wall")
+	eq(shown(), "ArcaneTurret ArcherTower Mortar SkyBallista StormSpire Wall")
 	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
 	me:press("Defrens", "Category Frame")
 	eq(shown(), all, "pressing it again shows everything")

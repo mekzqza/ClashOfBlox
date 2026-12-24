@@ -2,6 +2,7 @@
 -- กติกากองทัพที่ server กับ client ต้องเห็นตรงกัน
 -- (ราคาและเวลาฝึกอยู่ใน UnitConfig, จำนวนสูงสุดรวมตัวที่กำลังฝึกคือ BaseStats.ArmySpace)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 
@@ -60,6 +61,22 @@ function Army.Needs(unitEnum: number, level: number): (string, number)
 	local unitData = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
 	return if UnitConfig.IsHero(unitEnum) then "HeroCamp" else "SummonAltar",
 		math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
+end
+
+-- ฮีโร่ที่เฝ้าฐานนี้ตอนโดนบุก: ทุกตัวที่ค่ายสูงพอ แม้กำลังพักฟื้นจากการไปบุกคนอื่น
+function Army.Guards(
+	buildings: BaseStats.Buildings,
+	levels: TroopLevels,
+	now: number
+): { { UnitEnum: number, UnitLevel: number } }
+	local guards = {}
+	for _, unitEnum in UnitConfig.ALL do
+		local buildingType, needed = Army.Needs(unitEnum, 1)
+		if UnitConfig.IsHero(unitEnum) and needed <= BaseStats.LevelOf(buildings, buildingType) then
+			table.insert(guards, { UnitEnum = unitEnum, UnitLevel = Army.LevelOf(levels, unitEnum, now) })
+		end
+	end
+	return guards
 end
 
 return Army

@@ -218,6 +218,46 @@ test("replay: the owner sees the same fight, nothing is sent, and they come home
 	world:check()
 end)
 
+test("replay: the hero who guarded the base fights again", function()
+	local world = World.new()
+	world:rival(8, rich({ PlayerBuildings = { n1 = { 5, 5, 1, 1, 0, 0 }, n2 = { 30, 20, 7, 2, 0, 0 } } }))
+	world:save(7, { Troops = World.army(0, 6), Trophies = 100 })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	local ended = me:record("LOCAL_RAID_ENDED")
+	me:search()
+	local seen = me:controller("BattleController")._state.Guards[1]
+	for z = 18, 23 do
+		me:deploy(2, 24, z)
+	end
+	for _ = 1, 4000 do
+		if #ended > 0 then
+			break
+		end
+		world:step(0.05)
+	end
+	world:step(1)
+	ok(seen.Hp < seen.MaxHp, "it did fight")
+
+	local bob = world:server():join({ UserId = 8, Name = "Bob" })
+	world:step(20)
+	local battle = bob:controller("BattleController")
+	bob:pressRow("Me raided you", "Replay")
+	world:step(1)
+	local guard = battle._state.Guards[1]
+	ok(battle._unitModels[guard.UnitId], "the owner sees their hero")
+	local result = nil
+	for _ = 1, 2400 do
+		if not battle:IsAway() then
+			break
+		end
+		result = battle:GetResult()
+		world:step(0.05)
+	end
+	eq(result.DestroyedPercent, ended[1].DestroyedPercent)
+	eq(guard.Hp, seen.Hp)
+	world:check()
+end)
+
 test("a replay from an older version of the rules cannot be started", function()
 	local world = World.new()
 	local bob = robbedOwner(world)

@@ -25,6 +25,7 @@ export type BuildingRecord = { number }
 
 export type MatchData = {
 	Buildings: { [string]: BuildingRecord }, -- ฐานตอนเริ่ม ไว้เล่นย้อนหลัง (State เปลี่ยนไประหว่างรบ)
+	Guards: { Simulation.Guard },
 	TroopCount: number, -- ทั้งกองทัพ รวมที่ไม่ได้วาง
 	State: Simulation.State, -- ฐาน ณ ตอนที่ส่งให้ client เจ้าของย้ายตึกทีหลังไม่มีผล
 	Troops: { [number]: TroopEntry }, -- key = UnitEnum, TroopCount = ที่ยังไม่ได้วาง
@@ -80,10 +81,11 @@ function BattleService:RegisterMatch(
 	player: Player,
 	buildings: { [string]: BuildingRecord },
 	troops: { TroopEntry },
-	target: RaidConfig.Target
+	target: RaidConfig.Target,
+	guards: { Simulation.Guard }
 )
 	self:_abandon(player)
-	local state = Simulation.Load(buildings)
+	local state = Simulation.Load(buildings, guards)
 	local troopsByEnum: { [number]: TroopEntry } = {}
 	local total = 0
 	for _, troop in troops do
@@ -94,6 +96,7 @@ function BattleService:RegisterMatch(
 
 	self._PlayerInmatch[player] = {
 		Buildings = buildings,
+		Guards = guards,
 		TroopCount = total,
 		State = state,
 		Troops = troopsByEnum,
@@ -244,6 +247,7 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 			Replay = {
 				Version = Simulation.VERSION,
 				Buildings = match.Buildings,
+				Guards = match.Guards,
 				Deployments = match.Deployments,
 				EndTick = match.EndTick,
 				TroopCount = match.TroopCount,
@@ -285,7 +289,7 @@ function BattleService:Start()
 
 	-- ใช้ข้อมูลก้อนเดียวกับที่ส่งให้ client → สองฝั่งเริ่มจากฐานเดียวกันแน่นอน
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
-		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.Target)
+		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.Target, data.Guards)
 	end)
 
 	EventBus:On(Events.C2S_DEPLOY_TROOP, function(data)

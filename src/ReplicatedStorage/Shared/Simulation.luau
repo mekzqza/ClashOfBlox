@@ -63,13 +63,16 @@ export type UnitState = {
 	IsFlying: boolean,
 	Boost: number, -- % จากเวทมนตร์ที่ยืนอยู่ในวงตอนนี้
 	Position: GridPosition,
+	Post: GridPosition?, -- ฮีโร่ที่เฝ้าฐาน: จุดที่ยืนรอ; nil = คนบุก
 
 	-- 1-10 เพื่อสะสมกำลังในการเดิน ถึง10 ให้เดิน 1 ช่อง (ถ้า WalkSpeed=1) → deterministic
 	MoveProgress: number,
 	state: number, -- Simulation.UNIT_STATE
 
-	TargetId: string?,
+	TargetId: string?, -- BuildingId หรือ UnitId ของฝั่งตรงข้าม
 }
+
+export type Guard = { UnitEnum: number, UnitLevel: number }
 
 export type SpellState = {
 	SpellId: string,
@@ -86,13 +89,15 @@ export type SpellState = {
 
 export type State = {
 	Tick: number,
-	Units: { UnitState },
+	Units: { UnitState }, -- คนบุก
+	Guards: { UnitState }, -- ฮีโร่ที่เฝ้าฐาน ไม่นับเป็นดาว และตึกกับเวทมนตร์ไม่มีผลกับมัน
 	Buildings: { BuildingState },
 	Spells: { SpellState },
 	-- ทหารที่ยังไม่ได้วาง; nil = ไม่รู้ (เช่นวางผ่านคำสั่ง debug) → ไม่ตัดสินแพ้จากทหารหมด
 	TroopsLeft: number?,
 	-- แผนที่ คิดใหม่ทุกครั้งที่มีอะไรพัง
 	Occupied: { [number]: BuildingState }, -- ช่องที่ของยังไม่พังยืนอยู่
+	Solid: { [number]: BuildingState }, -- เหมือนกันแต่ไม่นับกำแพง: ฮีโร่ที่เฝ้าฐานกระโดดข้ามกำแพงตัวเองได้
 	NoDrop: { [number]: boolean }, -- ช่องที่วางทหารไม่ได้
 	FlowFields: { [string]: Pathfinding.FlowField }, -- cache ต่อ BuildingId
 }
@@ -120,7 +125,7 @@ export type SimEvent = {
 	TargetId: string?,
 	BuildingId: string?,
 	Damage: number?,
-	IsRanged: boolean?, -- ฝั่ง visual วาดกระสุน
+	IsRanged: boolean?, -- ฝั่ง visual วาดกระสุน (หรือลูกระเบิดที่ทิ้งลงมา)
 	SplashRadius: number?, -- ฝั่ง visual วาดวงระเบิด
 }
 
@@ -143,7 +148,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 5
+Simulation.VERSION = 6
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -155,7 +160,9 @@ Simulation.BOUNDS = BOUNDS
 local DEPLOY_MARGIN = 2 -- วางทหารใกล้ตึกหรือกำแพงที่ยังไม่พังไม่ได้ (ช่อง) กำแพงล้อมฐานจึงมีความหมาย
 local BREAK_STEPS = 12 -- ยอมเดินอ้อมของที่ขวางทางได้ไม่เกินกี่ก้าว
 local HALF_DESTROYED = 50 -- เปอร์เซ็นต์ที่ได้ดาวแรก
+local GUARD_RADIUS = 8 -- ฮีโร่ที่เฝ้าฐานไล่ตีคนที่เข้ามาใกล้จุดที่ยืนรอไม่เกินกี่ช่อง
 local NEXUS_ENUM = GameEnum:GetBuildingTypeIdByName("Nexus")
+local HERO_CAMP_ENUM = GameEnum:GetBuildingTypeIdByName("HeroCamp")
 
 function Simulation.RegisterBuilding(
 	buildingId: string,
@@ -255,11 +262,15 @@ end
 
 -- กับดักไม่อยู่ในแผนที่: เดินทับได้ และพื้นที่วางทหารไม่บอกใบ้ว่าอยู่ตรงไหน
 local function updateMap(state: State)
-	state.Occupied, state.NoDrop, state.FlowFields = {}, {}, {}
+	state.Occupied, state.Solid, state.NoDrop, state.FlowFields = {}, {}, {}, {}
 	for _, building in state.Buildings do
 		if building.Hp > 0 and building.Category ~= "Trap" then
 			for _, cell in footprint(building, 0) do
-				state.Occupied[Pathfinding.key(cell.GridX, cell.GridZ)] = building
+				local key = Pathfinding.key(cell.GridX, cell.GridZ)
+				state.Occupied[key] = building
+				if building.Category ~= "Wall" then
+					state.Solid[key] = building
+				end
 			end
 			local margin = if building.Category == "Obstacle" then 0 else DEPLOY_MARGIN
 			for _, cell in footprint(building, margin) do
@@ -269,26 +280,59 @@ local function updateMap(state: State)
 	end
 end
 
+-- ที่ยืนรอของฮีโร่ตัวที่ index: ช่องว่างข้างค่ายฮีโร่ คนละช่อง; nil = ไม่มีค่าย
+local function postOf(state: State, index: number): GridPosition?
+	for _, building in state.Buildings do
+		if building.BuildingEnum ~= HERO_CAMP_ENUM then
+			continue
+		end
+		local free: { GridPosition } = {}
+		for _, cell in footprint(building, 1) do
+			local isInside = cell.GridX >= BOUNDS.MinX
+				and cell.GridX <= BOUNDS.MaxX
+				and cell.GridZ >= BOUNDS.MinZ
+				and cell.GridZ <= BOUNDS.MaxZ
+			if isInside and not state.Occupied[Pathfinding.key(cell.GridX, cell.GridZ)] then
+				table.insert(free, cell)
+			end
+		end
+		return free[index] or building.Position -- ไม่มีที่ว่าง = ยืนบนค่าย
+	end
+	return nil
+end
+
 -- ลำดับตึกตัดสินว่าใครโดนก่อนเมื่อระยะเท่ากัน แต่ลำดับจาก pairs ต่างกันได้ทุกเครื่อง → เรียงตาม id เสมอ
-function Simulation.NewState(buildings: { BuildingState }): State
+function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?): State
 	table.sort(buildings, function(a, b)
 		return a.BuildingId < b.BuildingId
 	end)
 	local state: State = {
 		Tick = 0,
 		Units = {},
+		Guards = {},
 		Buildings = buildings,
 		Spells = {},
 		Occupied = {},
+		Solid = {},
 		NoDrop = {},
 		FlowFields = {},
 	}
 	updateMap(state)
+	for index, guard in guards or {} :: { Guard } do
+		local post = postOf(state, index)
+		local unit = if post
+			then Simulation.RegisterUnit(`Guard_{index}`, guard.UnitEnum, guard.UnitLevel, post)
+			else nil
+		if unit then
+			unit.Post = post
+			table.insert(state.Guards, unit)
+		end
+	end
 	return state
 end
 
 -- สถานะเริ่มต้นของฐานในรูปแบบเดียวกับในเซฟ; ตึกที่ไม่มีใน BuildingConfig ถูกข้ามเหมือนกันทุกเครื่อง
-function Simulation.Load(buildings: { [string]: { number } }): State
+function Simulation.Load(buildings: { [string]: { number } }, guards: { Guard }?): State
 	local states: { BuildingState } = {}
 	for buildingId, record in buildings do
 		local building =
@@ -297,7 +341,7 @@ function Simulation.Load(buildings: { [string]: { number } }): State
 			table.insert(states, building)
 		end
 	end
-	return Simulation.NewState(states)
+	return Simulation.NewState(states, guards)
 end
 
 -- เวทมนตร์วางตรงไหนก็ได้ในสนาม
@@ -545,23 +589,29 @@ local function stepSpells(state: State, stateEvents: { SimEvent })
 	end
 end
 
--- ยืนจ่อ = ATTACKING ทุก tick ไม่ใช่เฉพาะ tick ที่หมัดลง
-local function attack(state: State, unit: UnitState, target: BuildingState, stateEvents: { SimEvent })
+-- true = หมัดลงใน tick นี้ (ยืนจ่อ = ATTACKING ทุก tick ไม่ใช่เฉพาะ tick ที่หมัดลง)
+local function strikes(unit: UnitState, targetId: string, stateEvents: { SimEvent }): boolean
 	unit.state = Simulation.UNIT_STATE.ATTACKING
 	unit.CooldownLeft -= 1
 	if unit.CooldownLeft > 0 then
-		return
+		return false
 	end
 	unit.CooldownLeft = unit.AttackCooldown
 	table.insert(stateEvents, {
 		Type = Simulation.EVENT.Unit_Attack,
 		UnitId = unit.UnitId,
-		TargetId = target.BuildingId,
+		TargetId = targetId,
 		Damage = unit.Damage,
-		IsRanged = unit.Range > 1,
+		IsRanged = unit.Range ~= 1,
 		SplashRadius = unit.SplashRadius,
 	})
+	return true
+end
 
+local function attack(state: State, unit: UnitState, target: BuildingState, stateEvents: { SimEvent })
+	if not strikes(unit, target.BuildingId, stateEvents) then
+		return
+	end
 	if unit.SplashRadius > 0 then
 		local center = nearestPoint(unit.Position, target)
 		for _, building in state.Buildings do
@@ -577,22 +627,93 @@ local function attack(state: State, unit: UnitState, target: BuildingState, stat
 	end
 end
 
+-- ── คนบุกกับฮีโร่ที่เฝ้าฐาน ──────────────────────────────────────
+local function fight(unit: UnitState, foe: UnitState, stateEvents: { SimEvent })
+	unit.TargetId = foe.UnitId
+	if strikes(unit, foe.UnitId, stateEvents) then
+		foe.Hp = math.max(0, foe.Hp - unit.Damage * (100 + unit.Boost) // 100)
+	end
+end
+
+-- ตัวที่ยืนบนพื้นและใกล้ที่สุดในระยะ reach ช่อง; strict < : ระยะเท่ากัน ตัวที่มาก่อนโดนก่อน
+local function nearestOnGround(units: { UnitState }, from: GridPosition, reach: number): UnitState?
+	local best: UnitState? = nil
+	local bestDist = reach * reach + 1
+	for _, unit in units do
+		local d = distanceSq(unit.Position, from)
+		if unit.Hp > 0 and not unit.IsFlying and d < bestDist then
+			best, bestDist = unit, d
+		end
+	end
+	return best
+end
+
+-- Hp หมด = ประกาศว่าตายครั้งเดียว แล้วไม่ทำอะไรอีก
+local function isDead(unit: UnitState, stateEvents: { SimEvent }): boolean
+	if unit.Hp <= 0 and unit.state ~= Simulation.UNIT_STATE.DIED then
+		unit.state = Simulation.UNIT_STATE.DIED
+		table.insert(stateEvents, {
+			Type = Simulation.EVENT.Unit_Died,
+			UnitId = unit.UnitId,
+		})
+	end
+	return unit.state == Simulation.UNIT_STATE.DIED
+end
+
+-- ไล่ตีคนบุกที่เข้ามาใกล้จุดที่ยืนรอ ไม่มีใครแล้วเดินกลับ
+local function stepGuards(state: State, stateEvents: { SimEvent })
+	for _, guard in state.Guards do
+		local post = guard.Post
+		if not post or isDead(guard, stateEvents) then
+			continue
+		end
+		local foe = if guard.TargetId then findUnit(state.Units, guard.TargetId) else nil
+		if not foe or foe.Hp <= 0 or distanceSq(foe.Position, post) > GUARD_RADIUS * GUARD_RADIUS then
+			foe = nearestOnGround(state.Units, post, GUARD_RADIUS)
+			guard.TargetId = if foe then foe.UnitId else nil
+		end
+
+		if foe and distanceSq(guard.Position, foe.Position) <= guard.Range * guard.Range then
+			fight(guard, foe, stateEvents)
+			continue
+		end
+		local goal = if foe then foe.Position else post
+		if distanceSq(guard.Position, goal) == 0 then
+			guard.state = Simulation.UNIT_STATE.IDLE
+			continue
+		end
+		guard.state = Simulation.UNIT_STATE.MOVING
+		guard.MoveProgress += guard.WalkSpeed
+		if guard.MoveProgress >= 10 then
+			guard.MoveProgress -= 10
+			-- เป้าขยับตลอด จึงคิดทางใหม่ทุกก้าว แต่คิดแค่บริเวณที่เฝ้าอยู่
+			local flow = Pathfinding.buildFlowField({ goal }, {
+				MinX = math.max(BOUNDS.MinX, post.GridX - GUARD_RADIUS),
+				MaxX = math.min(BOUNDS.MaxX, post.GridX + GUARD_RADIUS),
+				MinZ = math.max(BOUNDS.MinZ, post.GridZ - GUARD_RADIUS),
+				MaxZ = math.min(BOUNDS.MaxZ, post.GridZ + GUARD_RADIUS),
+			}, state.Solid, BREAK_STEPS)
+			guard.Position = Pathfinding.nextStep(flow, guard.Position, state.Solid) or guard.Position
+		end
+	end
+end
+
 function Simulation.stepTick(state: State): (State, { SimEvent })
 	state.Tick += 1
 	local stateEvents: { SimEvent } = {}
 	stepSpells(state, stateEvents)
 
 	for _, unit in state.Units do
-		if unit.state == Simulation.UNIT_STATE.DIED then
+		if isDead(unit, stateEvents) then
 			continue
 		end
-		if unit.Hp <= 0 then
-			unit.state = Simulation.UNIT_STATE.DIED
-			table.insert(stateEvents, {
-				Type = Simulation.EVENT.Unit_Died,
-				UnitId = unit.UnitId,
-			})
-			continue
+		-- สู้กลับเมื่อฮีโร่เจ้าบ้านอยู่ในระยะ ไม่เดินไปหา; ตัวที่มีเป้าในใจกับตัวที่บินอยู่ไม่สนใจ
+		if not unit.Prefers and not unit.IsFlying then
+			local guard = nearestOnGround(state.Guards, unit.Position, unit.Range)
+			if guard then
+				fight(unit, guard, stateEvents)
+				continue
+			end
 		end
 
 		local target = if unit.TargetId then findBuilding(state.Buildings, unit.TargetId) else nil
@@ -626,6 +747,7 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 		end
 	end
 
+	stepGuards(state, stateEvents)
 	stepDefenses(state, stateEvents)
 
 	return state, stateEvents

@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Promise = require(ReplicatedStorage.Packages.Promise)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
@@ -178,6 +179,7 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
 				Buildings = buildings,
+				Guards = Army.Guards(buildings, target.TroopLevels or {}, now),
 				MapSkin = target.MapSkin or 1,
 				Troops = self._TroopService:GetArmy(player),
 				Target = raidTarget,

@@ -145,23 +145,63 @@ test("every kind of troop against every kind of defence", function()
 		t2 = { 20, 30, 3, 5, 0, 0 },
 		t3 = { 30, 30, 18, 2, 0, 0 },
 		t4 = { 24, 36, 19, 4, 0, 0 },
+		t5 = { 30, 24, 21, 1, 0, 0 },
 	}
 	for x = 17, 35 do
 		fortress[`w{x}`] = { x, 21, 17, 2, 0, 0 }
 	end
 	local me, world = raider(fortress)
-	me:give("Troops", World.army(5, 3, 2, 2, 5, 2, 3))
+	me:give("Troops", World.army(5, 3, 2, 2, 5, 2, 3, 0, 0, 0, 0, 1, 1, 1))
 	me:give("TroopLevels", { Archer = { Level = 3, DoneAt = 0 } })
 	local money = me:data().Crystals
 	me:search()
-	for _, unitEnum in { 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 3, 3, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7 } do
+	for _, unitEnum in { 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 3, 3, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7, 12, 13, 14 } do
 		me:deploy(unitEnum, 20 + unitEnum * 2, 17)
 		world:step(0.12)
 	end
 	local result = waitForEnd(me)
 	agree(me, money)
 	ok(result.DestroyedPercent > 0, "some of it fell")
-	eq(#me:match().Deployments, 22)
+	eq(#me:match().Deployments, 25)
+end)
+
+test("a hero guards the base: seen while scouting, comes out to fight, and the server agrees", function()
+	local me = raider(TARGET)
+	me:search()
+	eq(#me:controller("BattleController")._state.Guards, 0, "the camp is too low")
+
+	local world = World.new()
+	world:rival(8, {
+		PlayerBuildings = { camp = { 20, 20, 7, 2, 0, 0 }, mine = { 30, 20, 10, 1, 0, 0 } },
+		TroopLevels = { Knight = { Level = 3, DoneAt = 1 } },
+		HeroReadyAt = 2e9, -- พักฟื้นอยู่ก็ยังเฝ้าบ้าน
+	})
+	world:save(7, { Troops = World.army(0, 6) })
+	me = world:server():join({ UserId = 7, Name = "Me" })
+	me.ended, me.trophies = me:record("LOCAL_RAID_ENDED"), 0
+	local money = me:data().Crystals
+	me:search()
+	local battle = me:controller("BattleController")
+	local guard = battle._state.Guards[1]
+	eq(guard.UnitLevel, 3)
+	local model = battle._unitModels[guard.UnitId]
+	local post = model:GetPivot().Position
+	eq(post, battle:GridCoordsToWorld(19, 19, 1, 1))
+	ok(model:FindFirstChildOfClass("Highlight"), "marked as theirs")
+	deployAll(me, 2, 3, 12, 18)
+	local farthest = 0
+	for _ = 1, 60 do
+		world:step(0.1)
+		farthest = math.max(farthest, (model:GetPivot().Position - post).Magnitude)
+	end
+	ok(farthest > 8, "went to meet them")
+	ok(guard.Hp < guard.MaxHp, "they hit back")
+	deployAll(me, 2, 3, 34, 19)
+	waitForEnd(me)
+	agree(me, money)
+	eq(me:match().State.Guards[1].Hp, guard.Hp)
+	eq(next(battle._unitModels), nil)
+	eq(model:FindFirstChildOfClass("Highlight"), nil, "the next one to use it may be ours")
 end)
 
 test("spells land on buildings, and a trap stays hidden until it goes off", function()

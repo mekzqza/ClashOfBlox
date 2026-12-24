@@ -147,7 +147,26 @@ local Buildings: BuildingData = {
 			Damage = 120,
 			AttackCooldown = 12,
 			Targets = "Air",
-			Description = "Hits flying troops very hard. Cannot hit anything on the ground.",
+			Description = "Hits one flying troop very hard. Cannot hit anything on the ground.",
+		},
+	},
+
+	["StormSpire"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 1500,
+			UpgradeTime = 120,
+			MaxHp = 500,
+
+			FireRange = 7,
+			SplashRadius = 2,
+			Damage = 35,
+			AttackCooldown = 15,
+			Targets = "Air",
+			Description = "Lightning that hits a whole group of flying troops. Cannot hit anything on the ground.",
 		},
 	},
 

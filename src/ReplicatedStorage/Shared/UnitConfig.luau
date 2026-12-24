@@ -26,7 +26,8 @@ export type UnitLevelData = {
 	RecoverTime: number?, -- วินาทีที่ต้องพักหลังถูกวาง
 }
 
--- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
+-- แอนิเมชันที่อัปโหลดแล้ว: 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
+-- ไม่ใส่ = ใช้คลิปใน Assets.UnitsAnimations (ดู UnitController)
 export type AnimationId = { [number]: string }
 
 export type UnitData = {
@@ -53,7 +54,6 @@ local Units: { [string]: UnitData } = {
 		Description = "Runs to mines, storages and the Nexus. Double damage there.",
 		Prefers = "Resources",
 		PreferredDamage = 2,
-		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		AnimationId = {},
 		[1] = {
 			TrainCost = 5,
@@ -71,8 +71,6 @@ local Units: { [string]: UnitData } = {
 	["Barbarian"] = {
 		UnlockLevel = 0,
 		Description = "Attacks the nearest building.",
-		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
-		--   ตอนนี้ใช้ id เดียวกับ Goblin ไปก่อน
 		AnimationId = {},
 		[1] = {
 			TrainCost = 10,
@@ -91,9 +89,7 @@ local Units: { [string]: UnitData } = {
 		UnlockLevel = 1,
 		Description = "Tough but slow. Goes for defences first.",
 		Prefers = "Defence",
-		AnimationId = {
-			[2] = "rbxassetid://125749145", -- Moving
-		},
+		AnimationId = {},
 		[1] = {
 			TrainCost = 15,
 			TrainTime = 6,
@@ -184,10 +180,70 @@ local Units: { [string]: UnitData } = {
 			AttackCooldown = 10,
 		},
 	},
+	["Ogre"] = {
+		UnlockLevel = 4,
+		Description = "Huge and very tough. Its club also hits what stands next to the target.",
+		SplashRadius = 1,
+		Space = 6,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 110,
+			TrainTime = 35,
+			UpgradeCost = 600,
+			UpgradeTime = 60,
+			MaxHp = 1500,
+
+			Damage = 100,
+			WalkSpeed = 1,
+			Range = 1,
+			AttackCooldown = 20,
+		},
+	},
+	["Airship"] = {
+		UnlockLevel = 3,
+		Description = "Flies to the defences first and drops bombs on them.",
+		Prefers = "Defence",
+		SplashRadius = 1,
+		IsFlying = true,
+		Space = 5,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 70,
+			TrainTime = 20,
+			UpgradeCost = 400,
+			UpgradeTime = 40,
+			MaxHp = 350,
+
+			Damage = 140,
+			WalkSpeed = 2,
+			Range = 0, -- ทิ้งระเบิดจากเหนือหัวเป้า
+			AttackCooldown = 30,
+		},
+	},
+	["Wyvern"] = {
+		UnlockLevel = 5,
+		Description = "Flies, and its fire burns buildings that stand close together.",
+		SplashRadius = 1,
+		IsFlying = true,
+		Space = 10,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 250,
+			TrainTime = 60,
+			UpgradeCost = 800,
+			UpgradeTime = 90,
+			MaxHp = 1200,
+
+			Damage = 110,
+			WalkSpeed = 3,
+			Range = 2,
+			AttackCooldown = 15,
+		},
+	},
 	["Knight"] = {
 		UnlockLevel = 2,
 		IsHero = true,
-		Description = "Hero: can join every raid, but needs a rest afterwards.",
+		Description = "Hero: joins your raids, rests afterwards, and always guards your base.",
 		AnimationId = {},
 		[1] = {
 			TrainCost = 0,

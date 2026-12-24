@@ -270,6 +270,12 @@ do
 		end, function() end)
 	end
 end
+-- Lune ไม่รู้จัก property ที่ไม่ถูกบันทึกลงไฟล์
+roblox.implementProperty("Motor6D", "Transform", function(motor)
+	return motor:GetAttribute("Transform") or CFrame.new()
+end, function(motor, value)
+	motor:SetAttribute("Transform", value)
+end)
 local implemented = {
 	Instance = {
 		WaitForChild = function(self, name)
@@ -385,11 +391,12 @@ local GRID_SIZES = { "1*1Grid", "2*2Grid", "3*3Grid", "4*4Grid" }
 local function gridModel(parent, name)
 	local model = make("Model", name, parent)
 	local part = make("Part", "Base", model)
-	make("Attachment", "Attachment", part)
+	make("Attachment", "Attachment", part, { Position = roblox.Vector3.new(0, 8, 0) })
 	model.PrimaryPart = part
 end
 
-local function makeAssets(buildings: { string }, units: { string })
+-- clips: ชนิดทหาร (หรือ Default) → ชื่อคลิป → { { วินาที, ท่าของ Torso }, ... }
+local function makeAssets(buildings: { string }, units: { string }, clips: any?)
 	local assets = make("Folder", "Assets")
 	local structure = make("Folder", "Structure", assets)
 	for _, name in buildings do
@@ -409,8 +416,25 @@ local function makeAssets(buildings: { string }, units: { string })
 	local unitFolder = make("Folder", "Units", assets)
 	for _, name in units do
 		local model = make("Model", "1", make("Folder", name, unitFolder))
-		model.PrimaryPart = make("Part", "HumanoidRootPart", model)
+		local root = make("Part", "HumanoidRootPart", model)
+		model.PrimaryPart = root
+		local torso = make("Part", "Torso", model, { Anchored = true })
+		make("Motor6D", "RootJoint", root, { Part0 = root, Part1 = torso })
 		make("Animator", "Animator", make("AnimationController", "AnimationController", model))
+	end
+	local animations = make("Folder", "UnitsAnimations", assets)
+	for name, byState in clips or {} do
+		local folder = make("Folder", name, animations)
+		for state, keys in byState do
+			local isLoop = state == "Idle" or state == "Moving"
+			local sequence = make("KeyframeSequence", state, folder, { Loop = isLoop })
+			for _, key in keys do
+				local frame = make("Keyframe", "Keyframe", sequence, { Time = key[1] })
+				local root = make("Pose", "HumanoidRootPart", frame, { Weight = 0, CFrame = CFrame.new(9, 9, 9) })
+				local style = roblox.Enum.PoseEasingStyle[key[3] or "Linear"]
+				make("Pose", "Torso", root, { Weight = 1, CFrame = key[2], EasingStyle = style })
+			end
+		end
 	end
 
 	local skin = make("Model", "Default", make("Folder", "MapSkin", assets))
@@ -709,6 +733,7 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 	service("RunService", {
 		Heartbeat = heartbeat,
 		RenderStepped = heartbeat,
+		PreSimulation = heartbeat,
 		IsStudio = function()
 			return world.studio == true
 		end,
@@ -1086,7 +1111,7 @@ function Client:_boot(options)
 	workspace.__children.Map, workspace.__children.Pool = map, pool
 	self.map, self.pool = map, pool
 	game.ReplicatedStorage.__children.Assets =
-		makeAssets(options.buildingModels or BUILDING_MODELS, options.unitModels or UNIT_MODELS)
+		makeAssets(options.buildingModels or BUILDING_MODELS, options.unitModels or UNIT_MODELS, options.clips)
 
 	side.service("Workspace", {
 		-- กล้องมองดิ่งลงมาตรงกลางจอ: จุดบนจอ (x, y) = จุดบนพื้น (x, z) เลื่อนตามจุดที่กล้องมอง

@@ -4,11 +4,13 @@
     จำนวนและ level ของตึกมาจาก TownHallConfig: เพิ่มตึกชนิดใหม่ในเกม มันก็โผล่ในฐานพวกนี้เอง
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Pathfinding = require(ReplicatedStorage.Shared.Pathfinding)
 local TownHallConfig = require(ReplicatedStorage.Shared.TownHallConfig)
+local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 
 local CONFIG = {
 	-- ตาม level ของ Nexus
@@ -25,6 +27,7 @@ type ComputerBase = {
 	Name: string,
 	Level: number,
 	PlayerBuildings: BaseStats.Buildings,
+	TroopLevels: Army.TroopLevels,
 	Crystals: number,
 	Aethers: number,
 }
@@ -156,11 +159,21 @@ return function(nexusLevel: number): ComputerBase
 		add(buildingType, 1, 1)
 	end
 
+	-- ฮีโร่ที่เฝ้าฐานเก่งตามค่ายของมัน
+	local heroLevel = math.max(BaseStats.LevelOf(buildings, "HeroCamp") - 1, 1)
+	local troopLevels: Army.TroopLevels = {}
+	for _, unitEnum in UnitConfig.ALL do
+		if UnitConfig.IsHero(unitEnum) then
+			troopLevels[GameEnum:GetUnitTypeById(unitEnum)] = { Level = heroLevel, DoneAt = 0 }
+		end
+	end
+
 	local storage = BaseStats.Storage(buildings)
 	return {
 		Name = CONFIG.NAMES[nexusLevel],
 		Level = nexusLevel,
 		PlayerBuildings = buildings,
+		TroopLevels = troopLevels,
 		Crystals = storage.Crystals * CONFIG.FULL,
 		Aethers = storage.Aethers * CONFIG.FULL,
 	}
