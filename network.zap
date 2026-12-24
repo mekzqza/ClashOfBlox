@@ -59,7 +59,7 @@ event C2S_TROOP_ACTION = {
     call: SingleAsync,
     data: struct {
         UnitEnum: u8,
-        Action: enum { Train, Upgrade, FinishNow },
+        Action: enum { Train, Upgrade, FinishNow, Recover },
     }
 }
 

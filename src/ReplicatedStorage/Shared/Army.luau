@@ -49,10 +49,11 @@ function Army.UpgradeDoneAt(levels: TroopLevels, unitEnum: number, now: number):
 	return if entry and entry.DoneAt > now then entry.DoneAt else 0
 end
 
--- SummonAltar level ต่ำสุดที่ให้ทหารชนิดนี้อยู่ที่ level นี้ได้
-function Army.AltarNeeded(unitEnum: number, level: number): number
+-- ตึกที่ต้องมี และ level ต่ำสุดของมัน ที่ให้ทหารชนิดนี้อยู่ที่ level นี้ได้
+function Army.Needs(unitEnum: number, level: number): (string, number)
 	local unitData = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
-	return math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
+	return if UnitConfig.IsHero(unitEnum) then "HeroCamp" else "SummonAltar",
+		math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
 end
 
 return Army

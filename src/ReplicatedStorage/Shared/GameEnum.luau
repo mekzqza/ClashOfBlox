@@ -34,6 +34,7 @@ local UnitTypeById: { [number]: string } = {
 	[8] = "Lightning",
 	[9] = "Healing",
 	[10] = "Rage",
+	[11] = "Knight",
 }
 
 local MapSkinById: { [number]: string } = {

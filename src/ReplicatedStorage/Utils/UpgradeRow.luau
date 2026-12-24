@@ -13,6 +13,7 @@ local STATS = {
 	{ Key = "Capacity", Name = "storage" },
 	{ Key = "ArmySpace", Name = "army space" },
 	{ Key = "TrainCost", Name = "to train" },
+	{ Key = "RecoverTime", Name = "seconds of rest" },
 }
 
 export type Item = {

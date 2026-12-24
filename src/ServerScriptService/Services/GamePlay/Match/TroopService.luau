@@ -37,22 +37,25 @@ function TroopService:_level(player: Player, unitEnum: number): number
 	return Army.LevelOf(self._PlayerDataService:Get(player, "TroopLevels") or {}, unitEnum, os.time())
 end
 
--- nil = ไม่มีทหารชนิดหรือ level นี้ หรือ SummonAltar ยังต่ำไป และบอกผู้เล่นแล้ว
+-- nil = ไม่มีทหารชนิดหรือ level นี้ หรือตึกที่ต้องมียังต่ำไป และบอกผู้เล่นแล้ว
 function TroopService:_unlockedData(player: Player, unitEnum: number, level: number): UnitConfig.UnitLevelData?
 	local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level)
 	if not unitData then
 		self:_refuse(player, "That's the limit")
 		return nil
 	end
-	local altarNeeded = Army.AltarNeeded(unitEnum, level)
-	if altarNeeded > BaseStats.LevelOf(self:_buildings(player), "SummonAltar") then
-		self:_refuse(player, `You need a level {altarNeeded} Summon Altar first`)
+	local buildingType, needed = Army.Needs(unitEnum, level)
+	if needed > BaseStats.LevelOf(self:_buildings(player), buildingType) then
+		self:_refuse(player, `You need a level {needed} {GameEnum.Display(buildingType)} first`)
 		return nil
 	end
 	return unitData
 end
 
 function TroopService:Train(player: Player, unitEnum: number)
+	if UnitConfig.IsHero(unitEnum) then
+		return -- มีอยู่แล้วตัวเดียว
+	end
 	local unitData = self:_unlockedData(player, unitEnum, self:_level(player, unitEnum))
 	if not unitData then
 		return
@@ -104,20 +107,54 @@ function TroopService:_setLevel(player: Player, unitEnum: number, level: number,
 	)
 end
 
--- ทหารที่พร้อมรบตอนนี้ ในรูปที่ใช้เริ่ม raid
-function TroopService:GetArmy(player: Player): { { UnitEnum: number, TroopCount: number, TroopLevel: number } }
-	local army = {}
-	for unitEnum, count in Army.CountReady(self._PlayerDataService:Get(player, "Troops") or {}, os.time()) do
-		table.insert(army, { UnitEnum = unitEnum, TroopCount = count, TroopLevel = self:_level(player, unitEnum) })
+-- 0 = พร้อมรบ
+function TroopService:_heroReadyAt(player: Player, unitEnum: number): number
+	local readyAt = (self._PlayerDataService:Get(player, "HeroReadyAt") or {})[GameEnum:GetUnitTypeById(unitEnum)]
+	return if readyAt and readyAt > os.time() then readyAt else 0
+end
+
+function TroopService:_isHeroReady(player: Player, unitEnum: number): boolean
+	local buildingType, needed = Army.Needs(unitEnum, 1)
+	return needed <= BaseStats.LevelOf(self:_buildings(player) or {}, buildingType)
+		and self:_heroReadyAt(player, unitEnum) == 0
+end
+
+function TroopService:Recover(player: Player, unitEnum: number)
+	local readyAt: number = self:_heroReadyAt(player, unitEnum)
+	if readyAt ~= 0 and self._PlayerDataService:Spend(player, "Gems", BaseStats.FinishPrice(readyAt - os.time())) then
+		self._PlayerDataService:Set(player, `HeroReadyAt.{GameEnum:GetUnitTypeById(unitEnum)}`, 0)
 	end
-	table.sort(army, function(a, b)
-		return a.UnitEnum < b.UnitEnum
-	end)
+end
+
+-- ทหาร เวทมนตร์ และฮีโร่ที่พร้อมรบตอนนี้ ในรูปที่ใช้เริ่ม raid
+function TroopService:GetArmy(player: Player): { { UnitEnum: number, TroopCount: number, TroopLevel: number } }
+	local ready = Army.CountReady(self._PlayerDataService:Get(player, "Troops") or {}, os.time())
+	local army = {}
+	for _, unitEnum in UnitConfig.ALL do
+		local isReadyHero = UnitConfig.IsHero(unitEnum) and self:_isHeroReady(player, unitEnum)
+		local count = if isReadyHero then 1 else ready[unitEnum]
+		if count then
+			table.insert(army, { UnitEnum = unitEnum, TroopCount = count, TroopLevel = self:_level(player, unitEnum) })
+		end
+	end
 	return army
 end
 
 -- ใช้ทหารไปหนึ่งตัว ยังไม่บอก client: วางรัวๆ ใน raid จะได้ไม่ส่งทั้งกองทัพทุกครั้ง เรียก Sync ตอนจบ
 function TroopService:Use(player: Player, unitEnum: number): boolean
+	if UnitConfig.IsHero(unitEnum) then
+		if not self:_isHeroReady(player, unitEnum) then
+			return false
+		end
+		local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, self:_level(player, unitEnum)) :: any
+		self._PlayerDataService:Set(
+			player,
+			`HeroReadyAt.{GameEnum:GetUnitTypeById(unitEnum)}`,
+			os.time() + unitData.RecoverTime
+		)
+		return true
+	end
+
 	local troops: { Army.Troop } = self._PlayerDataService:Get(player, "Troops") or {}
 	for index, troop in troops do
 		if troop.UnitEnum == unitEnum and troop.DoneAt <= os.time() then
@@ -154,6 +191,8 @@ function TroopService:Start()
 			self:Upgrade(data.Player, data.UnitEnum)
 		elseif data.Action == "FinishNow" then
 			self:FinishNow(data.Player, data.UnitEnum)
+		elseif data.Action == "Recover" then
+			self:Recover(data.Player, data.UnitEnum)
 		end
 	end)
 end
