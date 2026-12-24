@@ -296,6 +296,73 @@ test(
 
 		act(bear, "Start")
 		ok(list(world).Bears and not list(world).Bears.WarId, "ready for the next war")
+		ok(world.stores.COB_Wars_v1.War1, "the other clan can still look at the old one")
+		act(dragon, "Start")
+		ok(warOf(world, "Bears"))
+		eq(world.stores.COB_Wars_v1.War1, nil, "nobody needs it any more")
+		world:check()
+	end
+)
+
+-- ทุกที่ใน DataStore ที่ยังมี UserId หรือชื่อของคนนี้
+local function traces(value, userId: string, name: string, path: string): { string }
+	local found = {}
+	if type(value) == "table" then
+		for key, inner in value do
+			if key == userId or key == `Player_{userId}` then
+				table.insert(found, `{path}.{key}`)
+			end
+			table.move(traces(inner, userId, name, `{path}.{key}`), 1, 99, #found + 1, found)
+		end
+	elseif type(value) == "string" and value:find(name, 1, true) then
+		table.insert(found, `{path} = {value}`)
+	end
+	return found
+end
+
+test(
+	"ลบข้อมูลตามคำขอ: ไม่เหลือร่องรอยใน DataStore ไหนเลย คนอื่นเล่นต่อได้",
+	function()
+		local world, c = clans({ Bears = 2, Dragons = 2 })
+		local bear, dragon = c.Bears[1], c.Dragons[1]
+		act(bear, "Start")
+		act(dragon, "Start")
+		world:step(25)
+		attack(bear, "P3", 15)
+		attack(dragon, "P1", 15)
+		bear:forge("C2S_CLAN_ACTION", { Action = "Say", Number = 1 })
+		world:step(3)
+		world.stores["ordered:COB_RaidTargets_v1"] = { ["1"] = 5 } -- จาก PR #31
+		ok(#traces(world.stores, "1", "P1", "") >= 7, "there is something to delete")
+
+		local function erase(userId: number): string
+			local answer = "no answer"
+			dragon.server:run(function()
+				answer = dragon.server.side.h:require("ServerScriptService.CmdrCommands.eraseDataServer")(nil, userId)
+			end)
+			world:step(3)
+			return answer
+		end
+		ok(erase(1):find("P1 is in the game right now"))
+		ok(world:saved(1))
+
+		bear.server:leave(bear)
+		world:step(10)
+		world.ds = "down"
+		ok(erase(1):find("run it again"))
+		world.ds = nil
+		ok(erase(1):find("Deleted everything about P1"))
+		eq(table.concat(traces(world.stores, "1", "P1", ""), "; "), "")
+		ok(erase(1):find("no save"), "asking twice is fine")
+
+		eq(world.stores.COB_Clans_v1.Bears.Members["2"].Role, "Leader")
+		world:step(25)
+		attack(c.Bears[2], "P4", 15)
+		eq(warOf(world, "Bears").Sides.Dragons["4"].By, "P2", "the war goes on")
+
+		bear = dragon.server:join({ UserId = 1, Name = "P1" })
+		eq(bear:data().ClanId, "")
+		eq(bear:data().Trophies, 0)
 		world:check()
 	end
 )

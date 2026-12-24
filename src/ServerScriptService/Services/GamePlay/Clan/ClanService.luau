@@ -65,9 +65,28 @@ local function open(clanId: string, saved: any): Clan
 	return clan
 end
 
+-- หัวหน้าออก = คนตำแหน่งสูงสุดที่อยู่มานานสุดขึ้นแทน
 local function removeMember(clan: Clan, userId: string)
+	local member: ClanConfig.Member? = clan.Members[userId]
 	clan.Members[userId] = nil
 	clan.Requests[userId] = nil
+	if not member or member.Role ~= "Leader" then
+		return
+	end
+	local heir: ClanConfig.Member? = nil
+	for _, other in clan.Members do
+		if
+			not heir
+			or ClanConfig.IsAbove(other.Role, heir.Role)
+			or (other.Role == heir.Role and other.JoinedAt < heir.JoinedAt)
+		then
+			heir = other
+		end
+	end
+	if heir then
+		heir.Role = "Leader"
+		ClanConfig.AddLog(clan, `{heir.Name} is the new leader`)
+	end
 end
 
 function ClanService:IdOf(player: Player): string
@@ -295,35 +314,31 @@ function Actions.Join(self, player, data)
 	return problem
 end
 
--- หัวหน้าออก = คนตำแหน่งสูงสุดที่อยู่มานานสุดขึ้นแทน
 function ClanService:_remove(clanId: string, userId: string, text: string?): string?
 	return self:Change(clanId, function(clan): string?
-		local member = clan.Members[userId]
-		if not member then
+		if not clan.Members[userId] then
 			return "That player is not in the clan"
 		end
-		removeMember(clan, userId)
 		if text then
 			ClanConfig.AddLog(clan, text)
 		end
-		if member.Role == "Leader" then
-			local heir: ClanConfig.Member? = nil
-			for _, other in clan.Members do
-				if
-					not heir
-					or ClanConfig.IsAbove(other.Role, heir.Role)
-					or (other.Role == heir.Role and other.JoinedAt < heir.JoinedAt)
-				then
-					heir = other
-				end
-			end
-			if heir then
-				heir.Role = "Leader"
-				ClanConfig.AddLog(clan, `{heir.Name} is the new leader`)
+		removeMember(clan, userId)
+		return nil
+	end)
+end
+
+-- yield, error ถ้า DataStore ล่ม; ลบทุกอย่างที่คลันจำเกี่ยวกับคนนี้ ดูคำสั่ง erasedata
+function ClanService:Forget(clanId: string, userId: string, name: string)
+	local problem = self:Change(clanId, function(clan): string?
+		removeMember(clan, userId)
+		for index = #clan.Log, 1, -1 do
+			if name ~= "" and clan.Log[index].Text:find(name, 1, true) then
+				table.remove(clan.Log, index)
 			end
 		end
 		return nil
 	end)
+	assert(not problem, problem)
 end
 
 function Actions.Leave(self, player)
