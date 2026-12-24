@@ -40,6 +40,11 @@ local CONFIG = {
 	SHOT_THICKNESS = 0.3, --stud
 	SHOT_COLOR = Color3.fromRGB(120, 200, 255),
 	BLAST_COLOR = Color3.fromRGB(255, 160, 60),
+	SPELL_COLORS = {
+		Lightning = Color3.fromRGB(120, 170, 255),
+		Healing = Color3.fromRGB(255, 220, 90),
+		Rage = Color3.fromRGB(190, 80, 255),
+	},
 }
 
 -- หันหน้าจาก position ไปหา target โดยตัดแกน Y ออก (ไม่ก้ม/เงยตอนพื้นต่างระดับ)
@@ -89,6 +94,7 @@ function BattleController.new()
 	self._isRaiding = false -- วางทหารตัวแรกแล้ว
 	self._macthConnection = nil
 	self._noDropShownUntil = 0
+	self._spellsDrawn = 0
 
 	self._isReady = false
 	self._onReadyCallback = nil :: ((BasePart) -> ())?
@@ -150,17 +156,15 @@ end
 function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simulation.GridPosition, offset: Vector3?)
 	-- sim ก่อน visual เสมอ: โมเดลหายต้องไม่ทำให้ผลการรบเปลี่ยน
 	local unit = Simulation.DeployUnit(self._state, unitEnum, unitLevel, position)
-	if not unit then
-		warn("[BattleController] Failed to deploy unit enum: " .. unitEnum)
-		return
-	end
 	EventBus:Emit(Events.C2S_DEPLOY_TROOP, {
 		UnitEnum = unitEnum,
 		Gridx = position.GridX,
 		Gridz = position.GridZ,
 		Tick = self._state.Tick,
 	})
-	self:_createUnitModel(unit, offset)
+	if unit then -- เวทมนตร์ไม่มีตัว _drawTick วาดวงให้
+		self:_createUnitModel(unit, offset)
+	end
 end
 
 function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: Vector3?)
@@ -180,8 +184,8 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 	self._unitModels[unitId] = unitModel
 end
 
-function BattleController:CanDeploy(gridX: number, gridZ: number): boolean
-	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ)
+function BattleController:CanDeploy(gridX: number, gridZ: number, unitEnum: number): boolean
+	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ, unitEnum)
 end
 
 -- ชิ้นที่มีไว้ดูอย่างเดียว หายไปเองเมื่อครบเวลา
@@ -209,17 +213,17 @@ function BattleController:_drawShot(from: Vector3, to: Vector3)
 	}, CONFIG.SHOT_TIME)
 end
 
-function BattleController:_drawBlast(center: Vector3, radius: number)
+function BattleController:_drawBlast(center: Vector3, radius: number, color: Color3?, seconds: number?)
 	local size = (radius * 2 + 1) * CONFIG.CELL_SIZE
 	self:_showPart({
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Neon,
-		Color = CONFIG.BLAST_COLOR,
+		Color = color or CONFIG.BLAST_COLOR,
 		Transparency = 0.5,
 		Size = Vector3.new(0.4, size, size),
 		CFrame = CFrame.new(center.X, (self._gridSurfaceY :: number) + 0.3, center.Z)
 			* CFrame.Angles(0, 0, math.pi / 2),
-	}, CONFIG.BLAST_TIME)
+	}, seconds or CONFIG.BLAST_TIME)
 end
 
 -- พื้นแดงตรงที่วางทหารไม่ได้ ขึ้นให้เห็นครู่หนึ่ง
@@ -293,7 +297,9 @@ EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulatio
 	end
 
 	local hitPosition = model:GetPivot().Position
-	self:_drawShot(center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0), hitPosition)
+	if self._buildings[event.BuildingId].Category ~= "Trap" then
+		self:_drawShot(center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0), hitPosition)
+	end
 	if (event.SplashRadius or 0) > 0 then
 		self:_drawBlast(hitPosition, event.SplashRadius)
 	end
@@ -407,6 +413,17 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 		end
 	end
 
+	for index = self._spellsDrawn + 1, #self._state.Spells do
+		local spell = self._state.Spells[index]
+		self:_drawBlast(
+			self:GridCoordsToWorld(spell.Position.GridX, spell.Position.GridZ, 1, 1),
+			spell.Radius,
+			CONFIG.SPELL_COLORS[GameEnum:GetUnitTypeById(spell.UnitEnum)],
+			math.max(spell.Duration / Simulation.TICKS_PER_SECOND, CONFIG.BLAST_TIME)
+		)
+	end
+	self._spellsDrawn = #self._state.Spells
+
 	--@Unit Loop
 	for _, unit in self._state.Units do
 		local unitId = unit.UnitId
@@ -489,6 +506,7 @@ function BattleController:_clearBase()
 	self._unitVisuals = {}
 	self._unitOffsets = {}
 	self._unitFacing = {}
+	self._spellsDrawn = 0
 
 	if self._runServiceConnection then
 		self._runServiceConnection:Disconnect()
@@ -562,6 +580,10 @@ function BattleController:_showBase(data: any)
 
 	-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
 	for _, building in buildingStates do
+		-- คนบุกไม่เห็นกับดัก; ดูย้อนหลังหรือซ้อม = ฐานตัวเอง
+		if building.Category == "Trap" and data.Target then
+			continue
+		end
 		local model = self._BuildingController:CreateModel(buildings[building.BuildingId])
 		if model then
 			model.Name = building.BuildingId

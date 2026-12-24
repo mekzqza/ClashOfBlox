@@ -61,6 +61,7 @@ export type UnitState = {
 	SplashRadius: number,
 	DiesOnAttack: boolean,
 	IsFlying: boolean,
+	Boost: number, -- % จากเวทมนตร์ที่ยืนอยู่ในวงตอนนี้
 	Position: GridPosition,
 
 	-- 1-10 เพื่อสะสมกำลังในการเดิน ถึง10 ให้เดิน 1 ช่อง (ถ้า WalkSpeed=1) → deterministic
@@ -72,10 +73,15 @@ export type UnitState = {
 
 export type SpellState = {
 	SpellId: string,
-	Duration: number,
+	UnitEnum: number,
+	Duration: number, -- tick ที่เหลือ
 
 	Position: GridPosition,
 	Radius: number,
+
+	Damage: number, -- ใส่ตึกทุกหลังในวง
+	Heal: number, -- HP ต่อวินาทีของทหารในวง
+	Boost: number, -- % ที่เพิ่มให้ดาเมจและความเร็วของทหารในวง
 }
 
 export type State = {
@@ -137,7 +143,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 3
+Simulation.VERSION = 4
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -207,7 +213,7 @@ function Simulation.RegisterUnit(
 	unitLevel: number,
 	position: GridPosition
 ): UnitState?
-	local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, unitLevel)
+	local unitData: any = UnitConfig:GetUnitLevelDataByEnum(unitEnum, unitLevel)
 	local traits = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
 	if not unitData or not traits then
 		warn("[Simulation] Unit data not found for unitId: " .. unitId)
@@ -232,6 +238,7 @@ function Simulation.RegisterUnit(
 		SplashRadius = traits.SplashRadius or 0,
 		DiesOnAttack = traits.DiesOnAttack == true,
 		IsFlying = traits.IsFlying == true,
+		Boost = 0,
 	}
 end
 
@@ -246,10 +253,11 @@ local function footprint(building: BuildingState, margin: number): { GridPositio
 	return cells
 end
 
+-- กับดักไม่อยู่ในแผนที่: เดินทับได้ และพื้นที่วางทหารไม่บอกใบ้ว่าอยู่ตรงไหน
 local function updateMap(state: State)
 	state.Occupied, state.NoDrop, state.FlowFields = {}, {}, {}
 	for _, building in state.Buildings do
-		if building.Hp > 0 then
+		if building.Hp > 0 and building.Category ~= "Trap" then
 			for _, cell in footprint(building, 0) do
 				state.Occupied[Pathfinding.key(cell.GridX, cell.GridZ)] = building
 			end
@@ -279,16 +287,36 @@ function Simulation.NewState(buildings: { BuildingState }): State
 	return state
 end
 
-function Simulation.CanDeploy(state: State, gridX: number, gridZ: number): boolean
+-- เวทมนตร์วางตรงไหนก็ได้ในสนาม
+function Simulation.CanDeploy(state: State, gridX: number, gridZ: number, unitEnum: number?): boolean
 	return gridX >= BOUNDS.MinX
 		and gridX <= BOUNDS.MaxX
 		and gridZ >= BOUNDS.MinZ
 		and gridZ <= BOUNDS.MaxZ
-		and not state.NoDrop[Pathfinding.key(gridX, gridZ)]
+		and (not state.NoDrop[Pathfinding.key(gridX, gridZ)] or UnitConfig.SpellOf(unitEnum or 0) ~= nil)
 end
 
--- id มาจากลำดับการวาง (state.Units ไม่เคยถูกลบออก) → วางลำดับเดิมได้ id เดิม
+-- id มาจากลำดับการวาง (state.Units กับ Spells ไม่เคยถูกลบออก) → วางลำดับเดิมได้ id เดิม
+-- เวทมนตร์คืน nil: ไม่มีตัวให้วาดหรือให้เดิน
 function Simulation.DeployUnit(state: State, unitEnum: number, unitLevel: number, position: GridPosition): UnitState?
+	local spell = UnitConfig.SpellOf(unitEnum)
+	if spell then
+		local data = UnitConfig:GetUnitLevelDataByEnum(unitEnum, unitLevel)
+		if data then
+			table.insert(state.Spells, {
+				SpellId = `Spell_{#state.Spells + 1}`,
+				UnitEnum = unitEnum,
+				Duration = spell.Duration,
+				Position = position,
+				Radius = spell.Radius,
+				Damage = data.Damage or 0,
+				Heal = data.Heal or 0,
+				Boost = data.Boost or 0,
+			})
+		end
+		return nil
+	end
+
 	local unit = Simulation.RegisterUnit(`Unit_{#state.Units + 1}`, unitEnum, unitLevel, position)
 	if unit then
 		table.insert(state.Units, unit)
@@ -323,9 +351,9 @@ local function findBuilding(buildings: { BuildingState }, id: string): BuildingS
 	return nil
 end
 
--- ต้นไม้ หิน กำแพง: ไม่มีใครเดินไปหา (ยกเว้นตัวที่ชอบ) พังเมื่อขวางทางเท่านั้น และไม่นับเป็นคะแนน
+-- ต้นไม้ หิน กำแพง กับดัก: ไม่มีใครเดินไปหา (ยกเว้นตัวที่ชอบ) และไม่นับเป็นคะแนน
 local function isTarget(building: BuildingState): boolean
-	return building.Category ~= "Obstacle" and building.Category ~= "Wall"
+	return building.Category ~= "Obstacle" and building.Category ~= "Wall" and building.Category ~= "Trap"
 end
 
 -- หมวดที่ชอบก่อน แล้วค่อยใกล้สุด
@@ -417,6 +445,13 @@ local function stepDefenses(state: State, stateEvents: { SimEvent })
 				Damage = building.Damage,
 				SplashRadius = splash,
 			})
+			if building.Category == "Trap" then -- ใช้ได้ครั้งเดียว
+				building.Hp = 0
+				table.insert(stateEvents, {
+					Type = Simulation.EVENT.Building_Destroyed,
+					BuildingId = building.BuildingId,
+				})
+			end
 		end
 	end
 end
@@ -449,8 +484,10 @@ local function nextCell(state: State, unit: UnitState, target: BuildingState): (
 	return nxt, if nxt then state.Occupied[Pathfinding.key(nxt.GridX, nxt.GridZ)] else nil
 end
 
-local function hit(state: State, unit: UnitState, building: BuildingState, stateEvents: { SimEvent })
-	local damage = unit.Damage * (if building.Category == unit.Prefers then unit.PreferredDamage else 1)
+local function damageBuilding(state: State, building: BuildingState, damage: number, stateEvents: { SimEvent })
+	if building.Hp <= 0 or building.Category == "Trap" then
+		return
+	end
 	building.Hp = math.max(0, building.Hp - damage)
 	if building.Hp <= 0 then
 		table.insert(stateEvents, {
@@ -458,6 +495,40 @@ local function hit(state: State, unit: UnitState, building: BuildingState, state
 			BuildingId = building.BuildingId,
 		})
 		updateMap(state) -- ทหารตัวถัดไปใน tick นี้เห็นทางใหม่ทันที
+	end
+end
+
+local function hit(state: State, unit: UnitState, building: BuildingState, stateEvents: { SimEvent })
+	local damage = unit.Damage * (if building.Category == unit.Prefers then unit.PreferredDamage else 1)
+	damageBuilding(state, building, damage * (100 + unit.Boost) // 100, stateEvents)
+end
+
+-- เวทมนตร์ทำงานก่อนทหารขยับ
+local function stepSpells(state: State, stateEvents: { SimEvent })
+	for _, unit in state.Units do
+		unit.Boost = 0
+	end
+	for _, spell in state.Spells do
+		if spell.Duration <= 0 then
+			continue
+		end
+		spell.Duration -= 1
+		local reach = spell.Radius * spell.Radius
+		if spell.Damage > 0 then
+			for _, building in state.Buildings do
+				if distanceSqToBuilding(spell.Position, building) <= reach then
+					damageBuilding(state, building, spell.Damage, stateEvents)
+				end
+			end
+		end
+		for _, unit in state.Units do
+			if unit.Hp > 0 and distanceSq(unit.Position, spell.Position) <= reach then
+				unit.Boost = math.max(unit.Boost, spell.Boost)
+				if spell.Duration % Simulation.TICKS_PER_SECOND == 0 then
+					unit.Hp = math.min(unit.MaxHp, unit.Hp + spell.Heal)
+				end
+			end
+		end
 	end
 end
 
@@ -481,7 +552,7 @@ local function attack(state: State, unit: UnitState, target: BuildingState, stat
 	if unit.SplashRadius > 0 then
 		local center = nearestPoint(unit.Position, target)
 		for _, building in state.Buildings do
-			if building.Hp > 0 and distanceSqToBuilding(center, building) <= unit.SplashRadius * unit.SplashRadius then
+			if distanceSqToBuilding(center, building) <= unit.SplashRadius * unit.SplashRadius then
 				hit(state, unit, building, stateEvents)
 			end
 		end
@@ -496,6 +567,7 @@ end
 function Simulation.stepTick(state: State): (State, { SimEvent })
 	state.Tick += 1
 	local stateEvents: { SimEvent } = {}
+	stepSpells(state, stateEvents)
 
 	for _, unit in state.Units do
 		if unit.state == Simulation.UNIT_STATE.DIED then
@@ -527,11 +599,12 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 		end
 
 		unit.state = Simulation.UNIT_STATE.MOVING
-		unit.MoveProgress += unit.WalkSpeed
+		local speed = math.ceil(unit.WalkSpeed * (100 + unit.Boost) / 100)
+		unit.MoveProgress += speed
 		if unit.MoveProgress >= 10 then
 			local nxt, blocker = nextCell(state, unit, target)
 			if blocker then
-				unit.MoveProgress -= unit.WalkSpeed -- ยังไม่ได้ก้าว ของที่ขวางพังเมื่อไหร่ก้าวได้ทันที
+				unit.MoveProgress -= speed -- ยังไม่ได้ก้าว ของที่ขวางพังเมื่อไหร่ก้าวได้ทันที
 				attack(state, unit, blocker, stateEvents)
 			else
 				unit.MoveProgress -= 10
@@ -621,7 +694,7 @@ function Simulation.runMathc(
 			local deploy = deployments[nextDeploy]
 			nextDeploy += 1
 			-- วางผิดช่อง = เสียทหารตัวนั้นไปเฉยๆ ไม่ล้มทั้งแมตช์
-			if Simulation.CanDeploy(state, deploy.Position.GridX, deploy.Position.GridZ) then
+			if Simulation.CanDeploy(state, deploy.Position.GridX, deploy.Position.GridZ, deploy.UnitEnum) then
 				Simulation.DeployUnit(state, deploy.UnitEnum, deploy.UnitLevel, deploy.Position)
 			end
 			if state.TroopsLeft then

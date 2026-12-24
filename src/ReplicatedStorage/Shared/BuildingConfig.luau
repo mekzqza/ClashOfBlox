@@ -14,8 +14,9 @@ local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 ]]
 
 local BuildingConfig = {}
--- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Obstacle)
-export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Obstacle"
+-- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Trap, Obstacle)
+-- Trap = ป้อมที่คนบุกมองไม่เห็น ยิงได้ครั้งเดียวต่อการบุก
+export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle"
 export type ResourceType = "Crystals" | "Aethers"
 export type Dimensions = { Width: number, Length: number }
 
@@ -162,6 +163,25 @@ local Buildings: BuildingData = {
 			MaxHp = 300,
 
 			Description = "Troops have to walk around it or break it.",
+		},
+	},
+
+	["BombTrap"] = {
+		Category = "Trap",
+		Width = 1,
+		Length = 1,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 60,
+			UpgradeTime = 5,
+			MaxHp = 100, -- ไม่มีใครตีได้ แค่ต้องมากกว่า 0
+
+			FireRange = 1,
+			SplashRadius = 2,
+			Damage = 60,
+			AttackCooldown = 10,
+			Targets = "Ground",
+			Description = "Attackers can't see it. Explodes under troops, and is ready again for the next raid.",
 		},
 	},
 

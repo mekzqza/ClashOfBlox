@@ -9,8 +9,9 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
-local ARCHER_TOWER, MORTAR, SKY_BALLISTA = 3, 18, 19
+local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP = 3, 18, 19, 20
 local GOBLIN, BARBARIAN, ZOMBIE, BOMBER, ARCHER, WIZARD, GARGOYLE = 1, 2, 3, 4, 5, 6, 7 -- Goblin: Hp 100
+local LIGHTNING, HEALING, RAGE = 8, 9, 10
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
@@ -517,6 +518,109 @@ testkit.test(
 	end
 )
 
+-- ── เวทมนตร์และกับดัก ────────────────────────────────────────────
+
+testkit.test(
+	"Lightning โดนตึกทุกหลังในวงครั้งเดียว วางทับตึกได้",
+	function()
+		local mine, wall, far = building("m", MINE, 10, 10), building("w", WALL, 14, 11), building("f", MINE, 15, 10)
+		local state = newState({ mine, wall, far }, {}, 0)
+		testkit.eq(Simulation.CanDeploy(state, 12, 11), false)
+		testkit.eq(Simulation.CanDeploy(state, 12, 11, LIGHTNING), true)
+		testkit.eq(Simulation.CanDeploy(state, 51, 11, LIGHTNING), false)
+		testkit.isNil(Simulation.DeployUnit(state, LIGHTNING, 1, { GridX = 12, GridZ = 11 }))
+		run(state, 20)
+		testkit.eq(mine.Hp, 250)
+		testkit.eq(wall.Hp, 150)
+		testkit.eq(far.Hp, 400)
+		testkit.eq(#state.Units, 0)
+		testkit.eq(Simulation.GetEndReason(state), "NoTroops")
+	end
+)
+
+testkit.test(
+	"Healing รักษาเฉพาะตัวในวงที่ยังไม่ตาย ไม่เกินเลือดเต็ม",
+	function()
+		local weak, fresh, dead, outside = goblin("a", 5, 5), goblin("b", 5, 6), goblin("c", 5, 5), goblin("d", 10, 5)
+		weak.Hp, fresh.Hp, dead.Hp, outside.Hp = 10, 95, 0, 10
+		local state = newState({ building("m", MINE, 40, 40) }, { weak, fresh, dead, outside })
+		Simulation.DeployUnit(state, HEALING, 1, { GridX = 5, GridZ = 5 })
+		run(state, 30)
+		testkit.eq(weak.Hp, 58)
+		testkit.eq(fresh.Hp, 100)
+		testkit.eq(dead.state, Simulation.UNIT_STATE.DIED)
+		testkit.eq(dead.Hp, 0)
+		testkit.eq(outside.Hp, 10)
+		run(state, 200)
+		testkit.eq(weak.Hp, 100)
+	end
+)
+
+testkit.test(
+	"Rage: ตีแรงขึ้นและวิ่งเร็วขึ้น จนหมดเวลา",
+	function()
+		local mine = building("m", MINE, 10, 10)
+		local fighter = goblin("g", 13, 10)
+		local state = newState({ mine }, { fighter })
+		Simulation.DeployUnit(state, RAGE, 1, { GridX = 13, GridZ = 10 })
+		run(state, 80)
+		testkit.eq(mine.Hp, 400 - 8 * 30)
+		run(state, 10)
+		testkit.eq(mine.Hp, 400 - 8 * 30 - 20, "หมดฤทธิ์แล้ว")
+
+		state = newState({ building("m", MINE, 30, 10) }, {})
+		local zombie = Simulation.DeployUnit(state, ZOMBIE, 1, { GridX = 5, GridZ = 10 })
+		Simulation.DeployUnit(state, RAGE, 1, { GridX = 8, GridZ = 10 })
+		run(state, 30)
+		testkit.eq(zombie.Position.GridX, 11, "ปกติ 3 ช่องใน 3 วินาที")
+	end
+)
+
+testkit.test(
+	"กับดัก: ซ่อนอยู่ ระเบิดครั้งเดียวใส่ตัวที่เดินบนพื้น",
+	function()
+		local trap, mine = building("trap", TRAP, 15, 11), building("m", MINE, 20, 10)
+		local state = newState({ trap, mine }, {})
+		testkit.eq(
+			Simulation.CanDeploy(state, 15, 11),
+			true,
+			"พื้นที่วางทหารไม่บอกใบ้"
+		)
+
+		local above = Simulation.DeployUnit(state, GARGOYLE, 1, { GridX = 13, GridZ = 11 })
+		run(state, 60)
+		testkit.eq(trap.Hp, trap.MaxHp)
+		above.Hp = 0
+
+		local first = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 11, GridZ = 11 })
+		local second = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 11, GridZ = 11 })
+		local events = run(state, 20)
+		testkit.eq(events[EVENT.Building_Attack], 1)
+		testkit.eq(events[EVENT.Building_Destroyed], 1)
+		testkit.eq(first.Hp, 40)
+		testkit.eq(second.Hp, 40)
+		testkit.eq(Simulation.GetResult(state, "TimeUp").DestroyedPercent, 0, "กับดักไม่นับ")
+
+		local unfinished = Simulation.RegisterBuilding("trap", 15, 11, TRAP, 0, 2e9, 0)
+		local walker = Simulation.RegisterUnit("u", GOBLIN, 1, { GridX = 15, GridZ = 11 })
+		run(newState({ unfinished, building("m", MINE, 20, 10) }, { walker }), 5)
+		testkit.eq(walker.Hp, 100, "ยังสร้างไม่เสร็จ")
+	end
+)
+
+testkit.test(
+	"เวทมนตร์และระเบิดของทหารไม่ทำลายกับดัก",
+	function()
+		local trap = building("trap", TRAP, 10, 10)
+		local state = newState({ trap, building("m", MINE, 11, 10) }, {})
+		Simulation.DeployUnit(state, LIGHTNING, 1, { GridX = 10, GridZ = 10 })
+		Simulation.DeployUnit(state, WIZARD, 1, { GridX = 11, GridZ = 7 })
+		run(state, 1)
+		testkit.eq(state.Buildings[1].Hp, 400 - 150 - 35)
+		testkit.eq(trap.Hp, trap.MaxHp)
+	end
+)
+
 -- ── ดาว / เปอร์เซ็นต์ ────────────────────────────────────────────
 
 local function score(destroyed: { number }, standing: { number }): any
@@ -588,7 +692,7 @@ testkit.test(
 
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v3: tick 398, AllDestroyed, 100%, 832439"
+	local GOLDEN = "v4: tick 359, AllDestroyed, 100%, 303964"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}
@@ -620,7 +724,7 @@ testkit.test("กติกาเปลี่ยน ต้องบวก Simulat
 					Tick = index * 10,
 					UnitEnum = enum,
 					UnitLevel = level,
-					Position = { GridX = copy * 11 + level, GridZ = 0 },
+					Position = { GridX = copy * 11 + level, GridZ = if UnitConfig.SpellOf(enum) then 5 else 0 },
 				})
 			end
 		end

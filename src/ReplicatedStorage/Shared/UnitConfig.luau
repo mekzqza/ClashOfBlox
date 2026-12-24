@@ -12,12 +12,16 @@ export type UnitLevelData = {
 	-- ราคาและเวลาของการขึ้นมา level นี้; ของ level 1 ไม่มีใครจ่าย เป็นแค่ฐานให้ GROWTH คูณ
 	UpgradeCost: number,
 	UpgradeTime: number,
-	MaxHp: number,
 
-	Damage: number,
-	WalkSpeed: number, -- ช่องต่อวินาที
-	Range: number,
-	AttackCooldown: number, -- tick ต่อการตี 1 ครั้ง (10 tick = 1 วินาที)
+	Damage: number?, -- เวทมนตร์: ดาเมจต่อตึกทุกหลังในวง
+	-- ทหารต้องมีครบ เวทมนตร์ไม่ใช้
+	MaxHp: number?,
+	WalkSpeed: number?, -- ช่องต่อวินาที
+	Range: number?,
+	AttackCooldown: number?, -- tick ต่อการตี 1 ครั้ง (10 tick = 1 วินาที)
+	-- เวทมนตร์
+	Heal: number?, -- HP ต่อวินาทีของทหารในวง
+	Boost: number?, -- % ดาเมจและความเร็วที่เพิ่มให้ทหารในวง
 }
 
 -- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
@@ -26,6 +30,8 @@ export type AnimationId = { [number]: string }
 export type UnitData = {
 	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้; 0 = ฝึกได้เลย
 	AnimationId: AnimationId,
+	Description: string,
+	Spell: { Radius: number, Duration: number }?, -- มี = เป็นเวทมนตร์: วงกว้างกี่ช่อง อยู่นานกี่ tick
 
 	-- นิสัยของทหารชนิดนี้ เหมือนกันทุก level (ไม่ใส่ = ไม่มี)
 	Prefers: BuildingConfig.Category?, -- ไปตีตึกหมวดนี้ก่อน หมดแล้วค่อยตีอย่างอื่น
@@ -41,6 +47,7 @@ export type UnitData = {
 local Units: { [string]: UnitData } = {
 	["Goblin"] = {
 		UnlockLevel = 0,
+		Description = "Runs to mines, storages and the Nexus. Double damage there.",
 		Prefers = "Resources",
 		PreferredDamage = 2,
 		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
@@ -60,6 +67,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Barbarian"] = {
 		UnlockLevel = 0,
+		Description = "Attacks the nearest building.",
 		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		--   ตอนนี้ใช้ id เดียวกับ Goblin ไปก่อน
 		AnimationId = {},
@@ -78,6 +86,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Zombie"] = {
 		UnlockLevel = 1,
+		Description = "Tough but slow. Goes for defences first.",
 		Prefers = "Defence",
 		AnimationId = {
 			[2] = "rbxassetid://125749145", -- Moving
@@ -97,6 +106,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Bomber"] = {
 		UnlockLevel = 2,
+		Description = "Blows a hole in a wall, and dies.",
 		Prefers = "Wall",
 		PreferredDamage = 40,
 		SplashRadius = 1,
@@ -118,6 +128,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Archer"] = {
 		UnlockLevel = 1,
+		Description = "Shoots from far away, also over walls.",
 		AnimationId = {},
 		[1] = {
 			TrainCost = 12,
@@ -134,6 +145,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Wizard"] = {
 		UnlockLevel = 3,
+		Description = "Hits buildings that stand close together.",
 		SplashRadius = 1,
 		Space = 4,
 		AnimationId = {},
@@ -152,6 +164,7 @@ local Units: { [string]: UnitData } = {
 	},
 	["Gargoyle"] = {
 		UnlockLevel = 4,
+		Description = "Flies over walls. Many defences can't hit it.",
 		IsFlying = true,
 		Space = 3,
 		AnimationId = {},
@@ -168,9 +181,42 @@ local Units: { [string]: UnitData } = {
 			AttackCooldown = 10,
 		},
 	},
+	-- เวทมนตร์: ฝึกในคิวเดียวกับทหาร กินที่ในกองทัพ วางตรงไหนของสนามก็ได้ ใช้แล้วหมดไป
+	["Lightning"] = {
+		UnlockLevel = 2,
+		Description = "Spell: damages every building in a small circle.",
+		Spell = { Radius = 2, Duration = 1 },
+		Space = 5,
+		AnimationId = {},
+		[1] = { TrainCost = 80, TrainTime = 30, UpgradeCost = 300, UpgradeTime = 30, Damage = 150 },
+	},
+	["Healing"] = {
+		UnlockLevel = 3,
+		Description = "Spell: heals troops in the circle for 10 seconds.",
+		Spell = { Radius = 4, Duration = 100 },
+		Space = 5,
+		AnimationId = {},
+		[1] = { TrainCost = 80, TrainTime = 30, UpgradeCost = 400, UpgradeTime = 40, Heal = 16 },
+	},
+	["Rage"] = {
+		UnlockLevel = 4,
+		Description = "Spell: troops in the circle run faster and hit harder for 8 seconds.",
+		Spell = { Radius = 4, Duration = 80 },
+		Space = 5,
+		AnimationId = {},
+		[1] = { TrainCost = 100, TrainTime = 30, UpgradeCost = 500, UpgradeTime = 60, Boost = 50 },
+	},
 }
 
-local GROWTH = { TrainCost = 1.3, UpgradeCost = 3, UpgradeTime = 5, MaxHp = 1.2, Damage = 1.2 }
+local GROWTH = {
+	TrainCost = 1.3,
+	UpgradeCost = 3,
+	UpgradeTime = 5,
+	MaxHp = 1.2,
+	Damage = 1.2,
+	Heal = 1.2,
+	Boost = 1.2,
+}
 local MAX_LEVEL = 5
 
 UnitConfig.ALL = {} :: { number } -- UnitEnum ทุกชนิด เรียงตามเลข
@@ -202,6 +248,12 @@ function UnitConfig:GetAnimationId(unitType: string): AnimationId?
 		return unitData.AnimationId
 	end
 	return nil
+end
+
+-- nil = เป็นทหาร ไม่ใช่เวทมนตร์
+function UnitConfig.SpellOf(unitEnum: number): { Radius: number, Duration: number }?
+	local unitData = Units[GameEnum:GetUnitTypeById(unitEnum)]
+	return if unitData then unitData.Spell else nil
 end
 
 function UnitConfig.SpaceOf(unitEnum: number): number

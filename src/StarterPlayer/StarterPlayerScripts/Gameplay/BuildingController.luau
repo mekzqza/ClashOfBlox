@@ -139,11 +139,13 @@ function BuildingController:_createBuilding(
 	size: BuildingConfig.Dimensions
 ): Model
 	local fill = if size.Length == 1 then 1 else 0.7 -- กำแพงต้องต่อกันสนิท
+	local isTrap = BuildingConfig:GetCategoryByEnum(GameEnum:GetBuildingTypeIdByName(buildingType)) == "Trap"
+	local height = if isTrap then 1 else 4 + level
 	local building = Placeholder.forLevel(
 		self._BuildingTemplate:FindFirstChild(buildingType, true),
 		buildingType,
 		level,
-		Vector3.new(size.Length * CONFIG.CELL_SIZE * fill, 4 + level, size.Width * CONFIG.CELL_SIZE * fill)
+		Vector3.new(size.Length * CONFIG.CELL_SIZE * fill, height, size.Width * CONFIG.CELL_SIZE * fill)
 	)
 	building.Name = tostring(level)
 	standOn(building, position, building:GetPivot().Rotation)
