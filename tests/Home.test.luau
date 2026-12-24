@@ -8,7 +8,7 @@ local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
 local NEXUS_5 = { n2 = { 23, 20, 1, 5, 0, 0 } } -- ตึกตั้งต้นอื่นเติมให้เองตอนโหลดเซฟ
-local RICH = { Crystals = 1000, Aethers = 1000, PlayerBuildings = NEXUS_5 }
+local RICH = { Gems = 0, Crystals = 1000, Aethers = 1000, PlayerBuildings = NEXUS_5 }
 local POOR = { Crystals = 200, Aethers = 0, PlayerBuildings = NEXUS_5 }
 
 -- ฐานและเงินที่ผู้เล่นเห็นตรงกับที่ server เก็บ
