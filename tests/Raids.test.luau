@@ -196,6 +196,13 @@ test("a hero guards the base: seen while scouting, comes out to fight, and the s
 	end
 	ok(farthest > 8, "went to meet them")
 	ok(guard.Hp < guard.MaxHp, "they hit back")
+	local hits = 0
+	for _, sound in me.sounds do
+		hits += if sound.Name == "Hit" then 1 else 0
+	end
+	ok(hits > 0, "heard, although no building was touched")
+	eq(battle._buildings.camp.Hp, battle._buildings.camp.MaxHp)
+	ok(model:GetPivot().LookVector.X < -0.5, "looks at them, not at a building")
 	deployAll(me, 2, 3, 34, 19)
 	waitForEnd(me)
 	agree(me, money)

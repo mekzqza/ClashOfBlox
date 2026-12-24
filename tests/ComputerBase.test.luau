@@ -10,6 +10,7 @@ local Harness = require("./harness")
 
 local h = Harness.new()
 local newComputerBase = h:require("ServerScriptService.Services.GamePlay.Match.ComputerBase")
+local Army = h:require("ReplicatedStorage.Shared.Army")
 local BaseStats = h:require("ReplicatedStorage.Shared.BaseStats")
 local GameEnum = h:require("ReplicatedStorage.Shared.GameEnum")
 local RaidConfig = h:require("ReplicatedStorage.Shared.RaidConfig")
@@ -59,6 +60,10 @@ testkit.test(
 					buildingEnum += 1
 				end
 				testkit.eq(BaseStats.LevelOf(base.PlayerBuildings, "Nexus"), nexusLevel)
+				local guards = Army.Guards(base.PlayerBuildings, base.TroopLevels, 0)
+				local camp = BaseStats.LevelOf(base.PlayerBuildings, "HeroCamp")
+				testkit.eq(#guards, if camp > 1 then 1 else 0, "heroes")
+				testkit.ok(#guards == 0 or guards[1].UnitLevel == camp - 1, "as strong as the camp")
 
 				for cell = 0, LAST_CELL do
 					for _, spot in { { 0, cell }, { LAST_CELL, cell }, { cell, 0 }, { cell, LAST_CELL } } do

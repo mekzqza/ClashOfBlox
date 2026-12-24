@@ -13,7 +13,7 @@ local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 
 local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, HEALING, KNIGHT = 1, 2, 3, 7, 9, 11
 local TURRET, MINE = 2, 10
-local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP = 3, 4, 7, 17, 18, 20
+local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP, STORM_SPIRE = 3, 4, 7, 17, 18, 20, 21
 local CELL = 4
 
 -- ออกไปเจอฐานนี้พร้อมกองทัพนี้
@@ -165,6 +165,37 @@ test(
 		eq(#healthBars(me), 0)
 		eq(heard(me, "Died"), 1)
 		world:check()
+	end
+)
+
+test(
+	"ป้อมยิงจากยอด โดนที่ตัวทหาร; Storm Spire ระเบิดบนฟ้า ป้อมอื่นระเบิดที่พื้น",
+	function()
+		for buildingEnum, unitEnum in { [STORM_SPIRE] = GARGOYLE, [MORTAR] = ZOMBIE } do
+			local troops = { { UnitEnum = unitEnum, DoneAt = 0 } }
+			local options = { buildingModels = { "StormSpire" } } -- ป้อมที่สองเป็นกล่องแทนโมเดล
+			local me, world = raider({ a = { 20, 20, buildingEnum, 1, 0, 0 } }, troops, options)
+			me:deploy(unitEnum, 14, 20)
+			local shot, ring
+			waitUntil(world, function()
+				for _, child in me.battle._BattleFolder:GetChildren() do
+					if child:IsA("Part") and child.Shape == roblox.Enum.PartType.Cylinder then
+						ring = child
+					elseif child:IsA("Part") and math.abs(child.Size.X - 0.3) < 0.001 then
+						shot = child
+					end
+				end
+				return shot ~= nil
+			end)
+			local unit = me.battle._unitModels.Unit_1:GetPivot().Position
+			local ground = me.battle:GridCoordsToWorld(0, 0, 1, 1).Y
+			local isFlying = unitEnum == GARGOYLE
+			near(ring.CFrame.Position.Y - ground, (if isFlying then 12 else 0) + 0.3, "the blast")
+			local tip = me.battle._buildingModels.a:FindFirstChildWhichIsA("Attachment", true)
+			local top = tip.Parent.CFrame:PointToWorldSpace(tip.Position)
+			near(shot.CFrame.Position.Y, (top.Y + unit.Y + 3) / 2, "the shot, half way")
+			world:check()
+		end
 	end
 )
 
@@ -482,6 +513,7 @@ test(
 		end
 		ok(watch(19, 19, 60) > 10, "walks around")
 		ok(hero.Model:IsDescendantOf(me.map))
+		eq(hero.Model.PrimaryPart.CanQuery, false, "a tap goes through to the building behind")
 		me:give("Crystals", 5)
 		ok(heroes[KNIGHT] == hero, "the same one after a change that has nothing to do with it")
 
