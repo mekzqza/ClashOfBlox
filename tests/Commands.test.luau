@@ -1,6 +1,7 @@
 --!nonstrict
 -- คำสั่งในแถบ Cmdr เรียกฟังก์ชันของเกมตรงๆ: เปลี่ยนชื่อฟังก์ชันแล้วคำสั่งพังโดยไม่มีใครรู้จนกว่าจะพิมพ์
 local process = require("@lune/process")
+local Harness = require("./harness")
 local testkit = require("./testkit")
 local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
@@ -57,6 +58,32 @@ test("commands that change a save", function()
 	end
 	local onServerSide, onClientSide = me:bases()
 	eq(onClientSide, onServerSide)
+end)
+
+-- รายชื่อแอดมินอยู่ในเครื่องเท่านั้น (gitignore); ถ้าไม่มีไฟล์ Cmdr ไม่ให้ใครใช้คำสั่งเลยในเกมจริง
+test("only admins can use the commands", function()
+	local h = Harness.new()
+	local game = h:getGame()
+	local secrets = game:GetService("ServerStorage"):FindFirstChild("Secrets")
+	if not (secrets and secrets:FindFirstChild("Hooks")) then
+		return print("    skipped: there is no admin list on this computer")
+	end
+	local beforeRun
+	h:require("ServerStorage.Secrets.Hooks.Admins")({
+		RegisterHook = function(_, _, hook)
+			beforeRun = hook
+		end,
+	})
+	local groups = { DefaultAdmin = true, DefaultDebug = true } -- มากับ Cmdr: kick, teleport, ...
+	for _, script in game:GetService("ServerScriptService").CmdrCommands:GetChildren() do
+		if not script.Name:match("Server$") then
+			groups[h:require(script).Group] = true
+		end
+	end
+	ok(groups.Admin, "our own commands were checked")
+	for group in groups do
+		ok(beforeRun({ Group = group, Executor = { UserId = 1 } }), `a stranger is refused in {group}`)
+	end
 end)
 
 process.exit(testkit.run())

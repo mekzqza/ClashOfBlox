@@ -93,10 +93,8 @@ test("the name label follows the selected building: built, upgraded, cleared", f
 		Aethers = 2000,
 		PlayerBuildings = { n1 = { 23, 20, 1, 2, 0, 0 }, tree = { 5, 20, 4, 1, 0, 0 } },
 	})
-	local frame = me.gui.MainDisPlay.MainInfoFrame
 	local bill = me.gui.BuildingData
 	local function shows(text: string)
-		eq(frame.BuildingInfo.BuildingLevel.Text, text)
 		eq(bill.MainFrame.BuildingLevel.Text, text)
 		ok(bill.Adornee:IsDescendantOf(me:buildingModel("n5")), "the label hangs on the model that is there now")
 	end
@@ -111,10 +109,10 @@ test("the name label follows the selected building: built, upgraded, cleared", f
 	shows("Level: 2")
 
 	me:clickBuilding("tree")
-	ok(frame.Visible and bill.MainFrame.Visible)
+	ok(bill.MainFrame.Visible)
 	me:pressRow("Clear it for XP", "Clear")
 	world:step(1)
-	eq(frame.Visible or bill.MainFrame.Visible, false)
+	eq(bill.MainFrame.Visible, false)
 	world:check()
 end)
 
@@ -583,6 +581,60 @@ test("asking for a base again does not take a second one", function()
 	ok(friend:buildingModel("n2"))
 	inSync(me)
 	inSync(friend)
+end)
+
+test("shop: a tab shows only its buildings, and nothing that is not for sale is listed", function()
+	local me = World.solo({ Crystals = 1000, Aethers = 1000 })
+	local cards = me.gui:FindFirstChild("BuildingContrainer", true)
+	local function shown()
+		local names = {}
+		for _, card in cards:GetChildren() do
+			if card:IsA("Frame") and card.Visible then
+				table.insert(names, card.Name)
+			end
+		end
+		table.sort(names)
+		return table.concat(names, " ")
+	end
+	local all = shown()
+	eq(all:find("Mushroom"), nil)
+	eq(select(2, all:gsub("ArtificerHut", "")), 1, "the card that Studio has twice")
+
+	me:press("Army", "Menu")
+	me:press("BuildingShop")
+	eq(me:sees("Army space"), nil, "the window makes room for the shop")
+	ok(me.gui.Shop.DisplayOrder > me.gui.Menu.DisplayOrder, "the menu must not cover the shop")
+	local tabs = me.gui:FindFirstChild("Category Frame", true)
+	me:press("Trap", "Category Frame")
+	eq(shown(), "BombTrap")
+	eq(tabs.Trap.Frame.Visible, false, "traps need a level 2 Nexus")
+	me:press("Defrens", "Category Frame")
+	eq(shown(), "ArcaneTurret ArcherTower Mortar SkyBallista Wall")
+	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
+	me:press("Defrens", "Category Frame")
+	eq(shown(), all, "pressing it again shows everything")
+	me.world:check()
+end)
+
+test("the sample numbers from Studio stay hidden until the save is loaded", function()
+	local me, world = World.solo({}, { latency = 0.5, settle = 0 })
+	local bars = me.gui.MainDisPlay.MainFrame
+	eq(bars.Visible, false)
+	world:step(5)
+	eq(bars.Visible, true)
+	eq(bars.BuilderHutSlotFrame.Frame.Value.Text, "0 / 2", "the real numbers")
+	world:check()
+end)
+
+test("the raid button replaces the one without a picture, and the name is not under Roblox's buttons", function()
+	local me = World.solo()
+	local gui = me.gui
+	eq(gui.MainInPut.MainFrame.Test_Raid.Visible, false)
+	eq(gui.MainInPut.MainFrame.BuildingShop.Visible, true)
+	me:press("RaidButton")
+	ok(me:sees("Train Troops"), "no troops yet: the training window opens")
+	eq(gui.MainDisPlay.MainFrame.ProfileFrame.Position.Y.Offset, 14, "the name started at -8 and must be at 6")
+	me.world:check()
 end)
 
 process.exit(testkit.run())

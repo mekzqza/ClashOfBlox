@@ -447,15 +447,9 @@ local function makePlayerGui(shopCards: { string })
 	local profile = make("Frame", "ProfileContainer", make("Frame", "ProfileFrame", main))
 	make("TextLabel", "Value", make("Frame", "LevelCount", profile))
 	local bar = make("Frame", "LevelFillBar", profile)
-	make("TextLabel", "PlayerName", bar)
+	make("TextLabel", "PlayerName", bar, { AbsolutePosition = roblox.Vector2.new(120, -8) })
 	make("Frame", "Fill", bar)
 	make("TextLabel", "Value", make("Frame", "Frame", make("Frame", "BuilderHutSlotFrame", main)))
-	-- AbsolutePosition: Roblox คำนวณให้ Lune ไม่
-	local infoFrame =
-		make("Frame", "MainInfoFrame", display, { Visible = false, AbsolutePosition = roblox.Vector2.new(400, 600) })
-	local info = make("Frame", "BuildingInfo", infoFrame)
-	make("TextLabel", "BuildingLevel", info)
-	make("TextLabel", "BuildingName", info)
 
 	local bill = make("Frame", "MainFrame", make("BillboardGui", "BuildingData", gui), { Visible = false })
 	make("TextLabel", "BuildingLevel", bill)
@@ -469,8 +463,16 @@ local function makePlayerGui(shopCards: { string })
 	for _, name in { "Crystals", "Aethers", "Gems" } do
 		make("TextLabel", "Value", make("Frame", name, shopResources))
 	end
-	make("TextButton", "CloseBtn", make("Frame", "CloseFrame", make("Frame", "CloseContrain", shop)))
-	local cards = make("Frame", "BuildingContrainer", make("Frame", "MainShop", make("Frame", "MainFrame2", shop)))
+	local top = make("Frame", "CloseContrain", shop)
+	make("TextButton", "CloseBtn", make("Frame", "CloseFrame", top))
+	make("TextLabel", "Cuurent_Category", top, { Text = "Cuurent Category" })
+	local page = make("Frame", "MainFrame2", shop)
+	local tabs = make("Frame", "Category Frame", page)
+	for _, name in { "Army", "Resources", "Defrens", "Trap" } do
+		local tab = make("TextButton", name, tabs, { Text = name, TextSize = 24 })
+		make("TextLabel", "TextLabel", make("Frame", "Frame", tab), { Text = "5" })
+	end
+	local cards = make("ScrollingFrame", "BuildingContrainer", make("Frame", "MainShop", page))
 	for _, name in shopCards do
 		local card = make("Frame", name, cards)
 		make("ViewportFrame", "Viewport", make("TextButton", "MainButton", card))
@@ -1075,7 +1077,8 @@ function Client:_boot(options)
 		end,
 	}
 
-	local cards = options.shopCards or { "ArcaneTurret", "CrystalMine", "AetherSiphon", "ArtificerHut" }
+	local cards = options.shopCards
+		or { "ArcaneTurret", "CrystalMine", "AetherSiphon", "ArtificerHut", "ArtificerHut", "Mushroom" }
 	self.gui = makePlayerGui(cards)
 	local map, pool = makeMap(options.zones or 4)
 	local workspace = game:GetService("Workspace")
@@ -1404,7 +1407,7 @@ function Client:search(): any
 	local connection = self.bus:On(self.events.S2C_FOUND_RAID_TARGET, function(data)
 		found = data
 	end)
-	self:press("Test_Raid")
+	self:press("RaidButton")
 	for _ = 1, 200 do
 		if found then
 			break

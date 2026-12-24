@@ -383,7 +383,7 @@ function ClanVisualize:Start()
 	local window = Ui.window("Clan", function()
 		return self:_rows()
 	end)
-	Ui.menuButton(5, "Clan", function()
+	Ui.menuButton(5, "🏰", "Clan", function()
 		if not self._clan and not window.IsOpen() then
 			EventBus:Emit(Events.C2S_REQUEST_TOP_CLANS)
 		end

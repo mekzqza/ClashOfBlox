@@ -42,12 +42,19 @@ function RaidResultVisualize:_rows(close: () -> ()): { Ui.Row }
 		local reward = RaidConfig.Reward(target, result)
 		local bonus = target.StarBonus * result.Stars
 		table.insert(rows, {
+			Picture = { Icon = "💰" },
 			Text = `Stolen: {Ui.number(reward.Stolen.Crystals)} Crystals, {Ui.number(reward.Stolen.Aethers)} Aethers`,
 		})
 		if bonus > 0 then
-			table.insert(rows, { Text = `Star bonus: {Ui.number(bonus)} Crystals, {Ui.number(bonus)} Aethers` })
+			table.insert(rows, {
+				Picture = { Icon = "⭐" },
+				Text = `Star bonus: {Ui.number(bonus)} Crystals, {Ui.number(bonus)} Aethers`,
+			})
 		end
-		table.insert(rows, { Text = `{if reward.Trophies > 0 then "+" else ""}{reward.Trophies} trophies` })
+		table.insert(rows, {
+			Picture = { Icon = "🏆" },
+			Text = `{if reward.Trophies > 0 then "+" else ""}{reward.Trophies} trophies`,
+		})
 	else
 		table.insert(rows, { Text = "Practice raid, no loot" })
 	end

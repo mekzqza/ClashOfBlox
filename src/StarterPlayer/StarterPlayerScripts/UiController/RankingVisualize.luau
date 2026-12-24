@@ -51,8 +51,8 @@ function RankingVisualize:Start()
 		self._entries = data.Entries
 		Ui.refresh()
 	end)
-	Ui.menuButton(3, function()
-		return `{Ui.number(self._PlayerDataController:Get("Trophies") or 0)} trophies`
+	Ui.menuButton(3, "🏆", function()
+		return Ui.number(self._PlayerDataController:Get("Trophies") or 0)
 	end, function()
 		EventBus:Emit(Events.C2S_REQUEST_LEADERBOARD)
 		window.Toggle()

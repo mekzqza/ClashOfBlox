@@ -1,5 +1,6 @@
 --!strict
 -- แถบบนจอระหว่าง raid: คู่ต่อสู้ สิ่งที่เดิมพัน ปุ่มเปลี่ยนคู่ แล้วเป็นเวลากับดาวเมื่อเริ่มสู้
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
@@ -86,7 +87,24 @@ function RaidHudVisualize:_row(): Ui.Row?
 	}
 end
 
+-- ปุ่ม raid จาก Studio ไม่มีรูป จึงซ่อนไว้ (รวมกรอบที่หุ้ม) แล้ววาดเอง; ลบ Test_Raid ใน Studio ได้
+local function hideStudioButton()
+	local input = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("MainInPut")
+	local box: Instance? = input:FindFirstChild("Test_Raid", true)
+	while box and box.Parent and box.Parent ~= input and not box.Parent:FindFirstChild("BuildingShop", true) do
+		box = box.Parent
+	end
+	if box and box:IsA("GuiObject") then
+		box.Visible = false
+	end
+end
+
 function RaidHudVisualize:Start()
+	hideStudioButton()
+	Ui.mainButton("RaidButton", "⚔️", "Raid", function()
+		EventBus:Emit(Events.LOCAL_TOGGLE_UI, "Test_Raid")
+	end)
+
 	local bar = Ui.bar("RaidHud", function()
 		return self:_row()
 	end)

@@ -167,7 +167,7 @@ lune run tests/Home.test.luau       # one file
 | 7, 8 Clans and wars | `Clans`, `Wars` |
 | 9 Gems | `GemShop` |
 | 10 Phone | `Controls` |
-| 11 When things go wrong | `Raids`, `Saves`, `Monkey` |
+| 11 When things go wrong | `Raids`, `Saves`, `Monkey`, `Commands` |
 | All of it in one go | `Studio` |
 
 **Cheating** can only be tested this way, because normal buttons can't cheat. In a test, `me:forge(...)` sends any message a cheater could send, like "place a turret for free".

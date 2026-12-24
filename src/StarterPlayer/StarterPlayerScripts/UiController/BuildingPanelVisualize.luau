@@ -1,7 +1,6 @@
 --!strict
 -- แถบของตึกที่เลือกอยู่: level ถัดไปได้อะไรเพิ่ม ปุ่มอัปเกรด และปุ่มจ่าย Gems ให้เสร็จทันที
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Players = game:GetService("Players")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
@@ -44,9 +43,15 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 
 	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
 	local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
+	local picture: Ui.Picture = {
+		Folder = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Structure"):FindFirstChild(buildingType),
+		Level = level,
+		Icon = "🏠",
+	}
 	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
 		local price = BuildingConfig:GetUpgradeCost(buildingEnum, 1) :: any
 		return {
+			Picture = picture,
 			Text = `{GameEnum.Display(buildingType)}\nClear it for XP and maybe some Gems`,
 			Buttons = {
 				{
@@ -63,6 +68,7 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 	local nexusLevel = BaseStats.LevelOf(self._PlayerDataController:Get("PlayerBuildings") :: any, "Nexus")
 	local row: Ui.Row = upgradeRow({
 		Name = GameEnum.Display(buildingType),
+		Picture = picture,
 		Level = level,
 		Now = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level),
 		Next = if nexusNeeded then BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1) else nil,
@@ -86,18 +92,11 @@ function BuildingPanelVisualize:_select(buildingId: any)
 end
 
 function BuildingPanelVisualize:Start()
-	local bar = Ui.bar("BuildingPanel", function()
+	Ui.bar("BuildingPanel", function()
 		return self:_row()
 	end)
 
-	-- ไม่ให้ทับกรอบชื่อตึกที่ทำไว้ใน Studio ถ้ากรอบนั้นอยู่ครึ่งล่างของจอ
-	local info = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("MainDisPlay"):WaitForChild("MainInfoFrame")
-
 	EventBus:On(Events.LOCAL_PLAYER_CLICK_BUILDING, function(buildingId: any)
-		local top = info.AbsolutePosition.Y
-		if top > workspace.CurrentCamera.ViewportSize.Y / 2 then
-			bar.Position = UDim2.new(0.5, 0, 0, top - 8)
-		end
 		self:_select(buildingId)
 	end)
 	-- nil = คลิกไม่โดนตึก
