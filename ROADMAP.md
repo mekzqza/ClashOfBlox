@@ -1,178 +1,185 @@
 # ClashOfBlox: what's done and what's next
 
-Written 2026-12-23, checked against the code on `feat-troopTraining`.
+Updated 2026-12-24, checked against the code on `main`.
 
 ## Short version
 
-- **The main loop exists:** build, collect, train, raid another player, get loot, build more.
-- **None of it has been played in Studio since PR #25.** Do that before anything else.
-- **The biggest missing piece is upgrades.** Every building and troop has only level 1, so players run out of things to do quickly.
-- **Phases 1 to 3 below give you a game that plays like Clash of Clans.** Phases 4 to 6 add depth, clans and release work. The real game has had a full studio adding to it since 2012, so aim for the end of phase 3 first.
+- **All six phases are built and merged** (PR #33 to #59). Players can build, upgrade, train, raid, take revenge, join clans and fight clan wars.
+- **Nothing since PR #25 has been played in Studio.** 231 tests play the game without Studio and all pass, but a test can't see, hear or feel anything. Playing it is the next step.
+- **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
-## What I built
+## Do this next: play it
 
-| PR | What it added |
+1. `git switch main`, `git pull`, `rojo serve`, then connect from Studio.
+2. In Studio, turn on **Game Settings > Security > Enable Studio Access to API Services**. Without it you can still play, but nothing is saved, and clans and rankings don't work.
+3. **Test tab > Local Server, 2 players > Start.**
+4. Go through this table and write down everything that looks wrong. `tests/Studio.test.luau` plays the same list (all but the phone) and it works there, so look for what a test can't notice: how it looks, sounds and feels.
+
+| Try this | You should see |
 |---|---|
-| #25 | Raids can be won, lost, timed out or given up. Turrets shoot. Result screen with stars. |
-| #26 | Buildings cost Crystals or Aethers. The server checks money, space and builders. |
-| #27 | The battle is repeatable: the same base and the same troop drops always give the same result. |
-| #28 | The server records every troop you drop and refuses impossible ones. |
-| #29 | The server replays the battle and works out the stars itself. |
-| #30 | Loot: 100 Crystals and 100 Aethers per star. |
-| #31 | Raids target other players' bases, even when they're offline. |
-| #32 | Fixed buildings sinking underground after a raid. |
-| not submitted yet | Troop training: troops cost Aethers, take time, and are used up when dropped. |
+| Join with both players | Your base and a "Getting started" bar |
+| Follow the bar: build an Aether Siphon, train Goblins, press the raid button | The other player's base |
+| Drop troops outside the base | They walk, hit and die. The result window shows stars, loot and trophies |
+| Look at the player you raided | The raid log opens, with **Replay** and **Revenge** |
+| Press **Replay**, then **Revenge** | The same battle again, then a raid on the first player |
+| Click a building and upgrade it | A timer, then a slightly bigger building. A level 2 Nexus unlocks more in the shop |
+| Build a line of walls with the second player, raid them again with the first | Troops walk around it, or break through if the way around is long |
+| Make a clan with one player, join it with the other | Chat, members, **Ask for troops** and **Give** |
+| Make one clan each, start a war from both | Within half a minute, each clan can attack the other one |
+| Turn on the Device Emulator (phone) | Everything fits. One finger moves the camera or a building, two fingers zoom |
+
+**Tips**
+- A player who was raided has a shield, so nobody finds them for a while. Their own next raid ends it.
+- F2 opens the command bar. `setdata me Crystals 100000` gives you Crystals, so you don't have to wait. If it refuses you, add yourself to your admin list in `ServerStorage/Secrets`.
+- When something breaks, open the Output window first. Warnings start with the file they come from, like `[RaidService]`.
+- `Core/Preload.luau` is an empty file on your computer that isn't in git. It causes one red "Failed to load Preload" line. Fill it in or delete it.
+
+## What only you can do
+
+| Job | Where |
+|---|---|
+| Models for new buildings, troops and the hero. Until then they are boxes with a name | `Assets.Structure` and `Assets.Units`: a folder with the building's or troop's name, and models inside named `1`, `2`, ... for each level |
+| Animations. Until then troops hop and lunge in code | `AnimationId` in `UnitConfig.luau` |
+| Your own sounds and music. Until then the game borrows sounds that come with Roblox | One line per sound in `Utils/Sounds.luau` |
+| Nicer windows | `Utils/Ui.luau` draws all the new ones. Change `COLORS` there once |
+| **Sell Gems:** create 4 Developer Products on the Roblox website | Copy their ids into `GemShop.luau`. `Id = 0` means the button stays hidden |
+| **Maximum players = number of bases in your map** | The place's settings on the Roblox website. The server prints the right number when it runs out of bases |
+| **Pick the game's name before you publish** | "ClashOfBlox" is close to Clash of Clans. A name or art too close to another game can get yours taken down |
+| When Roblox asks you to delete a player's data | `erasedata <user id>` in the F2 command bar, while they aren't playing |
+
+## What was built
+
+| Phase | PR | What it added |
+|---|---|---|
+| Before | #25–#32 | Raids with an end and a result, building costs, a battle that can be repeated, loot, real opponents |
+| **1. Prove it** | #33 | Troop training |
+| | #34 | Tests that run the real server and real screens together |
+| | #35 | Troops hit once every 1 to 2 seconds, raids last 2 minutes |
+| | #36, #37 | Messages are found by name. The server answers every request, and the screen only draws saved data |
+| **2. Progression** | #38 | 5 levels per building, Nexus limits, more builders from Artificer Huts, a panel for each building |
+| | #39 | Troop levels, unlocked by the Summon Altar |
+| | #40 | Player level, XP, and trees and rocks you can clear for Gems |
+| **3. Raids that matter** | #41 | Trophies, leagues, opponents of the same strength, rankings |
+| | #42 | Raiders take part of your loot. Shield and raid log |
+| | #43 | Replays and revenge |
+| **4. Deeper battles** | #44 | Walls, favourite targets, a wall breaker |
+| | #45 | Archer, Wizard, flying Gargoyle, Archer Tower, Mortar, Sky Ballista |
+| | #46 | Lightning, Healing and Rage spells, and a hidden Bomb Trap |
+| | #47 | A Knight hero who rests after a raid instead of being used up |
+| **5. Clans** | #48 | Clans with ranks and chat |
+| | #49 | Giving troops to clan members |
+| | #50 | Clan wars |
+| **6. Release** | #51 | Touch controls |
+| | #52 | Battle effects and sounds |
+| | #53 | Tutorial |
+| | #54 | Gem shop and Robux purchases |
+| | #55 | Players wait in line when every base is taken |
+| | #56 | Old saves are updated step by step |
+| | #57 | Erase a player's data |
+| | #58, #59 | Players who play at random to find bugs, a test of the first playtest, and fixes for what they found |
+
+Three steps of the old plan aren't done, because they can only be done in Studio: proper art for the windows, real animations, and the playtest.
 
 ### How a raid works now
 
 1. You press the raid button. With no troops ready, the training window opens instead.
-2. `RaidService` picks a random opponent and sends you a frozen copy of their base, plus your ready troops. If it finds nobody, you get a practice raid on your own base.
-3. You drop troops. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
+2. `RaidService` looks for a player with about as many trophies as you and no shield. It sends you a frozen copy of their base and your ready troops. If it finds nobody, you practise on your own base.
+3. You drop troops. The first one ends your own shield. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
 4. `BattleService` refuses impossible drops, and `TroopService` uses up the real ones.
-5. When the raid ends, the server replays the whole battle, counts the stars and pays the loot.
+5. When the raid ends, the server replays the whole battle, counts the stars, and pays the loot and trophies.
+6. The owner gets a **letter** in their save. It takes the loot, gives them a shield, and adds the raid with its replay to their log. It works when they are offline or on another server.
 
 The client never says "I won". That is why cheating is hard, and why the battle has to be repeatable.
+
+## Decisions I made for you
+
+You were asleep, so I picked these. They are first guesses: change them after you've played.
+
+| What | I chose | Change it in |
+|---|---|---|
+| Building levels | 5. Each one costs 2.5 times more and takes 4 times longer | `GROWTH` in `BuildingConfig.luau` |
+| Troop levels | 5. Each one costs 3 times more and takes 5 times longer | `GROWTH` in `UnitConfig.luau` |
+| New player | 500 Crystals, 500 Aethers, 50 Gems | `_DEFAULT_DATA` in `PlayerDataService.luau` |
+| Builders | 1, plus 1 for each Artificer Hut (up to 4 huts) | `TownHallConfig.luau` |
+| Loot | 20% of what's stored and 50% of what's still in the mines, plus 100 to 3,000 per star depending on your league | `RaidConfig.luau` |
+| Shield | 4, 8 or 12 hours after losing 1, 2 or 3 stars. Raiding ends it | `RaidConfig.luau` |
+| Trophies | Against an equal: +30 for 3 stars, −15 for none | `RaidConfig.NewTarget` |
+| Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
+| Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops | `ClanConfig.luau` |
+| Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
+| Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
+| Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
+
+If you change a number of a troop or a defence, also add one to `Simulation.VERSION`. Then old replays switch off instead of showing a wrong battle. A test reminds you.
 
 ## Compared with Clash of Clans
 
 | Feature | Status | Notes |
 |---|---|---|
-| Place and move buildings | Works | |
-| Collect resources, storage limits | Partly | Raid loot ignores the storage limit |
-| Build timers and builders | Partly | Always 2 builders; `ArtificerHut` doesn't add one |
-| Train troops | Works | No barracks needed yet |
-| Raids, stars, loot, result screen | Works | 3 troop types, 1 defence |
-| Real opponents | Partly | Random, not matched by strength |
-| **Upgrade buildings and troops** | **Missing** | Only level 1 exists; `BuildingService:_UpdateBuilding` is empty |
-| **Town Hall limits** | **Missing** | `TownHallConfig.luau` exists, but nothing uses it |
-| Trophies and leagues | Missing | |
-| Losing loot, shields, attack log, revenge | Missing | Being raided costs you nothing |
-| Walls, traps, spells, heroes | Missing | `HeroCamp` is only a building |
-| Clearing trees and rocks | Missing | They're in the config, with no way to remove them |
-| Level, XP and Gems | Missing | Shown on screen, but nothing in the game awards them |
-| Clans | Missing | |
-| Phone controls | Partly | Dropping troops accepts touch; moving buildings and the camera only use the mouse |
-| Animation and sound | Partly | Only the Zombie has a walk animation; the code plays no sounds |
+| Building, upgrading, Town Hall limits, builders | Works | 14 kinds of buildings, 5 levels |
+| Resources, storage, finishing with Gems | Works | |
+| Troops, spells, hero | Works | 7 troops, 3 spells, 1 hero |
+| Raids, loot, trophies, leagues, shields, replays, revenge | Works | |
+| Clans, donations, clan wars | Works | War attacks hit the enemy's normal base. There is no separate war base |
+| Clan chat | Partly | Ready-made phrases only |
+| Phone controls, tutorial, gem shop | Works | Not tried on a real phone or with a real purchase yet |
+| Art, animation, music | **Missing** | See "What only you can do" |
+| Single-player levels | Missing | Not in the old plan, see "Ideas for later" |
 
-## Roadmap
+"Works" means it works in the tests. You decide after playing.
 
-Sizes compare steps with each other. Troop training was a **Medium**.
+## Known gaps
 
-### Phase 1: Prove what you have
+**Battle**
+- With only spells left, a raid runs until the time is up or you give up.
+- The hero rests the full time even when nobody hurt them.
+- An attacker's computer knows where the traps are. The game doesn't show them, but a cheat program could.
 
-| Step | Size |
-|---|---|
-| Submit `feat-troopTraining`, then playtest with a 2-player local server in Studio | Small |
-| Fix what you find | ? |
-| **Decide how fast troops should hit** (see below) | Small |
-| Tell the player when the server refuses a building (today they only find out when they rejoin) | Small |
-| Copy the raid scenarios into the repo (see "Testing" at the end) | Small |
+**Clans**
+- On another server, chat can arrive up to 20 seconds late and gifts up to about half a minute late.
+- A war prize you didn't collect is lost when your clan's next war starts.
+- One shared list pairs all clans. It has room for about 20,000 clans.
+- If a server crashes in the first 30 seconds after someone joins a clan, their save may forget it. Joining again gives them their old rank back.
 
-**Troop speed:** `AttackCooldown` is counted in ticks, and 10 ticks are 1 second. Turrets use `10`, but troops use `1`, `1.5` and `2`, which look like seconds. So one Goblin deals about 100 damage per second and destroys a 400 HP building in 4 seconds. If you meant seconds, multiply the troop values by 10. Raids will then need longer than today's 20 seconds.
+**Data**
+- After `erasedata`, the name can stay in other players' raid logs (last 10 raids) and in the chat of their old clan (last 30 lines).
 
-**Done when:** two players can raid each other and nothing looks wrong.
+## Learn by changing it yourself
 
-### Phase 2: Progression (a reason to come back)
+From easy to hard. Make a branch for each one, and run the tests before you merge.
 
-| Step | Size |
-|---|---|
-| **1. Building upgrades** to levels 2 and 3 | Large |
-| 2. Town Hall limits: the `Nexus` level decides how many of each building you can have | Medium |
-| 3. Each `ArtificerHut` adds a builder | Small |
-| 4. Raid loot respects the storage limit | Small |
-| 5. Troop upgrades | Medium |
-| 6. XP and player level | Small |
-| 7. Clear trees and rocks for a small reward | Small |
+1. **A new sound or phrase.** Change one line in `Sounds.luau` or in `PHRASES` in `ClanConfig.luau`.
+2. **A new tutorial step.** Add an entry to `STEPS` in `TutorialVisualize.luau`, for example "Join a clan". `IsDone` gets the player's save and returns `true` or `false`.
+3. **An air trap.** Give it a number in `GameEnum.luau`. Copy `BombTrap` in `BuildingConfig.luau` and set `Targets = "Air"`. Then copy its line in `TownHallConfig.luau`. I tried these three edits: it shows up in the shop, and only flying troops set it off.
+4. **A new troop.** Compare `Archer` and `Bomber` in `UnitConfig.luau`, then invent one of your own. Add a test to `tests/Simulation.test.luau` for what makes it special.
+5. **End a raid when only spells are left.** Look at `GetEndReason` in `Simulation.luau`. This changes a rule, so `VERSION` goes up by one. What should happen while a Healing spell is still working?
 
-**Watch out for:**
-- **Storage counted twice.** `ResourceService:ReGisterColector` *adds* a building's capacity. If an upgraded vault registers again, its old capacity stays too.
-- **Names that don't match.** `TownHallConfig` says `Cannon`, `Barrack` and `Campfire`, but the game says `ArcaneTurret`, `SummonAltar` and `HeroCamp`.
-- **No limits on the server today.** Players can place as many turrets as they can pay for. A cheater could even place a second Nexus.
+## Ideas for later
 
-**Done when:** a player always has something to save up for.
+Not in the old plan, and not built:
 
-### Phase 3: Raids that matter
+- **Bases made by the computer** for when no opponent is free. This will matter in the first weeks, when few people play. Today `RaidService:FoundTarget` falls back to your own base.
+- **A shield for new players**, so they aren't raided on their first day.
+- **Things to buy that don't make you stronger**, like base skins, so players who pay don't simply win.
+- Seasons, daily rewards and events.
 
-| Step | Size |
-|---|---|
-| 1. Trophies: win some for a good raid, lose some for a bad one | Medium |
-| 2. Match opponents by trophies | Small |
-| 3. The defender loses part of their loot | Large |
-| 4. Shield after being raided | Small |
-| 5. Attack log: "you were raided while away" | Medium |
-| 6. Watch the replay, and take revenge | Medium |
-
-**Watch out for:**
-- **Never write to another player's save directly.** They may be playing on another server, and one save would overwrite the other. ProfileService, which you already have, includes `GlobalUpdateProfileAsync` for this.
-- **Add shields together with stolen loot.** Without them, one player can be raided again and again until they quit.
-- **Replays are nearly free.** Save the base, the drops and the end time, and `Simulation.runMathc` does the rest. But changing any troop or building numbers changes old replays, so save a version number with each one.
-
-**Done when:** you open the game to see who raided you. This is your first real release candidate.
-
-### Phase 4: Deeper battles
-
-| Step | Size |
-|---|---|
-| 1. Walls, and troops that break through them | Large |
-| 2. Troops with favourite targets (defences first, loot first) | Small |
-| 3. Ranged troops and `ArcherTower` | Medium |
-| 4. Splash damage: a mortar and a wizard | Medium |
-| 5. Flying troops and air defence | Medium |
-| 6. Spells and traps | Large |
-| 7. Heroes that recover instead of dying | Large |
-
-**Watch out for:** all of this goes in `Simulation.luau`, which must stay repeatable. Never use `math.random`, `os.clock` or unsorted `pairs` in it. If the client and server disagree, players see 3 stars and get paid for 1.
-
-### Phase 5: Clans
-
-| Step | Size |
-|---|---|
-| 1. Create, join and leave a clan | Large |
-| 2. Clan chat (Roblox requires text filtering) | Medium |
-| 3. Donate troops | Medium |
-| 4. Clan wars | Large |
-
-Clans are shared by many servers at once, which nothing in the project does yet. Leave them until you have regular players.
-
-### Phase 6: Release
-
-| Step | Size |
-|---|---|
-| **Phone controls:** drag buildings, move and zoom the camera by touch | Medium |
-| Proper Studio UI for training and results (both are built in code today) | Medium |
-| Animations and sounds | Large |
-| Tutorial for the first few minutes | Medium |
-| Gems and Robux purchases | Medium |
-| Save migrations (`_migrateData` does nothing yet) | Small |
-| Set the server's max players to the number of base zones; extra players get no base | Small |
-| Delete a player's data on request, including their entry in `COB_RaidTargets_v1` | Small |
-
-You can do phone controls much earlier. Many Roblox players are on phones.
-
-**Use your own names, art and sounds.** You already do this well with Nexus, Aethers and Crystals. Copying Clash of Clans art, or a name too close to it, can get a game taken down, so think about the name "ClashOfBlox" before you publish.
-
-## How to do each step
+## How to add something
 
 1. Make a new branch from `main`.
 2. Put the rule on the **server** first, and let the client only show it.
-3. If it needs a new message, add it to `network.zap` and run `zap network.zap`.
+3. If the client has to send a new message, add it to `network.zap` and `Events.luau`, then run `zap network.zap`.
 4. Write one small test that fails if the rule breaks.
 5. Run the checks:
    ```bash
-   for f in tests/*.test.luau; do lune run "$f"; done   # in Git Bash
-   lune run scripts/analyze   # about 97 old errors; make sure there are no new ones
+   lune run tests/run         # every test, about 15 seconds
+   lune run scripts/analyze   # 50 old type errors; make sure there are no new ones
    ```
-6. **Play it in Studio**, then open a PR.
+6. Play it in Studio, then open a PR.
 
-### Testing
+After a bigger change, let the random players try it too. Each number is a different game, and the same number always plays the same game:
 
-- 46 tests in `tests/` cover the rules, and all pass.
-- `CLAUDE.md` says to use `lune run tests/run`, but that file doesn't exist. Use the loop above, or add the file.
-- 63 larger scenarios, which run the real server and client code together, also pass. They're only in a temporary folder on this computer, **not in the repo**, so they can disappear.
+```bash
+lune run tests/Monkey.test.luau 100 119
+```
 
-## Do this next
-
-1. Submit `feat-troopTraining`.
-2. Playtest with two players.
-3. Decide the troop speed.
-4. Start **building upgrades**.
+`CLAUDE.md` explains how the code fits together, and `tests/README.md` how to write a test.

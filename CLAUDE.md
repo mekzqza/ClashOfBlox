@@ -36,6 +36,7 @@ lune run scripts/analyze  # type-check ทั้งโปรเจ็ค (regene
 - `scripts/analyze.luau` ดาวน์โหลด `globalTypes.d.luau` ให้อัตโนมัติ และกรอง noise (`[INFO]`,
   บรรทัดรายงานซ้ำ `[game/...]`) — exit code = 1 เมื่อพบ TypeError
 - รันไฟล์เทสเดี่ยว: `lune run tests/<ชื่อ>.test.luau`
+- หลังแก้เรื่องใหญ่ ให้ผู้เล่นสุ่มช่วยหาบั๊ก: `lune run tests/Monkey.test.luau 100 119` (เลขเดิม = เกมเดิมเสมอ)
 - `sourcemap.json` และ `globalTypes.d.luau` ถูก gitignore (สร้าง/ดาวน์โหลดใหม่ได้เสมอ)
 
 ## Architecture
@@ -51,7 +52,7 @@ Layer 1 (Core):     CmdrService, ServerNetWorkHandler
 Layer 2 (Data):     PlayerDataService, FirstLoadService
 Layer 3 (GamePlay): BattleService, RaidService, TroopService, TrophyService, GridService, BuildingService,
                     ClanService, WarService
-Layer 4 (Economy):  ResourceService, ExperienceService
+Layer 4 (Economy):  ResourceService, ExperienceService, GemService
 ```
 
 To add a service, add one line to `LAYERS` in `Server.server.luau`.
@@ -108,13 +109,16 @@ local guard = IdempotentGuard.new("ServiceName", true)
 ### Data Layer
 
 `PlayerDataService` wraps ProfileService. Key rules:
-- Use `PlayerDataService:WaitForData(player, timeout)` before reading data in other services' `Start()`.
-- Use `PlayerDataService:Set(player, "Coins", value)` — this fires `Events.LOCAL_PLAYER_DATA_CHANGED` automatically.
+- Use `PlayerDataService:WaitForData(player)` before reading the data of a player who may still be joining. It rejects when they leave. It has no timeout on purpose: when a server crashed, their save stays locked for up to two minutes.
+- Use `PlayerDataService:Set(player, "Crystals", value)`. It also updates the player's screen.
 - Dot-notation keys (`"PlayerBuildings.id"`) work for nested access but **bypass validation rules** (rules only apply to root keys).
 - `_version` is an internal field — never call `Increment` on it.
 - `Set` / `Increment` also send the changed field to its owner, nested keys included (`Set(player, "PlayerBuildings.n5", nil)` = the building is gone). Fields that start with `_` stay on the server.
 - `Spend(player, "Crystals", 100)` takes the money and returns `true`, or tells the player "Not enough Crystals" and returns `false`.
 - To refuse a request, emit `S2C_NOTICE { Player, Text }`: the player sees the text for 3 seconds.
+- A new field needs only a default in `_DEFAULT_DATA`. To change the shape of old saves, add a function at the end of `MIGRATIONS`; never edit or remove one that players already had.
+- Things paid with Robux go through `GrantOnce(player, receiptId, key, amount)`: once per receipt, and `true` only after it is really saved. Product ids are in `GemShop.luau`; an `Id` of 0 hides the button.
+- `erasedata <user id>` (command bar) deletes everything about a player. A new DataStore that holds user ids or names must be cleared there too: `CmdrCommands/eraseDataServer.lua`.
 
 On the client, `PlayerDataController` holds a read-only copy and emits `LOCAL_DATA_CHANGED { Key, Value }` for every field that changes, first load included. Draw from that one event; never change the copy yourself or guess what the server will answer.
 
@@ -131,6 +135,8 @@ end)
 Ui.menuButton(1, "Army", window.Toggle)
 ```
 
+The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved.
+
 ### Effects and sound
 
 - Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own.
@@ -140,7 +146,7 @@ Ui.menuButton(1, "Army", window.Toggle)
 ### Grid & Building Systems
 
 - Grid cell size = **4 studs**. All positions snap to grid with a 0.5 stud offset.
-- `GridService` tracks valid/occupied cells per zone. Each player owns one zone (assigned on join).
+- `GridService` tracks valid/occupied cells per zone. Each player owns one zone (assigned on join). When all zones are taken, players wait in line for the next free one.
 - `BuildingService` is the only writer of buildings: it checks a request, saves the record through `PlayerDataService`, and finishes constructions when their time is up.
 - `BuildingController:Apply(id, record)` is the only way a building appears, moves, changes or disappears on screen. It runs when the save changes, so a refused move snaps back by itself.
 - Building dimensions and stats live in `ReplicatedStorage/Shared/BuildingConfig.luau`. Building type IDs are in `GameEnum.luau`.
@@ -158,6 +164,8 @@ Ui.menuButton(1, "Army", window.Toggle)
 - A trap is a defence with the category `Trap`: attackers cannot see it, it fires once, and it is not part of the no-drop zone (that would give it away).
 - Everything that stands in the way costs 12 extra steps. A troop walks around it, or breaks it when the way around is longer. Walls, traps and obstacles give no stars.
 - Troops cannot be dropped within 2 cells of a building or wall.
+- A hero (`UnitConfig.IsHero`) is not trained and takes no army space. After a raid it rests for `RecoverTime` seconds (`HeroReadyAt` in the save).
+- `RaidService` ignores raid requests until the player's screen answers `C2S_RAID_TARGET_ARRIVED`. Otherwise a second request on a slow connection could replace a fight that has already started.
 
 ### Clans
 
