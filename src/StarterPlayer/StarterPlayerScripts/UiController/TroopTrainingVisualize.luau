@@ -167,9 +167,10 @@ function TroopTrainingVisualize:Start()
 	local training = Ui.window("Train Troops", function()
 		return self:_trainRows()
 	end)
-	Ui.menuButton(1, function()
+	local button = Ui.menuButton(1, function()
 		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(self:_buildings())}`
 	end, training.Toggle)
+	button.Name = "Army"
 
 	local levels = Ui.window("Troop Levels", function()
 		return self:_levelRows()

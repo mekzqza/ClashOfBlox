@@ -204,6 +204,7 @@ function BattleService:EndRaid(player: Player, tick: number)
 	local endTick = math.clamp(tick, lastDeployTick(match), latestTick(match))
 	match.EndTick = endTick
 	self._TroopService:Sync(player)
+	self._PlayerDataService:Increment(player, "Raids", 1)
 	self._raidFreeAt[player] = startTime(match) + endTick / Simulation.TICKS_PER_SECOND
 
 	local result = replay(match, endTick)

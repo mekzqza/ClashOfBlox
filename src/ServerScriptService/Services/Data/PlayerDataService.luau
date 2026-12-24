@@ -26,6 +26,7 @@ export type PlayerData = {
 	Name: string, -- ชื่อล่าสุด ให้คนอื่นเห็นแม้เจ้าของออฟไลน์
 	ClanId: string, -- "" = ไม่มีคลัน ดู ClanService
 	Trophies: number,
+	Raids: number, -- ไปตีจนจบมากี่ครั้ง ทุกแบบรวมซ้อม
 	ShieldUntil: number, -- ใครก็ตีไม่ได้จนถึงเวลานี้
 	_Replays: { [string]: any }, -- key = Id ใน RaidLog
 	RaidLog: { any }, -- ใครมาตีเราบ้าง ล่าสุดอยู่หน้า ดู Mail.Raid
@@ -97,10 +98,11 @@ function PlayerDataService.new()
 		-- ทุนตั้งต้น พอสร้างได้ราว 3 หลังต่อชนิดทรัพยากร
 		Crystals = 500,
 		Aethers = 500,
-		Gems = 0,
+		Gems = 50, -- พอให้ลองกดเสร็จทันทีได้หลายครั้ง
 		Name = "",
 		ClanId = "",
 		Trophies = 0,
+		Raids = 0,
 		ShieldUntil = 0,
 		RaidLog = {},
 		_Replays = {},
@@ -121,6 +123,7 @@ function PlayerDataService.new()
 		Aethers = { type = "number", min = 0, max = 99999999 },
 		Gems = { type = "number", min = 0, max = 99999999 },
 		Trophies = { type = "number", min = 0, max = 99999999 },
+		Raids = { type = "number", min = 0, max = 99999999 },
 		ShieldUntil = { type = "number", min = 0, max = math.huge },
 		Level = { type = "number", min = 1, max = 100 },
 		Experience = { type = "number", min = 0, max = 99999999 },

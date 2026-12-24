@@ -28,7 +28,7 @@ local function setup(): any
 		Sync = function() end,
 	}
 	service._ExperienceService = { Add = function() end }
-	service.save = { Trophies = 100 }
+	service.save = { Trophies = 100, Raids = 0 }
 	service._PlayerDataService = testkit.dataService(service.save)
 	service.letters = {}
 	service._PlayerDataService.SendMail = function(_, _, letter)
