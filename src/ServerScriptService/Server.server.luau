@@ -23,6 +23,7 @@ local LAYERS: { { Name: string, Services: { ModuleScript } } } = {
 			Services.GamePlay.Match.TrophyService,
 			Services.GamePlay.Defrens.GridService,
 			Services.GamePlay.Defrens.BuildingService,
+			Services.GamePlay.Clan.ClanService,
 		},
 	},
 	{

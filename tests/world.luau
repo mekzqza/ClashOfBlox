@@ -854,7 +854,7 @@ function World:server(options)
 	side.service("TextService", {
 		FilterStringAsync = function(_, text)
 			task.wait(0.05)
-			local filtered = text:gsub("badword", "#######")
+			local filtered = text:gsub("[Bb]adword", "#######")
 			return {
 				GetNonChatStringForBroadcastAsync = function()
 					return filtered
@@ -1188,6 +1188,19 @@ function Client:pressRow(rowText: string, button: string?)
 		)}`,
 		2
 	)
+end
+
+-- พิมพ์ในช่องที่มีคำบอกใบ้ hint แล้วกด Enter
+function Client:type(hint: string, text: string)
+	currentTask = self.side.task
+	for _, box in self.gui:GetDescendants() do
+		if box:IsA("TextBox") and isShown(box) and box.PlaceholderText:find(hint, 1, true) then
+			box.Text = text
+			box.FocusLost:Fire(true)
+			return
+		end
+	end
+	error(`ไม่เห็นช่องพิมพ์ "{hint}"`, 2)
 end
 
 local function pointer(kind: string, x: number, z: number)

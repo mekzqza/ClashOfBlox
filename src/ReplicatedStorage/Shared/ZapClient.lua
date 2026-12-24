@@ -141,6 +141,9 @@ if not RunService:IsRunning() then
 		C2S_TROOP_ACTION = table.freeze({
 			Fire = noop
 		}),
+		C2S_REQUEST_TOP_CLANS = table.freeze({
+			Fire = noop
+		}),
 		C2S_REQUEST_LEADERBOARD = table.freeze({
 			Fire = noop
 		}),
@@ -163,6 +166,9 @@ if not RunService:IsRunning() then
 			Fire = noop
 		}),
 		C2S_CLIENT_READY = table.freeze({
+			Fire = noop
+		}),
+		C2S_CLAN_ACTION = table.freeze({
 			Fire = noop
 		}),
 		C2S_BUILDING_ACTION = table.freeze({
@@ -294,6 +300,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, bool_2_pos_1, bool_2)
 		end,
 	},
+	C2S_REQUEST_TOP_CLANS = {
+		Fire = function()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 11)
+		end,
+	},
 	C2S_REQUEST_LEADERBOARD = {
 		Fire = function()
 			alloc(1)
@@ -397,6 +409,61 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 		end,
 	},
+	C2S_CLAN_ACTION = {
+		Fire = function(Value: ({
+			["Action"]: ("Search" | "Create" | "Join" | "Leave" | "Kick" | "Promote" | "Demote" | "MakeLeader" | "Say"),
+			["Text"]: ((string)?),
+			["UserId"]: ((number)?),
+			["Number"]: ((number)?),
+		}))
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 12)
+			local bool_4 = 0
+			local bool_4_pos_1 = alloc(2)
+			if Value["Action"] == "Search" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
+			elseif Value["Action"] == "Create" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000000010)
+			elseif Value["Action"] == "Join" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000000100)
+			elseif Value["Action"] == "Leave" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000001000)
+			elseif Value["Action"] == "Kick" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000010000)
+			elseif Value["Action"] == "Promote" then
+				bool_4 = bit32.bor(bool_4, 0b0000000000100000)
+			elseif Value["Action"] == "Demote" then
+				bool_4 = bit32.bor(bool_4, 0b0000000001000000)
+			elseif Value["Action"] == "MakeLeader" then
+				bool_4 = bit32.bor(bool_4, 0b0000000010000000)
+			elseif Value["Action"] == "Say" then
+				bool_4 = bit32.bor(bool_4, 0b0000000100000000)
+			else
+				error("Invalid enumerator")
+			end
+			if Value["Text"] ~= nil then
+				bool_4 = bit32.bor(bool_4, 0b0000001000000000)
+				local len_5 = #Value["Text"]
+				assert(len_5 <= 240, "value is more than 240!")
+				assert(utf8.len(Value["Text"]) ~= nil, "value is not valid utf-8")
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, len_5)
+				alloc(len_5)
+				buffer.writestring(outgoing_buff, outgoing_apos, Value["Text"], len_5)
+			end
+			if Value["UserId"] ~= nil then
+				bool_4 = bit32.bor(bool_4, 0b0000010000000000)
+				alloc(8)
+				buffer.writef64(outgoing_buff, outgoing_apos, Value["UserId"])
+			end
+			if Value["Number"] ~= nil then
+				bool_4 = bit32.bor(bool_4, 0b0000100000000000)
+				alloc(1)
+				buffer.writeu8(outgoing_buff, outgoing_apos, Value["Number"])
+			end
+			buffer.writeu16(outgoing_buff, bool_4_pos_1, bool_4)
+		end,
+	},
 	C2S_BUILDING_ACTION = {
 		Fire = function(Value: ({
 			["BuildingId"]: (string),
@@ -404,26 +471,26 @@ local returns = {
 		}))
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 3)
-			local bool_4 = 0
-			local bool_4_pos_1 = alloc(1)
-			local len_5 = #Value["BuildingId"]
+			local bool_5 = 0
+			local bool_5_pos_1 = alloc(1)
+			local len_6 = #Value["BuildingId"]
 			assert(utf8.len(Value["BuildingId"]) ~= nil, "value is not valid utf-8")
 			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_5)
-			alloc(len_5)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_5)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_6)
+			alloc(len_6)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["BuildingId"], len_6)
 			if Value["Action"] == "Upgrade" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
+				bool_5 = bit32.bor(bool_5, 0b0000000000000001)
 			elseif Value["Action"] == "UpgradeAll" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000010)
+				bool_5 = bit32.bor(bool_5, 0b0000000000000010)
 			elseif Value["Action"] == "FinishNow" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000100)
+				bool_5 = bit32.bor(bool_5, 0b0000000000000100)
 			elseif Value["Action"] == "Clear" then
-				bool_4 = bit32.bor(bool_4, 0b0000000000001000)
+				bool_5 = bit32.bor(bool_5, 0b0000000000001000)
 			else
 				error("Invalid enumerator")
 			end
-			buffer.writeu8(outgoing_buff, bool_4_pos_1, bool_4)
+			buffer.writeu8(outgoing_buff, bool_5_pos_1, bool_5)
 		end,
 	},
 }

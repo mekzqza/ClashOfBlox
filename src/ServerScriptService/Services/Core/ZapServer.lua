@@ -147,6 +147,9 @@ if not RunService:IsRunning() then
 		C2S_TROOP_ACTION = table.freeze({
 			SetCallback = noop
 		}),
+		C2S_REQUEST_TOP_CLANS = table.freeze({
+			SetCallback = noop
+		}),
 		C2S_REQUEST_LEADERBOARD = table.freeze({
 			SetCallback = noop
 		}),
@@ -169,6 +172,9 @@ if not RunService:IsRunning() then
 			SetCallback = noop
 		}),
 		C2S_CLIENT_READY = table.freeze({
+			SetCallback = noop
+		}),
+		C2S_CLAN_ACTION = table.freeze({
 			SetCallback = noop
 		}),
 		C2S_BUILDING_ACTION = table.freeze({
@@ -223,7 +229,7 @@ end
 
 RunService.Heartbeat:Connect(SendEvents)
 
-local reliable_events = table.create(11)
+local reliable_events = table.create(13)
 reliable.OnServerEvent:Connect(function(player, buff, inst)
 	incoming_buff = buff
 	incoming_inst = inst
@@ -259,6 +265,11 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			end
 			if reliable_events[5] then
 				task.spawn(reliable_events[5], player, value)
+			end
+		elseif id == 11 then -- C2S_REQUEST_TOP_CLANS
+			local value
+			if reliable_events[11] then
+				task.spawn(reliable_events[11], player, value)
 			end
 		elseif id == 7 then -- C2S_REQUEST_LEADERBOARD
 			local value
@@ -326,20 +337,64 @@ reliable.OnServerEvent:Connect(function(player, buff, inst)
 			if reliable_events[0] then
 				task.spawn(reliable_events[0], player, value)
 			end
+		elseif id == 12 then -- C2S_CLAN_ACTION
+			local value
+			local bool_3 = buffer.readu16(incoming_buff, read(2))
+			value = {  }
+			if bit32.btest(bool_3, 0b0000000000000001) then
+				value["Action"] = "Search"
+			elseif bit32.btest(bool_3, 0b0000000000000010) then
+				value["Action"] = "Create"
+			elseif bit32.btest(bool_3, 0b0000000000000100) then
+				value["Action"] = "Join"
+			elseif bit32.btest(bool_3, 0b0000000000001000) then
+				value["Action"] = "Leave"
+			elseif bit32.btest(bool_3, 0b0000000000010000) then
+				value["Action"] = "Kick"
+			elseif bit32.btest(bool_3, 0b0000000000100000) then
+				value["Action"] = "Promote"
+			elseif bit32.btest(bool_3, 0b0000000001000000) then
+				value["Action"] = "Demote"
+			elseif bit32.btest(bool_3, 0b0000000010000000) then
+				value["Action"] = "MakeLeader"
+			elseif bit32.btest(bool_3, 0b0000000100000000) then
+				value["Action"] = "Say"
+			end
+			if bit32.btest(bool_3, 0b0000001000000000) then
+				local len_4 = buffer.readu8(incoming_buff, read(1))
+				assert(len_4 <= 240, "value is more than 240!")
+				value["Text"] = buffer.readstring(incoming_buff, read(len_4), len_4)
+				assert(utf8.len(value["Text"]) ~= nil, "value is not valid utf-8")
+			else
+				value["Text"] = nil
+			end
+			if bit32.btest(bool_3, 0b0000010000000000) then
+				value["UserId"] = buffer.readf64(incoming_buff, read(8))
+			else
+				value["UserId"] = nil
+			end
+			if bit32.btest(bool_3, 0b0000100000000000) then
+				value["Number"] = buffer.readu8(incoming_buff, read(1))
+			else
+				value["Number"] = nil
+			end
+			if reliable_events[12] then
+				task.spawn(reliable_events[12], player, value)
+			end
 		elseif id == 3 then -- C2S_BUILDING_ACTION
 			local value
-			local bool_3 = buffer.readu8(incoming_buff, read(1))
+			local bool_4 = buffer.readu8(incoming_buff, read(1))
 			value = {  }
-			local len_4 = buffer.readu16(incoming_buff, read(2))
-			value["BuildingId"] = buffer.readstring(incoming_buff, read(len_4), len_4)
+			local len_5 = buffer.readu16(incoming_buff, read(2))
+			value["BuildingId"] = buffer.readstring(incoming_buff, read(len_5), len_5)
 			assert(utf8.len(value["BuildingId"]) ~= nil, "value is not valid utf-8")
-			if bit32.btest(bool_3, 0b0000000000000001) then
+			if bit32.btest(bool_4, 0b0000000000000001) then
 				value["Action"] = "Upgrade"
-			elseif bit32.btest(bool_3, 0b0000000000000010) then
+			elseif bit32.btest(bool_4, 0b0000000000000010) then
 				value["Action"] = "UpgradeAll"
-			elseif bit32.btest(bool_3, 0b0000000000000100) then
+			elseif bit32.btest(bool_4, 0b0000000000000100) then
 				value["Action"] = "FinishNow"
-			elseif bit32.btest(bool_3, 0b0000000000001000) then
+			elseif bit32.btest(bool_4, 0b0000000000001000) then
 				value["Action"] = "Clear"
 			end
 			if reliable_events[3] then
@@ -363,28 +418,6 @@ local returns = {
 			load_player(Player)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
-			local bool_4 = 0
-			local bool_4_pos_1 = alloc(1)
-			local len_5 = #Value["Event"]
-			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
-			alloc(2)
-			buffer.writeu16(outgoing_buff, outgoing_apos, len_5)
-			alloc(len_5)
-			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_5)
-			if Value["Data"] ~= nil then
-				bool_4 = bit32.bor(bool_4, 0b0000000000000001)
-				table.insert(outgoing_inst, Value["Data"])
-			end
-			buffer.writeu8(outgoing_buff, bool_4_pos_1, bool_4)
-			player_map[Player] = save()
-		end,
-		FireAll = function(Value: ({
-			["Event"]: (string),
-			["Data"]: ((unknown)),
-		}))
-			load_empty()
-			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
 			local bool_5 = 0
 			local bool_5_pos_1 = alloc(1)
 			local len_6 = #Value["Event"]
@@ -398,16 +431,9 @@ local returns = {
 				table.insert(outgoing_inst, Value["Data"])
 			end
 			buffer.writeu8(outgoing_buff, bool_5_pos_1, bool_5)
-			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in Players:GetPlayers() do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
-			end
+			player_map[Player] = save()
 		end,
-		FireExcept = function(Except: Player, Value: ({
+		FireAll = function(Value: ({
 			["Event"]: (string),
 			["Data"]: ((unknown)),
 		}))
@@ -429,16 +455,14 @@ local returns = {
 			buffer.writeu8(outgoing_buff, bool_6_pos_1, bool_6)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for _, player in Players:GetPlayers() do
-				if player ~= Except then
-					load_player(player)
-					alloc(used)
-					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-					player_map[player] = save()
-				end
+				load_player(player)
+				alloc(used)
+				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+				player_map[player] = save()
 			end
 		end,
-		FireList = function(List: { [unknown]: Player }, Value: ({
+		FireExcept = function(Except: Player, Value: ({
 			["Event"]: (string),
 			["Data"]: ((unknown)),
 		}))
@@ -459,15 +483,17 @@ local returns = {
 			end
 			buffer.writeu8(outgoing_buff, bool_7_pos_1, bool_7)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
-			for _, player in List do
-				load_player(player)
-				alloc(used)
-				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
-				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
-				player_map[player] = save()
+			for _, player in Players:GetPlayers() do
+				if player ~= Except then
+					load_player(player)
+					alloc(used)
+					buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+					table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+					player_map[player] = save()
+				end
 			end
 		end,
-		FireSet = function(Set: { [Player]: any }, Value: ({
+		FireList = function(List: { [unknown]: Player }, Value: ({
 			["Event"]: (string),
 			["Data"]: ((unknown)),
 		}))
@@ -487,6 +513,35 @@ local returns = {
 				table.insert(outgoing_inst, Value["Data"])
 			end
 			buffer.writeu8(outgoing_buff, bool_8_pos_1, bool_8)
+			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
+			for _, player in List do
+				load_player(player)
+				alloc(used)
+				buffer.copy(outgoing_buff, outgoing_apos, buff, 0, used)
+				table.move(inst, 1, #inst, #outgoing_inst + 1, outgoing_inst)
+				player_map[player] = save()
+			end
+		end,
+		FireSet = function(Set: { [Player]: any }, Value: ({
+			["Event"]: (string),
+			["Data"]: ((unknown)),
+		}))
+			load_empty()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 0)
+			local bool_9 = 0
+			local bool_9_pos_1 = alloc(1)
+			local len_10 = #Value["Event"]
+			assert(utf8.len(Value["Event"]) ~= nil, "value is not valid utf-8")
+			alloc(2)
+			buffer.writeu16(outgoing_buff, outgoing_apos, len_10)
+			alloc(len_10)
+			buffer.writestring(outgoing_buff, outgoing_apos, Value["Event"], len_10)
+			if Value["Data"] ~= nil then
+				bool_9 = bit32.bor(bool_9, 0b0000000000000001)
+				table.insert(outgoing_inst, Value["Data"])
+			end
+			buffer.writeu8(outgoing_buff, bool_9_pos_1, bool_9)
 			local buff, used, inst = outgoing_buff, outgoing_used, outgoing_inst
 			for player in Set do
 				load_player(player)
@@ -517,6 +572,14 @@ local returns = {
 			reliable_events[5] = Callback
 			return function()
 				reliable_events[5] = nil
+			end
+		end,
+	},
+	C2S_REQUEST_TOP_CLANS = {
+		SetCallback = function(Callback: (Player: Player) -> ()): () -> ()
+			reliable_events[11] = Callback
+			return function()
+				reliable_events[11] = nil
 			end
 		end,
 	},
@@ -597,6 +660,19 @@ local returns = {
 			reliable_events[0] = Callback
 			return function()
 				reliable_events[0] = nil
+			end
+		end,
+	},
+	C2S_CLAN_ACTION = {
+		SetCallback = function(Callback: (Player: Player, Value: ({
+			["Action"]: ("Search" | "Create" | "Join" | "Leave" | "Kick" | "Promote" | "Demote" | "MakeLeader" | "Say"),
+			["Text"]: ((string)?),
+			["UserId"]: ((number)?),
+			["Number"]: ((number)?),
+		})) -> ()): () -> ()
+			reliable_events[12] = Callback
+			return function()
+				reliable_events[12] = nil
 			end
 		end,
 	},

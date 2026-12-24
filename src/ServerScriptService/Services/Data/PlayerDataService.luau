@@ -24,6 +24,7 @@ export type PlayerData = {
 	Aethers: number,
 	Gems: number,
 	Name: string, -- ชื่อล่าสุด ให้คนอื่นเห็นแม้เจ้าของออฟไลน์
+	ClanId: string, -- "" = ไม่มีคลัน ดู ClanService
 	Trophies: number,
 	ShieldUntil: number, -- ใครก็ตีไม่ได้จนถึงเวลานี้
 	_Replays: { [string]: any }, -- key = Id ใน RaidLog
@@ -98,6 +99,7 @@ function PlayerDataService.new()
 		Aethers = 500,
 		Gems = 0,
 		Name = "",
+		ClanId = "",
 		Trophies = 0,
 		ShieldUntil = 0,
 		RaidLog = {},

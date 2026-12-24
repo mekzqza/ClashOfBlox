@@ -106,6 +106,24 @@ event C2S_RAID_ENDED = {
     }
 }
 
+event C2S_REQUEST_TOP_CLANS = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+}
+
+event C2S_CLAN_ACTION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Action: enum { Search, Create, Join, Leave, Kick, Promote, Demote, MakeLeader, Say },
+        Text: string.utf8(..60)?,
+        UserId: f64?,
+        Number: u8?,
+    }
+}
+
 -- ── server → ผู้เล่น ─────────────────────────────────────────────
 -- Events.S2C_* ทุกตัวใช้ช่องนี้ร่วมกัน เพิ่มข้อความใหม่จึงไม่ต้องแก้ไฟล์นี้
 
