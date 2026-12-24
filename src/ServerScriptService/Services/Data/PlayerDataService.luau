@@ -41,6 +41,27 @@ export type PlayerData = {
 	HeroReadyAt: { [string]: number }, -- key = ชื่อฮีโร่; พักฟื้นเสร็จเมื่อไหร่
 }
 
+-- เปลี่ยนรูปร่างของเซฟเก่า: ฟังก์ชันที่ n พาเซฟจากรุ่น n ไปรุ่น n + 1
+-- แค่เพิ่ม field ใหม่ไม่ต้องเขียน (Reconcile เติมค่าเริ่มต้นให้)
+-- ตัวที่ปล่อยให้ผู้เล่นใช้แล้วห้ามแก้หรือลบ ให้ต่อท้ายเท่านั้น
+local MIGRATIONS: { (data: any) -> () } = {
+	function(data)
+		data.BuilderHutSlot = nil -- ตอนนี้นับช่างจากตึก ดู BaseStats.Builders
+		if (data.Trophies or 0) > 0 then
+			data.Raids = math.max(data.Raids or 0, 1) -- เคยไปตีมาแล้ว บทเรียนไม่ต้องสอนซ้ำ
+		end
+	end,
+}
+
+-- nil = เซฟมาจากเกมรุ่นใหม่กว่าเซิร์ฟเวอร์นี้ อ่านไม่เข้าใจ ห้ามแตะ
+local function migrate(data: any): any?
+	for version = data._version or 1, #MIGRATIONS do
+		MIGRATIONS[version](data)
+		data._version = version + 1
+	end
+	return if (data._version or 1) > #MIGRATIONS + 1 then nil else data
+end
+
 -- key ซ้อนได้ เช่น "PlayerBuildings.n5"
 local function write(data: any, key: string, value: any)
 	local keys = string.split(key, ".")
@@ -58,7 +79,7 @@ local PlayerDataService = {}
 PlayerDataService.__index = PlayerDataService
 function PlayerDataService.new()
 	local self = setmetatable({}, PlayerDataService)
-	self._DATA_VERSION = 1
+	self._DATA_VERSION = #MIGRATIONS + 1
 	self._PROFILE_STORE_NAME = "COB_PlayerData_v1"
 	self._DEFAULT_DATA = {
 		_version = self._DATA_VERSION,
@@ -174,11 +195,6 @@ function PlayerDataService:_deepClone(original: any): any
 	return copy
 end
 
-function PlayerDataService:_migrateData(data: { [string]: any }, fromVersion: number): { [string]: any }
-	print(`[PlayerDataService] 🔄 Migrating data from v{fromVersion} to v{self._DATA_VERSION}`)
-	return data
-end
-
 function PlayerDataService:_loadPlayerProfile(player: Player)
 	local userId = player.UserId
 	local profileKey = `Player_{userId}`
@@ -206,13 +222,22 @@ function PlayerDataService:_loadPlayerProfile(player: Player)
 		return
 	end
 
+	-- ทำกับสำเนา: พังกลางทาง เซฟเดิมต้องไม่เปลี่ยน
+	local ok, data = pcall(migrate, self:_deepClone(profile.Data))
+	if not ok or not data then
+		self._LoadingPlayers[userId] = nil
+		profile:Release()
+		warn(`[PlayerDataService] ❌ Could not open the save of {player.Name}: {data or "made by a newer version"}`)
+		player:Kick(
+			if ok
+				then "This server is out of date. Please join another one."
+				else "Failed to load your data. Please rejoin."
+		)
+		return
+	end
+	profile.Data = data
 	profile:AddUserId(userId)
 	profile:Reconcile()
-
-	local dataVersion = profile.Data._version or 0
-	if dataVersion < self._DATA_VERSION then
-		profile.Data = self:_migrateData(profile.Data, dataVersion)
-	end
 
 	profile:ListenToRelease(function()
 		self._Profiles[userId] = nil
@@ -320,7 +345,8 @@ function PlayerDataService:ViewData(userId: number): PlayerData?
 		return self:_deepClone(profile.Data)
 	end
 	local saved = DataStoreService:GetDataStore(self._PROFILE_STORE_NAME):GetAsync(`Player_{userId}`)
-	if not saved or not saved.Data then
+	local data = if saved and saved.Data then migrate(saved.Data) else nil
+	if not data then
 		return nil
 	end
 	-- จดหมายที่เจ้าของยังไม่ได้เปิด นับว่าเกิดขึ้นแล้ว; ProfileService เก็บเป็น { id, version, isLocked, letter }
@@ -328,12 +354,12 @@ function PlayerDataService:ViewData(userId: number): PlayerData?
 	for _, update in pending do
 		local letter = update[4]
 		if Mail[letter.Kind] then
-			for key, value in Mail[letter.Kind](saved.Data, letter) do
-				write(saved.Data, key, value)
+			for key, value in Mail[letter.Kind](data, letter) do
+				write(data, key, value)
 			end
 		end
 	end
-	return saved.Data
+	return data
 end
 
 -- ── จดหมาย: เปลี่ยนเซฟของคนที่ไม่ได้อยู่เซิร์ฟเวอร์นี้ ดูชนิดใน Mail.luau ───
