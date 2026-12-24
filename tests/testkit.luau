@@ -7,6 +7,8 @@
 	เพื่อให้ exit code = จำนวนเทสที่ล้มเหลว (0 = ผ่านหมด)
 ]]
 
+local process = require("@lune/process")
+
 local testkit = {}
 
 type Case = { name: string, fn: () -> () }
@@ -86,10 +88,15 @@ end
 
 -- ── runner ───────────────────────────────────────────────────────
 -- คืนจำนวนเทสที่ล้มเหลว (ใช้เป็น exit code ได้เลย)
+-- ตั้ง TEST_PART=1/3 = รันเฉพาะเทสที่ 1, 4, 7, ... ไฟล์ที่ช้าจึงแบ่งไปทำพร้อมกันหลาย process ได้ (ดู run.luau)
 function testkit.run(): number
+	local part, parts = string.match(process.env.TEST_PART or "1/1", "(%d+)/(%d+)")
 	local passed, failed = 0, 0
-	print(`\n── running {#cases} test(s) ──`)
-	for _, case in cases do
+	print(`\n── running {#cases} test(s), part {part}/{parts} ──`)
+	for index, case in cases do
+		if (index - tonumber(part) :: number) % tonumber(parts) :: number ~= 0 then
+			continue
+		end
 		local ok, err = pcall(case.fn)
 		if ok then
 			passed += 1
