@@ -24,6 +24,7 @@ export type RaidLetter = {
 	Percent: number,
 	Loot: { [string]: RaidConfig.Bag }, -- ของที่หายจากตึกแต่ละหลัง
 	Trophies: number, -- ติดลบ = เสียถ้วย
+	Replay: any, -- ดู BattleService:_settle
 }
 function Mail.Raid(save, letter: RaidLetter)
 	local changes: { [string]: any } = {
@@ -55,7 +56,10 @@ function Mail.Raid(save, letter: RaidLetter)
 	end
 
 	local log = table.clone(save.RaidLog or {})
+	local id = `{letter.Time}_{letter.UserId}`
 	table.insert(log, 1, {
+		Id = id,
+		Version = if letter.Replay then letter.Replay.Version else nil,
 		Time = letter.Time,
 		UserId = letter.UserId,
 		Name = letter.Name,
@@ -66,6 +70,13 @@ function Mail.Raid(save, letter: RaidLetter)
 	})
 	log[MAX_RAID_LOG + 1] = nil
 	changes.RaidLog = log
+
+	-- แยกจาก RaidLog เพราะก้อนใหญ่: ส่งให้เจ้าของเฉพาะตอนกดดู
+	local replays = {}
+	for _, entry in log do
+		replays[entry.Id] = if entry.Id == id then letter.Replay else (save._Replays or {})[entry.Id]
+	end
+	changes._Replays = replays
 	return changes
 end
 

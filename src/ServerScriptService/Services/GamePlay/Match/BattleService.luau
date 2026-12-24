@@ -24,6 +24,8 @@ export type TroopEntry = { UnitEnum: number, TroopCount: number, TroopLevel: num
 export type BuildingRecord = { number }
 
 export type MatchData = {
+	Buildings: { [string]: BuildingRecord }, -- ฐานตอนเริ่ม ไว้เล่นย้อนหลัง (State เปลี่ยนไประหว่างรบ)
+	TroopCount: number, -- ทั้งกองทัพ รวมที่ไม่ได้วาง
 	State: Simulation.State, -- ฐาน ณ ตอนที่ส่งให้ client เจ้าของย้ายตึกทีหลังไม่มีผล
 	Troops: { [number]: TroopEntry }, -- key = UnitEnum, TroopCount = ที่ยังไม่ได้วาง
 	Deployments: { Simulation.Deployment },
@@ -99,6 +101,8 @@ function BattleService:RegisterMatch(
 	state.TroopsLeft = total
 
 	self._PlayerInmatch[player] = {
+		Buildings = buildings,
+		TroopCount = total,
 		State = state,
 		Troops = troopsByEnum,
 		Deployments = {},
@@ -130,10 +134,8 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		return
 	end
 
-	-- หักถ้วยเดิมพันตั้งแต่เริ่ม ชนะค่อยคืน: ออกจากเกมกลางคันจึงเท่ากับแพ้
 	if match.Target and not match.StartTime then
-		self._PlayerDataService:Increment(player, "Trophies", -match.Target.Lose)
-		self._PlayerDataService:Set(player, "ShieldUntil", 0) -- ไปตีคนอื่น = ทิ้งโล่ตัวเอง
+		self:_begin(player, match.Target)
 	end
 	match.StartTime = startTime(match)
 	troop.TroopCount -= 1
@@ -143,6 +145,25 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		UnitLevel = troop.TroopLevel,
 		Position = { GridX = gridx, GridZ = gridz },
 	})
+end
+
+-- ทหารตัวแรกลงสนาม: ถอยไม่ได้แล้ว
+function BattleService:_begin(player: Player, target: RaidConfig.Target)
+	local data = self._PlayerDataService
+	-- หักถ้วยเดิมพันตั้งแต่เริ่ม ชนะค่อยคืน: ออกจากเกมกลางคันจึงเท่ากับแพ้
+	data:Increment(player, "Trophies", -target.Lose)
+	data:Set(player, "ShieldUntil", 0) -- ไปตีคนอื่น = ทิ้งโล่ตัวเอง
+
+	if target.RevengeId then
+		local log: { any } = table.clone((data:Get(player, "RaidLog") or {}) :: any)
+		for index, entry in log do
+			if entry.Id == target.RevengeId then
+				log[index] = table.clone(entry)
+				log[index].IsAvenged = true
+			end
+		end
+		data:Set(player, "RaidLog", log :: any)
+	end
 end
 
 -- เล่นซ้ำทั้งแมตช์ โดยแบ่งทำหลายเฟรม server จะได้ไม่ค้าง
@@ -177,11 +198,11 @@ function BattleService:EndRaid(player: Player, tick: number)
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
 	)
 	if match.Target then
-		self:_settle(player, match.Target, result)
+		self:_settle(player, match, match.Target, result)
 	end
 end
 
-function BattleService:_settle(player: Player, target: RaidConfig.Target, result: Simulation.Result)
+function BattleService:_settle(player: Player, match: MatchData, target: RaidConfig.Target, result: Simulation.Result)
 	local reward: RaidConfig.Reward = RaidConfig.Reward(target, result)
 	self:_payLoot(player, reward.Total :: any)
 	if result.Stars > 0 then
@@ -209,6 +230,14 @@ function BattleService:_settle(player: Player, target: RaidConfig.Target, result
 			Percent = result.DestroyedPercent,
 			Loot = loot,
 			Trophies = -reward.Trophies,
+			-- ทุกอย่างที่ Simulation.runMathc ต้องใช้เพื่อให้ได้การรบเดิม
+			Replay = {
+				Version = Simulation.VERSION,
+				Buildings = match.Buildings,
+				Deployments = match.Deployments,
+				EndTick = match.EndTick,
+				TroopCount = match.TroopCount,
+			},
 		})
 		if not isSent then
 			warn(`[BattleService] could not tell {target.UserId} about the raid of {player.Name}`)

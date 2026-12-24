@@ -24,6 +24,8 @@ local CONFIG = {
 	SEARCH_TIMEOUT = 8, -- วินาที; เกินนี้ให้ซ้อมกับฐานตัวเองแทน ไม่ปล่อยให้ผู้เล่นค้างหน้าว่าง
 }
 
+type LogEntry = { Id: string, UserId: number, Name: string, IsAvenged: boolean? }
+
 local RaidService = {}
 RaidService.__index = RaidService
 function RaidService.new()
@@ -94,7 +96,35 @@ function RaidService:_findOpponent(player: Player): (number?, any)
 	return nil, nil
 end
 
-function RaidService:FoundTarget(player: Player)
+-- yield; คนที่จะไปแก้แค้น ตีไม่ได้ตอนนี้ = บอกผู้เล่นแล้วคืน nil
+function RaidService:_findAvenged(player: Player, entry: LogEntry): (number?, any)
+	local data = self._PlayerDataService:ViewData(entry.UserId)
+	local problem = nil
+	if not data or not data.PlayerBuildings then
+		problem = `{entry.Name} has no base anymore`
+	elseif (data.ShieldUntil or 0) > os.time() then
+		problem = `{entry.Name} has a shield right now, try again later`
+	end
+	if problem then
+		EventBus:Emit(Events.S2C_NOTICE, { Player = player, Text = problem })
+		return nil, nil
+	end
+	return entry.UserId, data
+end
+
+-- รายการใน RaidLog ของผู้เล่น
+function RaidService:_logEntry(player: Player, id: string): LogEntry?
+	local log: { LogEntry } = self._PlayerDataService:Get(player, "RaidLog") or {}
+	for _, entry in log do
+		if entry.Id == id then
+			return entry
+		end
+	end
+	return nil
+end
+
+-- revenge = ไปตีคนนี้โดยเฉพาะ; nil = หาใครก็ได้
+function RaidService:FoundTarget(player: Player, revenge: LogEntry?)
 	if self._searching[player] then
 		return -- คำตอบของคำขอก่อนหน้ากำลังจะไป
 	end
@@ -109,7 +139,11 @@ function RaidService:FoundTarget(player: Player)
 					task.wait(cooldown)
 				end
 				self._nextSearchAt[player] = os.clock() + CONFIG.SEARCH_COOLDOWN
-				resolve(self:_findOpponent(player))
+				if revenge then
+					resolve(self:_findAvenged(player, revenge))
+				else
+					resolve(self:_findOpponent(player))
+				end
 			end)
 				:timeout(CONFIG.SEARCH_TIMEOUT)
 				:catch(function(err)
@@ -118,6 +152,9 @@ function RaidService:FoundTarget(player: Player)
 				end)
 		end)
 		:andThen(function(opponentId: number?, opponent: any)
+			if revenge and not opponent then
+				return -- ผู้เล่นยังอยู่บ้าน ไม่ต้องให้ซ้อมแทน
+			end
 			local target = opponent or self._PlayerDataService:GetAll(player)
 			if not target or not player.Parent then
 				return -- ออกไประหว่างหา
@@ -130,20 +167,19 @@ function RaidService:FoundTarget(player: Player)
 					buildings[buildingId] = BaseStats.Finish(record, now) or record
 				end
 			end
+			local raidTarget: RaidConfig.Target? = nil
+			if opponentId then
+				local trophies = self._PlayerDataService:Get(player, "Trophies") or 0
+				local found = RaidConfig.NewTarget(trophies, opponentId, opponent, buildings, now)
+				found.RevengeId = if revenge then revenge.Id else nil
+				raidTarget = found
+			end
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
 				Buildings = buildings,
 				MapSkin = target.MapSkin or 1,
 				Troops = self._TroopService:GetArmy(player),
-				Target = if opponentId
-					then RaidConfig.NewTarget(
-						self._PlayerDataService:Get(player, "Trophies") or 0,
-						opponentId,
-						opponent,
-						buildings,
-						now
-					)
-					else nil, -- nil = ไม่มีใครให้ตี ซ้อมกับฐานตัวเอง
+				Target = raidTarget, -- nil = ไม่มีใครให้ตี ซ้อมกับฐานตัวเอง
 			})
 		end)
 		:catch(function(err)
@@ -175,7 +211,20 @@ function RaidService:Start()
 	end)
 
 	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function(data)
-		self:FoundTarget(data.Player)
+		self:FoundTarget(data.Player, nil :: LogEntry?)
+	end)
+
+	EventBus:On(Events.C2S_RAID_LOG_ACTION, function(data)
+		local entry = self:_logEntry(data.Player, data.Id)
+		if not entry then
+			return
+		end
+		if data.Action == "Replay" then
+			local replays = self._PlayerDataService:Get(data.Player, "_Replays") or {}
+			EventBus:Emit(Events.S2C_REPLAY, { Player = data.Player, Replay = replays[entry.Id] })
+		elseif not entry.IsAvenged then
+			self:FoundTarget(data.Player, entry)
+		end
 	end)
 end
 

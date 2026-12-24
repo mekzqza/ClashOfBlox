@@ -26,6 +26,7 @@ local CONFIG = {
 		["LastCollectedTime"] = 6,
 	},
 	INTERVAL = 1 / Simulation.TICKS_PER_SECOND, -- วินาทีต่อ tick
+	REPLAY_END_PAUSE = 2, -- วินาทีที่ค้างภาพสุดท้ายไว้ก่อนกลับบ้าน
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
 
 	-- เส้นกระสุนป้อม
@@ -146,15 +147,18 @@ function BattleController:SpawnUnit(unitEnum: number, unitLevel, position: Simul
 		warn("[BattleController] Failed to deploy unit enum: " .. unitEnum)
 		return
 	end
-	local unitId = unit.UnitId
 	EventBus:Emit(Events.C2S_DEPLOY_TROOP, {
 		UnitEnum = unitEnum,
 		Gridx = position.GridX,
 		Gridz = position.GridZ,
 		Tick = self._state.Tick,
 	})
+	self:_createUnitModel(unit, offset)
+end
 
-	local unitModel = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unitEnum), unitLevel)
+function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: Vector3?)
+	local unitId, position = unit.UnitId, unit.Position
+	local unitModel = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unit.UnitEnum), unit.UnitLevel)
 	unitModel.Name = unitId
 	unitModel.Parent = self._BattleFolder
 	self._unitOffsets[unitId] = offset or Vector3.zero
@@ -290,75 +294,92 @@ function BattleController:StartRiding()
 	end)
 
 	self._macthConnection = task.spawn(function()
-		local endReason: Simulation.EndReason? = nil
 		local nextTickAt = os.clock()
-		while not endReason do
+		local function waitForTick()
 			-- นับจากเวลาที่ควรเป็น ไม่ใช่รอทีละ 0.1: task.wait เกินทุกครั้ง สะสม 200 tick จะช้าไปหลายวินาที
 			nextTickAt += CONFIG.INTERVAL
 			task.wait(math.max(0, nextTickAt - os.clock()))
+		end
 
-			local _, stateEvents = Simulation.stepTick(self._state)
+		local replay = self._raid.Replay
+		if replay then
+			local result = Simulation.runMathc(self._state, replay.Deployments, replay.EndTick, function(events)
+				self:_drawTick(events)
+				waitForTick()
+			end)
+			task.wait(CONFIG.REPLAY_END_PAUSE)
+			self:MatchEnd(result.Reason)
+			return
+		end
 
-			for _, event in stateEvents do
-				local handler = EventHandler[event.Type]
-				if handler then
-					handler(self, event)
-				else
-					warn("[BattleController] No handler for event type: " .. event.Type)
-				end
-			end
-
-			--@Unit Loop
-			for _, unit in self._state.Units do
-				local unitId = unit.UnitId
-				if not unitId then
-					warn("[BattleController] Unit has no UnitId, skipping")
-					continue
-				end
-				if unit.Hp <= 0 then
-					continue
-				end
-
-				-- สลับอนิเมชันตาม state — สั่งทุก tick ได้ PlayAnimation กันการเล่นซ้ำให้เองแล้ว
-				-- (unit.state ใช้เลขชุดเดียวกับ key ใน UnitConfig.AnimationId)
-				local unitModel = self._unitModels[unitId]
-				if unitModel then
-					self._UnitController:PlayAnimation(unitModel, unit.state)
-				end
-
-				local unitTargetId = unit.TargetId
-
-				if unitTargetId then
-					self._unitFacing[unitId] = self:_buildingCenterWorld(unitTargetId) or self._unitFacing[unitId]
-				end
-
-				local currentWorld = self:GridCoordsToWorld(
-						unit.Position.GridX,
-						unit.Position.GridZ,
-						1,
-						1
-					) :: Vector3 + (self._unitOffsets[unitId] or Vector3.zero)
-				local oldVisual = self._unitVisuals[unitId]
-				if not oldVisual or (oldVisual.Current :: Vector3) ~= currentWorld then
-					local prevWorld: Vector3 = oldVisual and oldVisual.Current or currentWorld
-					local delta = currentWorld - prevWorld
-					self._unitVisuals[unitId] = {
-						Prev = prevWorld,
-						Current = currentWorld,
-						Dir = Vector3.new(delta.X, 0, delta.Z),
-						StartTime = os.clock(),
-						Duration = if (10 / unit.WalkSpeed) * CONFIG.INTERVAL == 0
-							then CONFIG.INTERVAL
-							else (10 / unit.WalkSpeed) * CONFIG.INTERVAL,
-					}
-				end
-			end
-
+		local endReason: any = nil
+		while not endReason do
+			waitForTick()
+			local _, events = Simulation.stepTick(self._state)
+			self:_drawTick(events)
 			endReason = Simulation.GetEndReason(self._state)
 		end
-		warn(`[BattleController] Match ended after {self._state.Tick} ticks`)
 		self:MatchEnd(endReason)
 	end)
+end
+
+-- วาดสิ่งที่เกิดขึ้นใน tick ที่เพิ่งผ่านไป
+function BattleController:_drawTick(events: { Simulation.SimEvent })
+	for _, event in events do
+		local handler = EventHandler[event.Type]
+		if handler then
+			handler(self, event)
+		else
+			warn("[BattleController] No handler for event type: " .. event.Type)
+		end
+	end
+
+	--@Unit Loop
+	for _, unit in self._state.Units do
+		local unitId = unit.UnitId
+		if not unitId then
+			warn("[BattleController] Unit has no UnitId, skipping")
+			continue
+		end
+		if unit.Hp <= 0 then
+			continue
+		end
+
+		-- ดูย้อนหลัง: runMathc เป็นคนวางทหาร โมเดลเพิ่งมาสร้างตรงนี้
+		if not self._unitModels[unitId] then
+			self:_createUnitModel(unit)
+		end
+
+		-- สลับอนิเมชันตาม state — สั่งทุก tick ได้ PlayAnimation กันการเล่นซ้ำให้เองแล้ว
+		-- (unit.state ใช้เลขชุดเดียวกับ key ใน UnitConfig.AnimationId)
+		local unitModel = self._unitModels[unitId]
+		if unitModel then
+			self._UnitController:PlayAnimation(unitModel, unit.state)
+		end
+
+		local unitTargetId = unit.TargetId
+
+		if unitTargetId then
+			self._unitFacing[unitId] = self:_buildingCenterWorld(unitTargetId) or self._unitFacing[unitId]
+		end
+
+		local currentWorld = self:GridCoordsToWorld(unit.Position.GridX, unit.Position.GridZ, 1, 1) :: Vector3
+			+ (self._unitOffsets[unitId] or Vector3.zero)
+		local oldVisual = self._unitVisuals[unitId]
+		if not oldVisual or (oldVisual.Current :: Vector3) ~= currentWorld then
+			local prevWorld: Vector3 = oldVisual and oldVisual.Current or currentWorld
+			local delta = currentWorld - prevWorld
+			self._unitVisuals[unitId] = {
+				Prev = prevWorld,
+				Current = currentWorld,
+				Dir = Vector3.new(delta.X, 0, delta.Z),
+				StartTime = os.clock(),
+				Duration = if (10 / unit.WalkSpeed) * CONFIG.INTERVAL == 0
+					then CONFIG.INTERVAL
+					else (10 / unit.WalkSpeed) * CONFIG.INTERVAL,
+			}
+		end
+	end
 end
 
 -- ออกจาก raid ทันที ไม่ว่าจะเริ่มสู้แล้วหรือยังแค่ดูฐานอยู่
@@ -374,8 +395,11 @@ end
 function BattleController:MatchEnd(reason: Simulation.EndReason)
 	-- ต้องคิดผลก่อนล้าง state; ยังไม่ได้วางทหารสักตัว = ไม่มีผลให้โชว์
 	local result = if self._isRaiding then Simulation.GetResult(self._state, reason) else nil
-
-	EventBus:Emit(Events.C2S_RAID_ENDED, { Tick = self._state.Tick })
+	if self._raid and self._raid.Replay then
+		result = nil
+	else
+		EventBus:Emit(Events.C2S_RAID_ENDED, { Tick = self._state.Tick })
+	end
 	self:_clearBase()
 	self._isAway = false
 	EventBus:Emit(Events.LOCAL_RAID_ENDED, result)
@@ -413,11 +437,28 @@ function BattleController:Next()
 		return -- กำลังหาอยู่ หรือเริ่มสู้ไปแล้ว
 	end
 	self:_clearBase()
+	self:_leaveHome()
+	EventBus:Emit(Events.C2S_REQUEST_FINDING_RAID)
+end
+
+function BattleController:_leaveHome()
 	if not self._isAway then
 		self._isAway = true
 		EventBus:Emit(Events.LOCAL_MODE_CHANGED, "Raid")
 	end
-	EventBus:Emit(Events.C2S_REQUEST_FINDING_RAID)
+end
+
+-- ดูการรบเก่าที่ฐานตัวเอง: ทุกอย่างเกิดในเครื่องนี้ ไม่ส่งอะไรให้ server
+function BattleController:_watch(replay: any)
+	self:_leaveHome()
+	self:_showBase({
+		Buildings = replay.Buildings,
+		MapSkin = self._PlayerDataController:Get("MapSkin"),
+		Troops = {},
+		Replay = replay,
+	})
+	self._state.TroopsLeft = replay.TroopCount
+	self:StartRiding()
 end
 
 -- เอาฐานคู่ต่อสู้ขึ้นจอและเข้าการจำลอง
@@ -467,8 +508,18 @@ end
 
 function BattleController:Start()
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
+		-- แก้แค้น: ยังอยู่บ้านจนกว่า server จะตกลง
+		if data.Target and data.Target.RevengeId then
+			self:_leaveHome()
+		end
 		if self._isAway and not self._raid then
 			self:_showBase(data)
+		end
+	end)
+
+	EventBus:On(Events.S2C_REPLAY, function(data)
+		if data.Replay and not self._isAway then
+			self:_watch(data.Replay)
 		end
 	end)
 
