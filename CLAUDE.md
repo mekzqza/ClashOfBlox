@@ -158,6 +158,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - Timers are saved as the time they end, never counted down. `Army.LevelOf` and `Army.CountReady` compare that time with now, so things also finish while the owner is offline.
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
 - Every building and troop has two models in `Assets`, named after the level they start at: `1` and `4`. A level without its own model uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
+- The Nexus, the hero camp and the turret got new models. The ones from before are kept in `ServerStorage.OldModels`.
 
 ### Battle Rules
 
