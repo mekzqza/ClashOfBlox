@@ -22,6 +22,7 @@ function GridService.new()
 	self._Structure = nil :: Folder?
 	self._PlayerStore = {} :: { [Player]: string }
 	self._GridStore = {} :: { [string]: { gridPart: BasePart, owner: Player? } }
+	self._waiting = {} :: { Player } -- เข้ามาตอนเขตเต็ม คนมาก่อนได้ก่อน
 	self._validCells = {} :: { [string]: { [string]: true } }
 	self._occupiedCells = {} :: { [string]: { [string]: true } }
 	return self
@@ -35,6 +36,44 @@ function GridService:_AssignOwner(folderName: string, player: Player)
 	self._GridStore[folderName].owner = player
 	self._PlayerStore[player] = folderName
 	EventBus:Emit(Events.S2C_ASSING_ZONE_OWNER, { Player = player, FolderName = folderName })
+end
+
+-- เรียกซ้ำได้: คนที่มีเขตหรือเข้าคิวอยู่แล้วไม่ได้เพิ่ม
+function GridService:_join(player: Player)
+	if self._PlayerStore[player] or table.find(self._waiting, player) then
+		return
+	end
+	local count = 0
+	for folderName, zone in self._GridStore do
+		if not zone.owner then
+			self:_AssignOwner(folderName, player)
+			return
+		end
+		count += 1
+	end
+	table.insert(self._waiting, player)
+	EventBus:Emit(Events.S2C_NOTICE, {
+		Player = player,
+		Text = "Every base here is taken. You get the next free one",
+	})
+	warn(`[GridService] no base left for {player.Name}: set the place's maximum players to {count}`)
+end
+
+function GridService:_leave(player: Player)
+	local index = table.find(self._waiting, player)
+	if index then
+		table.remove(self._waiting, index)
+	end
+	local folderName = self._PlayerStore[player]
+	if not folderName then
+		return
+	end
+	self._PlayerStore[player] = nil
+	self._GridStore[folderName].owner = nil
+	local nextPlayer: Player? = table.remove(self._waiting, 1)
+	if nextPlayer then
+		self:_AssignOwner(folderName, nextPlayer)
+	end
 end
 
 function GridService:_worldToGrid(position: Vector3): string
@@ -146,24 +185,11 @@ function GridService:Start()
 	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		local folderName = self._PlayerStore[player]
-		if folderName then
-			self._GridStore[folderName].owner = nil
-			self._PlayerStore[player] = nil
-		end
+		self:_leave(player)
 	end)
 
-	--[[
-	    Inproduction User SnapShotService
-	]]
 	EventBus:On(Events.C2S_CLIENT_READY, function(request)
-		local player: Player = request.Player
-		for folderName, data in pairs(self._GridStore) do
-			if not data.owner then
-				self:_AssignOwner(folderName, player)
-				break
-			end
-		end
+		self:_join(request.Player)
 	end)
 end
 
