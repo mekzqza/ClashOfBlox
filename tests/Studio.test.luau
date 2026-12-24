@@ -36,7 +36,7 @@ end
 
 local function fight(me, troops: number)
 	for index = 1, troops do
-		me:deploy(GOBLIN, 1, 5 * index)
+		me:deploy(GOBLIN, 1, 3 * index)
 		me.world:step(0.5)
 	end
 	untilHome(me)
@@ -55,11 +55,11 @@ local function firstRaid(ds: string?)
 		me:place("AetherSiphon", 5, 5)
 		world:step(1)
 		ok(me:sees("Getting started 2/5"))
-		train(me, 10)
+		train(me, 15)
 		ok(me:sees("Getting started 3/5"))
 	end
 	eq(one:search().Target.UserId, -2)
-	fight(one, 10)
+	fight(one, 15)
 	eq(one:data().Trophies, 30)
 	ok(two:sees("Player1 raided you"))
 	return world, one, two

@@ -5,7 +5,9 @@ Updated 2026-12-24, checked against the code on `main`.
 ## Short version
 
 - **All six phases are built and merged** (PR #33 to #59). Players can build, upgrade, train, raid, take revenge, join clans and fight clan wars.
-- **Nothing since PR #25 has been played in Studio.** 231 tests play the game without Studio and all pass, but a test can't see, hear or feel anything. Playing it is the next step.
+- **The first playtest is done.** Combat was fine, the interface wasn't, so the interface got a new look (PR #62).
+- **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
+- **Playing the full checklist is the next step.** 237 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it
@@ -29,7 +31,8 @@ Updated 2026-12-24, checked against the code on `main`.
 | Turn on the Device Simulator (phone) | Everything fits. One finger moves the camera or a building, two fingers zoom |
 
 **Tips**
-- A player who was raided has a shield, so nobody finds them for a while. Their own next raid ends it.
+- A player who was raided has a shield, so nobody finds them for a while. Their own next raid on a player ends it.
+- If you're alone, or everyone else has a shield, you raid a base made by the computer.
 - F2 opens the command bar. `setdata me Crystals 100000` gives you Crystals, so you don't have to wait. If it refuses you, add yourself to your admin list in `ServerStorage/Secrets`.
 - When something breaks, open the Output window first. Warnings start with the file they come from, like `[RaidService]`.
 - `Core/Preload.luau` is an empty file on your computer that isn't in git. It causes one red "Failed to load Preload" line. Fill it in or delete it.
@@ -41,7 +44,7 @@ Updated 2026-12-24, checked against the code on `main`.
 | Models for new buildings, troops and the hero. Until then they are boxes with a name | `Assets.Structure` and `Assets.Units`: a folder with the building's or troop's name, and models inside named `1`, `2`, ... for each level |
 | Animations. Until then troops hop and lunge in code | `AnimationId` in `UnitConfig.luau` |
 | Your own sounds and music. Until then the game borrows sounds that come with Roblox | One line per sound in `Utils/Sounds.luau` |
-| Nicer windows | `Utils/Ui.luau` draws all the new ones. Change `COLORS` there once |
+| Other colours or another font for the windows | `COLORS` and `FONT` at the top of `Utils/Ui.luau`. The shop is drawn in Studio |
 | **Sell Gems:** create 4 Developer Products on the Roblox website | Copy their ids into `GemShop.luau`. `Id = 0` means the button stays hidden |
 | **Maximum players = number of bases in your map** | The place's settings on the Roblox website. The server prints the right number when it runs out of bases |
 | **Pick the game's name before you publish** | "ClashOfBlox" is close to Clash of Clans. A name or art too close to another game can get yours taken down |
@@ -77,14 +80,17 @@ Updated 2026-12-24, checked against the code on `main`.
 | | #56 | Old saves are updated step by step |
 | | #57 | Erase a player's data |
 | | #58, #59 | Players who play at random to find bugs, a test of the first playtest, and fixes for what they found |
+| **After the plan** | #61 | A guide for testing by hand: [TESTING.md](TESTING.md) |
+| | #62 | A new look for the interface, and a shop that works |
+| | #63 | Bases made by the computer |
 
-Three steps of the old plan aren't done, because they can only be done in Studio: proper art for the windows, real animations, and the playtest.
+Two steps of the old plan aren't done, because they can only be done in Studio: real animations, and playing the whole checklist.
 
 ### How a raid works now
 
 1. You press the raid button. With no troops ready, the training window opens instead.
-2. `RaidService` looks for a player with about as many trophies as you and no shield. It sends you a frozen copy of their base and your ready troops. If it finds nobody, you practise on your own base.
-3. You drop troops. The first one ends your own shield. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
+2. `RaidService` looks for a player with about as many trophies as you and no shield. It sends you a frozen copy of their base and your ready troops. If it finds nobody, `ComputerBase.luau` makes a base as strong as your Nexus.
+3. You drop troops. The first one ends your own shield, unless you raid the computer. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
 4. `BattleService` refuses impossible drops, and `TroopService` uses up the real ones.
 5. When the raid ends, the server replays the whole battle, counts the stars, and pays the loot and trophies.
 6. The owner gets a **letter** in their save. It takes the loot, gives them a shield, and adds the raid with its replay to their log. It works when they are offline or on another server.
@@ -104,6 +110,8 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Loot | 20% of what's stored and 50% of what's still in the mines, plus 100 to 3,000 per star depending on your league | `RaidConfig.luau` |
 | Shield | 4, 8 or 12 hours after losing 1, 2 or 3 stars. Raiding ends it | `RaidConfig.luau` |
 | Trophies | Against an equal: +30 for 3 stars, −15 for none | `RaidConfig.NewTarget` |
+| Bases made by the computer | Loot but no trophies, so the rankings only count raids on real players. As strong as your Nexus, storages and mines a quarter full | `ComputerBase.luau` |
+| First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops | `ClanConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
@@ -124,7 +132,7 @@ If you change a number of a troop or a defence, also add one to `Simulation.VERS
 | Clan chat | Partly | Ready-made phrases only |
 | Phone controls, tutorial, gem shop | Works | Not tried on a real phone or with a real purchase yet |
 | Art, animation, music | **Missing** | See "What only you can do" |
-| Single-player levels | Missing | Not in the old plan, see "Ideas for later" |
+| Single-player levels | Partly | The computer makes a new base every time. There is no list of levels to beat one by one |
 
 "Works" means it works in the tests. You decide after playing.
 
@@ -158,7 +166,6 @@ From easy to hard. Make a branch for each one, and run the tests before you merg
 
 Not in the old plan, and not built:
 
-- **Bases made by the computer** for when no opponent is free. This will matter in the first weeks, when few people play. Today `RaidService:FoundTarget` falls back to your own base.
 - **A shield for new players**, so they aren't raided on their first day.
 - **Things to buy that don't make you stronger**, like base skins, so players who pay don't simply win.
 - Seasons, daily rewards and events.

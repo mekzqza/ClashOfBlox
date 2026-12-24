@@ -8,9 +8,11 @@ local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
 local NOW = 1700000000 -- เวลาเริ่มของ World
 local HOUR = 3600
+local COMPUTER = 0 -- RaidConfig.COMPUTER
 local BASE = {
 	n1 = { 10, 20, 1, 1, 0, 0 }, -- Nexus
 	n2 = { 20, 20, 10, 1, 0, NOW - 1e6 }, -- เหมืองเต็ม
+	trap = { 45, 45, 20, 1, 0, 0 }, -- ไกลจากทางเดินของทหาร
 }
 
 local function rich(extra)
@@ -25,7 +27,7 @@ end
 local function raid(me)
 	local ended = me:record("LOCAL_RAID_ENDED")
 	local target = me:search().Target
-	ok(target, "found a real opponent")
+	ok(target.UserId ~= COMPUTER, "found a real opponent")
 	for index = 0, 9 do
 		me:deploy(1, if index < 5 then 7 else 17, 20 + index % 3)
 	end
@@ -131,12 +133,12 @@ test("a shield keeps raiders away, raiding someone ends it", function()
 	world:save(7, { Troops = World.army(10), ShieldUntil = NOW + HOUR })
 	local server = world:server()
 	local me = server:join({ UserId = 7, Name = "Me" })
-	eq(me:search().Target, nil, "practice instead")
+	eq(me:search().Target.UserId, COMPUTER, "the computer's base instead")
 	me:press("Btn", "GiveUpframe")
 	eq(me:data().ShieldUntil, NOW + HOUR)
 
 	world:step(120)
-	ok(me:search().Target, "their shield is over")
+	eq(me:search().Target.UserId, 8, "their shield is over")
 	eq(me:data().ShieldUntil, NOW + HOUR, "looking keeps the shield")
 	me:deploy(1, 40, 40)
 	world:step(1)
@@ -185,6 +187,7 @@ test("replay: the owner sees the same fight, nothing is sent, and they come home
 	bob:pressRow("Me raided you", "Replay")
 	world:step(1)
 	ok(bob:sees("Replay: 0/3 stars"))
+	ok(battle._buildingModels.trap, "the owner sees their own traps")
 	eq(bob:sees("Me raided you"), nil, "windows are closed")
 	bob:tap(40, 40) -- ไม่มีการ์ดทหาร แตะสนามแล้วต้องไม่มีอะไรเกิดขึ้น
 	local result, units = nil, 0

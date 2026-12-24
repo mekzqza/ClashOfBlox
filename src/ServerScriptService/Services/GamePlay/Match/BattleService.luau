@@ -32,7 +32,7 @@ export type MatchData = {
 	NotBefore: number, -- เริ่มก่อนเวลานี้ไม่ได้ = ตอนที่ raid ก่อนหน้าจบตามเวลาในเกม
 	StartTime: number?, -- os.clock ตอนวางทหารตัวแรก
 	EndTick: number?, -- nil = ยังรบอยู่
-	Target: RaidConfig.Target?, -- nil = ซ้อมกับฐานตัวเอง ไม่มีได้เสียและไม่เสียทหาร
+	Target: RaidConfig.Target,
 	Result: Simulation.Result?, -- ผลที่ server คิดเอง; nil = ยังคิดไม่เสร็จ
 }
 
@@ -80,7 +80,7 @@ function BattleService:RegisterMatch(
 	player: Player,
 	buildings: { [string]: BuildingRecord },
 	troops: { TroopEntry },
-	target: RaidConfig.Target?
+	target: RaidConfig.Target
 )
 	self:_abandon(player)
 	local buildingStates: { Simulation.BuildingState } = {}
@@ -117,7 +117,7 @@ end
 function BattleService:_abandon(player: Player)
 	local match: MatchData? = self._PlayerInmatch[player]
 	self._PlayerInmatch[player] = nil
-	if match and match.Target and match.Target.War and match.StartTime and not match.EndTick then
+	if match and match.Target.War and match.StartTime and not match.EndTick then
 		self._WarService:Report(player, match.Target, 0, 0)
 	end
 end
@@ -140,12 +140,12 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		return
 	end
 
-	if match.Target and not self._TroopService:Use(player, unitEnum) then
+	if not self._TroopService:Use(player, unitEnum) then
 		warn(`[BattleService] {player.Name} no longer owns unit {unitEnum}`)
 		return
 	end
 
-	if match.Target and not match.StartTime then
+	if not match.StartTime then
 		self:_begin(player, match.Target)
 	end
 	match.StartTime = startTime(match)
@@ -160,8 +160,8 @@ end
 
 -- ทหารตัวแรกลงสนาม: ถอยไม่ได้แล้ว
 function BattleService:_begin(player: Player, target: RaidConfig.Target)
-	if target.War then
-		return
+	if target.War or target.UserId == RaidConfig.COMPUTER then
+		return -- ไม่มีถ้วยเดิมพัน และไม่เสียโล่ตัวเอง
 	end
 	local data = self._PlayerDataService
 	-- หักถ้วยเดิมพันตั้งแต่เริ่ม ชนะค่อยคืน: ออกจากเกมกลางคันจึงเท่ากับแพ้
@@ -212,9 +212,7 @@ function BattleService:EndRaid(player: Player, tick: number)
 	print(
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
 	)
-	if match.Target then
-		self:_settle(player, match, match.Target, result)
-	end
+	self:_settle(player, match, match.Target, result)
 end
 
 function BattleService:_settle(player: Player, match: MatchData, target: RaidConfig.Target, result: Simulation.Result)
@@ -225,6 +223,9 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 	end
 	local reward: RaidConfig.Reward = RaidConfig.Reward(target, result)
 	self:PayLoot(player, reward.Total :: any)
+	if target.UserId == RaidConfig.COMPUTER then
+		return -- ถ้วยไม่เปลี่ยน และไม่มีเจ้าของฐานให้แจ้ง
+	end
 	if result.Stars > 0 then
 		self._PlayerDataService:Increment(player, "Trophies", target.Lose + reward.Trophies)
 	end

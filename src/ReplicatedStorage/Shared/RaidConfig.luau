@@ -17,6 +17,9 @@ RaidConfig.LEAGUES = {
 	{ Name = "Champion", Trophies = 3000, StarBonus = 3000 },
 } :: { League }
 
+-- UserId ของฐานที่คอมพิวเตอร์สร้าง: มีของให้ปล้น แต่ไม่มีถ้วยเดิมพัน อันดับจะได้มาจากการตีคนจริงเท่านั้น
+RaidConfig.COMPUTER = 0
+
 RaidConfig.STORAGE_SHARE = 0.2 -- ส่วนของในคลังที่เสี่ยงโดนปล้น แบ่งไปตามตึกที่เก็บ ตามความจุ
 RaidConfig.MINE_SHARE = 0.5 -- ส่วนของที่ยังไม่ได้เก็บจากเหมือง
 RaidConfig.SHIELD_SECONDS = { 4 * 3600, 8 * 3600, 12 * 3600 } -- โล่ที่ได้หลังโดนตี 1, 2, 3 ดาว
@@ -26,7 +29,7 @@ export type WarRef = { Id: string, ClanId: string } -- ClanId = คลันข�
 
 -- คู่ต่อสู้และสิ่งที่เดิมพันกัน server คิดครั้งเดียวตอนหาเจอ แล้วใช้ชุดนี้จนจบ
 export type Target = {
-	UserId: number,
+	UserId: number, -- RaidConfig.COMPUTER = ไม่ใช่คน
 	Name: string,
 	Level: number,
 	Trophies: number,
@@ -97,14 +100,15 @@ function RaidConfig.NewTarget(
 	local trophies = owner.Trophies or 0
 	local harder = (trophies - myTrophies) // 20 -- ตีคนที่ถ้วยสูงกว่า ได้มากกว่าและเสียน้อยกว่า
 	local league = RaidConfig.League(myTrophies)
+	local hasStake = not war and userId ~= RaidConfig.COMPUTER
 	return {
 		UserId = userId,
 		Name = owner.Name or "Unknown",
 		Level = owner.Level or 1,
 		Trophies = trophies,
 		StarBonus = if war then 0 else league.StarBonus,
-		Win = if war then 0 else math.clamp(30 + harder, 6, 60),
-		Lose = if war then 0 else math.min(myTrophies, math.clamp(15 - harder // 2, 3, 30)),
+		Win = if hasStake then math.clamp(30 + harder, 6, 60) else 0,
+		Lose = if hasStake then math.min(myTrophies, math.clamp(15 - harder // 2, 3, 30)) else 0,
 		Loot = if war then {} else RaidConfig.LootIn(buildings, owner, now),
 		War = war,
 	}

@@ -45,11 +45,11 @@ local function setup(): any
 	return service
 end
 
-local function startRaid(service: any, isPractice: boolean?): any
+local function startRaid(service: any, target: any?): any
 	service:RegisterMatch(PLAYER, { m = { 10, 10, MINE, 1, 0, 0 } }, {
 		{ UnitEnum = GOBLIN, TroopCount = 2, TroopLevel = 1 },
 		{ UnitEnum = BARBARIAN, TroopCount = 1, TroopLevel = 1 },
-	}, if isPractice then nil else TARGET)
+	}, target or TARGET)
 	return service._PlayerInmatch[PLAYER]
 end
 
@@ -134,17 +134,25 @@ testkit.test(
 	end
 )
 
-testkit.test("ซ้อมได้ดาว แต่ไม่ได้รางวัล", function()
-	local service = setup()
-	local match = startRaid(service, true)
-	service:DeployTroop(PLAYER, GOBLIN, 7, 11, 0)
-	match.StartTime -= FULL_TIME / 10
-	service:EndRaid(PLAYER, FULL_TIME)
-	testkit.eq(match.Result.Stars, 3)
-	testkit.eq(service.paid.Crystals, 0)
-	testkit.eq(service.used, 0, "ซ้อมไม่เสียทหาร")
-	testkit.eq(service.save.Trophies, 100)
-end)
+testkit.test(
+	"ฐานของคอมพิวเตอร์: ได้ของ เสียทหาร แต่ถ้วยกับโล่อยู่เหมือนเดิม",
+	function()
+		local service = setup()
+		service.save.ShieldUntil = 5
+		local target = table.clone(TARGET)
+		target.UserId, target.Win, target.Lose = 0, 0, 0
+		local match = startRaid(service, target)
+		service:DeployTroop(PLAYER, GOBLIN, 7, 11, 0)
+		match.StartTime -= FULL_TIME / 10
+		service:EndRaid(PLAYER, FULL_TIME)
+		testkit.eq(match.Result.Stars, 3)
+		testkit.eq(service.paid.Crystals, 307)
+		testkit.eq(service.used, 1)
+		testkit.eq(service.save.Trophies, 100)
+		testkit.eq(service.save.ShieldUntil, 5)
+		testkit.eq(#service.letters, 0, "ไม่มีเจ้าของฐาน")
+	end
+)
 
 testkit.test("วางได้เฉพาะทหารที่ยังมีอยู่จริง", function()
 	local service = setup()

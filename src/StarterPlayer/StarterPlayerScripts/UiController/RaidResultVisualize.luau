@@ -19,7 +19,7 @@ local RaidResultVisualize = {}
 RaidResultVisualize.__index = RaidResultVisualize
 function RaidResultVisualize.new()
 	local self = setmetatable({}, RaidResultVisualize)
-	self._target = nil :: RaidConfig.Target? -- nil = ซ้อม
+	self._target = nil :: RaidConfig.Target?
 	self._result = nil :: Simulation.Result?
 	return self
 end
@@ -51,12 +51,12 @@ function RaidResultVisualize:_rows(close: () -> ()): { Ui.Row }
 				Text = `Star bonus: {Ui.number(bonus)} Crystals, {Ui.number(bonus)} Aethers`,
 			})
 		end
-		table.insert(rows, {
-			Picture = { Icon = "🏆" },
-			Text = `{if reward.Trophies > 0 then "+" else ""}{reward.Trophies} trophies`,
-		})
-	else
-		table.insert(rows, { Text = "Practice raid, no loot" })
+		if target.UserId ~= RaidConfig.COMPUTER then
+			table.insert(rows, {
+				Picture = { Icon = "🏆" },
+				Text = `{if reward.Trophies > 0 then "+" else ""}{reward.Trophies} trophies`,
+			})
+		end
 	end
 	table.insert(rows, { Buttons = { { Text = "Return Home", OnClick = close } } })
 	return rows

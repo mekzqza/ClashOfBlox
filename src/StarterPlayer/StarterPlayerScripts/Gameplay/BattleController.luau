@@ -612,7 +612,7 @@ function BattleController:_showBase(data: any)
 
 	-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
 	for _, building in buildingStates do
-		-- คนบุกไม่เห็นกับดัก; ดูย้อนหลังหรือซ้อม = ฐานตัวเอง
+		-- คนบุกไม่เห็นกับดัก; ไม่มี Target = เจ้าของฐานกำลังดูย้อนหลัง
 		if building.Category == "Trap" and data.Target then
 			continue
 		end

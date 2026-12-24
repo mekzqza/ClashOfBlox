@@ -17,7 +17,7 @@ type Step = {
 	IsRaid: boolean?, -- ให้เห็นระหว่าง raid ด้วย
 }
 
-local ARMY_SIZE = 10
+local ARMY_SIZE = 15 -- พอให้ raid แรกชนะฐานของคอมพิวเตอร์แน่ๆ ดู tests/ComputerBase.test.luau
 
 local function has(buildingType: string): (save: any) -> boolean
 	return function(save: any)
