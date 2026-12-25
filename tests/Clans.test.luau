@@ -335,6 +335,21 @@ test(
 	end
 )
 
+test("Alliance Hall: รับทหารจากคลันได้มากขึ้น", function()
+	local world, me, friend = clanOf(2, World.army(35))
+	me:give("PlayerBuildings.hall", { 2, 2, 44, 1, 0, 1 })
+	world:step(1)
+	ok(me:sees("Your clan can give you 13 spaces of troops"))
+	me:press("Ask for troops")
+	world:step(23)
+	friend:pressRow("P1 needs troops: 13 spaces left", "Give")
+	friend:pressRow("Goblin: 35 ready", "Give 13")
+	world:step(40)
+	eq(select(2, troops(me))[GOBLIN], 13)
+	ok(me:sees("Your clan filled your army"))
+	world:check()
+end)
+
 test(
 	"ทหารที่ได้มาถูกใช้ก่อนใน raid และไม่ขวางการฝึก",
 	function()

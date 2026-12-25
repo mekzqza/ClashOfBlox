@@ -42,6 +42,10 @@ local BuildingTypeById: { [number]: string } = {
 	[39] = "SpringTrap",
 	[40] = "EmberSpire",
 	[41] = "WindHorn",
+	[42] = "SpellForge",
+	[43] = "RuneLab",
+	[44] = "AllianceHall",
+	[45] = "RewardChest",
 }
 
 local UnitTypeById: { [number]: string } = {

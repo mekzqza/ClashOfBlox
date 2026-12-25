@@ -120,6 +120,11 @@ local LOOT: { [string]: Look } = {
 		light = Color3.fromRGB(255, 196, 255),
 		dark = Color3.fromRGB(150, 40, 220),
 	},
+	Gems = {
+		main = Color3.fromRGB(50, 205, 100),
+		light = Color3.fromRGB(180, 255, 190),
+		dark = Color3.fromRGB(20, 140, 70),
+	},
 }
 
 local sin, cos, pi, clamp = math.sin, math.cos, math.pi, math.clamp
@@ -534,7 +539,7 @@ end
 
 --[[
 	Call this each time a crystal or Aether building is hit.
-	building is its model (or a place on the ground). kind is "Crystals" or "Aethers".
+	building is its model (or a place on the ground). kind is "Crystals", "Aethers" or "Gems".
 	Without to and gui, the pieces fly up and disappear.
 ]]
 function CombatEffects.loot(kind: string, building: Model | Vector3, options: LootOptions?)

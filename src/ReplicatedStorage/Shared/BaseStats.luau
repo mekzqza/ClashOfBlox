@@ -33,6 +33,7 @@ local STORAGE_OF: { [string]: string } = { Crystals = "CrystalVault", Aethers = 
 BaseStats.RESOURCE_OF = {
 	CrystalCollector = "Crystals",
 	AetherCollector = "Aethers",
+	GemCollector = "Gems",
 } :: { [string]: string }
 
 -- ── ตึกชนิดหนึ่งในฐาน ────────────────────────────────────────────
@@ -58,7 +59,7 @@ function BaseStats.LevelOf(buildings: Buildings, buildingType: string): number
 end
 
 -- ผลรวมของค่าหนึ่งใน BuildingConfig จากตึกชนิดนี้ทุกหลังที่สร้างเสร็จแล้ว
-local function sum(buildings: Buildings, buildingType: string, key: string): number
+function BaseStats.Sum(buildings: Buildings, buildingType: string, key: string): number
 	local total = 0
 	for _, record in buildings do
 		local data = BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL])
@@ -70,7 +71,7 @@ local function sum(buildings: Buildings, buildingType: string, key: string): num
 end
 
 function BaseStats.ArmySpace(buildings: Buildings): number
-	return sum(buildings, "HeroCamp", "ArmySpace")
+	return BaseStats.Sum(buildings, "HeroCamp", "ArmySpace")
 end
 
 -- ตึกหลังนี้เก็บทรัพยากรนี้ได้เท่าไหร่ (คลังที่กำลังอัปเกรดยังเก็บของได้)
@@ -83,7 +84,7 @@ function BaseStats.Capacity(record: Record, resource: string): number
 	return if data then data.Capacity or 0 else 0
 end
 
--- ความจุคลังรวม แยกตามทรัพยากร
+-- ความจุคลังรวม แยกตามทรัพยากร (Gems ไม่มีคลัง: เก็บได้ไม่จำกัด)
 function BaseStats.Storage(buildings: Buildings): { [string]: number }
 	local storage = {}
 	for resource in STORAGE_OF do
@@ -183,7 +184,8 @@ end
 export type Mine = {
 	CollectorType: string,
 	Resource: string,
-	Amount: number,
+	Stored: number, -- รวมเศษที่ยังไม่ครบหนึ่ง
+	Amount: number, -- ที่เก็บได้ตอนนี้
 	Capacity: number,
 	ProductionRate: number,
 }
@@ -194,19 +196,21 @@ function BaseStats.Mine(record: Record, now: number): Mine?
 		return nil
 	end
 	local capacity = data.Capacity or 0
+	local stored = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity)
 	return {
 		CollectorType = collectorType,
 		Resource = BaseStats.RESOURCE_OF[collectorType],
-		Amount = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity) // 1,
+		Stored = stored,
+		Amount = stored // 1,
 		Capacity = capacity,
 		ProductionRate = data.ProductionRate,
 	}
 end
 
--- ทรัพยากรที่มีอยู่ในตึกหลังนี้ ไม่ว่าจะเป็นเหมืองหรือคลัง
+-- ทรัพยากรในตึกหลังนี้ที่คนบุกเอาไปได้ ไม่ว่าจะเป็นเหมืองหรือคลัง (Gems ไม่มีใครเอาไปได้)
 function BaseStats.Holds(record: Record): { string }
 	local mine = BaseStats.Mine(record, 0)
-	local held = if mine then { mine.Resource } else {}
+	local held = if mine and STORAGE_OF[mine.Resource] then { mine.Resource } else {}
 	for resource in STORAGE_OF do
 		if BaseStats.Capacity(record, resource) > 0 then
 			table.insert(held, resource)

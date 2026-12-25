@@ -397,9 +397,9 @@ local function play(seed: number)
 			end
 		end
 
-		local own, gifts = Army.Space(save.Troops)
-		ok(own <= BaseStats.ArmySpace(buildings), "army is too big")
-		ok(gifts <= ClanConfig.GIFT_SPACE, "too many gifts")
+		local used = Army.Space(save.Troops, buildings)
+		ok(used.Camp <= BaseStats.ArmySpace(buildings), "army is too big")
+		ok(used.Gifts <= ClanConfig.GiftSpace(buildings), "too many gifts")
 		-- เซิร์ฟเวอร์ล่มก่อนเซฟ: จำนวน raid ย้อนกลับได้ แต่บันทึกที่คนอื่นส่งมายังอยู่
 		ok(hasCrashed or #save.RaidLog == 0 or not RaidConfig.IsBeginner(save.Raids), "somebody raided a beginner")
 	end

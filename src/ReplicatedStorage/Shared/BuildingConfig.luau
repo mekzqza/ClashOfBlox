@@ -42,6 +42,9 @@ export type BuildingLevelData = {
 	ProductionRate: number?,
 	Capacity: number?,
 	ArmySpace: number?, -- จำนวนทหารที่อยู่ได้
+	SpellSpace: number?, -- ที่ของเวทมนตร์ ไม่ปนกับที่ของทหาร
+	GiftSpace: number?, -- รับทหารจากคลันได้เพิ่มอีกกี่ที่
+	Faster: number?, -- อัปเกรดทหารใช้เวลาน้อยลงกี่ %
 }
 
 export type BuildingData = { [string]: { Width: number, Length: number, Category: Category?,ResourceType:string?,
@@ -459,6 +462,76 @@ local Buildings: BuildingData = {
 
             Description = "Home of one builder. More builders work on more buildings at once.",
         }
+	},
+	["SpellForge"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 500,
+			UpgradeTime = 40,
+			MaxHp = 400,
+
+			SpellSpace = 5,
+			Description = "Holds your spells, so they take no space in your army.",
+		},
+		[2] = { SpellSpace = 10 } :: any,
+		[3] = { SpellSpace = 15 } :: any,
+		[4] = { SpellSpace = 20 } :: any,
+		[5] = { SpellSpace = 25 } :: any,
+	},
+	["RuneLab"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 400,
+			UpgradeTime = 40,
+			MaxHp = 400,
+
+			Faster = 10,
+			Description = "Troop upgrades take less time.",
+		},
+		[2] = { Faster = 20 } :: any,
+		[3] = { Faster = 30 } :: any,
+		[4] = { Faster = 40 } :: any,
+		[5] = { Faster = 50 } :: any,
+	},
+	["AllianceHall"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 1000,
+			UpgradeTime = 80,
+			MaxHp = 500,
+
+			GiftSpace = 3,
+			Description = "Makes room for more troops from your clan.",
+		},
+		[2] = { GiftSpace = 6 } :: any,
+		[3] = { GiftSpace = 9 } :: any,
+		[4] = { GiftSpace = 12 } :: any,
+		[5] = { GiftSpace = 15 } :: any,
+	},
+	["RewardChest"] = {
+		Category = "Resources",
+		Width = 2,
+		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		CollectorType = "GemCollector",
+		[1] = {
+			UpgradeCost = 1000,
+			UpgradeTime = 60,
+			MaxHp = 300,
+
+			ProductionRate = 10 / 86400, -- วันละ 10
+			Capacity = 20,
+			Description = "Makes 10 Gems a day. Click it to collect them. Raiders can't take them.",
+		},
 	},
 	["Stump"] = {
 	    Category = "Obstacle",

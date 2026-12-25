@@ -29,17 +29,31 @@ function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
 	return ready
 end
 
--- ที่ที่ใช้ไปในค่าย รวมตัวที่กำลังฝึก; ค่าที่สองคือที่ของทหารที่คลันให้มา
-function Army.Space(troops: { Troop }): (number, number)
-	local own, gifts = 0, 0
+-- ที่ที่ใช้ไป รวมตัวที่กำลังฝึก: ในค่าย, ใน Spell Forge, และที่ของทหารที่คลันให้มา
+export type Space = { Camp: number, Spells: number, Gifts: number }
+function Army.Space(troops: { Troop }, buildings: BaseStats.Buildings): Space
+	local used = { Camp = 0, Spells = 0, Gifts = 0 }
 	for _, troop in troops do
-		if troop.IsGift then
-			gifts += UnitConfig.SpaceOf(troop.UnitEnum)
-		else
-			own += UnitConfig.SpaceOf(troop.UnitEnum)
-		end
+		local place = if troop.IsGift then "Gifts" elseif UnitConfig.SpellOf(troop.UnitEnum) then "Spells" else "Camp"
+		used[place] += UnitConfig.SpaceOf(troop.UnitEnum)
 	end
-	return own, gifts
+	-- เวทมนตร์ที่ Spell Forge รับไม่ไหวกินที่ในค่าย
+	local overflow = math.max(0, used.Spells - Army.SpellSpace(buildings))
+	used.Camp += overflow
+	used.Spells -= overflow
+	return used
+end
+
+function Army.SpellSpace(buildings: BaseStats.Buildings): number
+	return BaseStats.Sum(buildings, "SpellForge", "SpellSpace")
+end
+
+-- ที่ว่างสำหรับทหารหรือเวทมนตร์ชนิดนี้
+function Army.FreeSpace(troops: { Troop }, buildings: BaseStats.Buildings, unitEnum: number): number
+	local used = Army.Space(troops, buildings)
+	return BaseStats.ArmySpace(buildings)
+		- used.Camp
+		+ if UnitConfig.SpellOf(unitEnum) then Army.SpellSpace(buildings) - used.Spells else 0
 end
 
 function Army.LevelOf(levels: TroopLevels, unitEnum: number, now: number): number
@@ -61,6 +75,16 @@ function Army.Needs(unitEnum: number, level: number): (string, number)
 	local unitData = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
 	return if UnitConfig.IsHero(unitEnum) then "HeroCamp" else "SummonAltar",
 		math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
+end
+
+-- ตัวเลขของ level นี้; nil = ไม่มี level นี้ (UpgradeTime คิด Rune Lab ของฐานนี้แล้ว)
+function Army.LevelData(unitEnum: number, level: number, buildings: BaseStats.Buildings): UnitConfig.UnitLevelData?
+	local data = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level)
+	if data then
+		data = table.clone(data)
+		data.UpgradeTime = math.ceil(data.UpgradeTime * (100 - BaseStats.Sum(buildings, "RuneLab", "Faster")) / 100)
+	end
+	return data
 end
 
 -- ฮีโร่ที่เฝ้าฐานนี้ตอนโดนบุก: ทุกตัวที่ค่ายสูงพอ แม้กำลังพักฟื้นจากการไปบุกคนอื่น

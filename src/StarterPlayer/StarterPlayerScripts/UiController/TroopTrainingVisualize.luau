@@ -72,9 +72,11 @@ end
 
 function TroopTrainingVisualize:_status(): string
 	local troops: { Army.Troop } = self:_troops()
-	local own, gifts = Army.Space(troops)
-	local text = `Army space: {own}/{BaseStats.ArmySpace(self:_buildings())}`
-		.. (if gifts > 0 then ` +{gifts} from your clan` else "")
+	local buildings = self:_buildings()
+	local used, spellSpace = Army.Space(troops, buildings), Army.SpellSpace(buildings)
+	local text = `Army space: {used.Camp}/{BaseStats.ArmySpace(buildings)}`
+		.. (if spellSpace > 0 then `, spells: {used.Spells}/{spellSpace}` else "")
+		.. (if used.Gifts > 0 then ` +{used.Gifts} from your clan` else "")
 	if #troops == 0 then
 		return "You need troops to raid"
 	end
@@ -125,8 +127,6 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 	local now = workspace:GetServerTimeNow()
 	local troops = self:_troops()
 	local balance = self._PlayerDataController:Get(Army.RESOURCE) or 0
-	local used = Army.Space(troops)
-	local freeSpace = BaseStats.ArmySpace(self:_buildings()) - used
 	local ready = Army.CountReady(troops, now)
 	local all = Army.CountReady(troops, math.huge)
 
@@ -142,6 +142,7 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 		local missing = self:_missing(unitEnum, level)
 		local unitType = GameEnum:GetUnitTypeById(unitEnum)
 		local space = UnitConfig.SpaceOf(unitEnum)
+		local freeSpace = Army.FreeSpace(troops, self:_buildings(), unitEnum)
 		local train = ask(unitEnum, "Train")
 		local buttons: { Ui.Button } = {
 			{
@@ -224,7 +225,7 @@ function TroopTrainingVisualize:_levelRows(): { Ui.Row }
 				Picture = pictureOf(GameEnum:GetUnitTypeById(unitEnum), level),
 				Level = level,
 				Now = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level),
-				Next = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level + 1),
+				Next = Army.LevelData(unitEnum, level + 1, self:_buildings()),
 				DoneAt = Army.UpgradeDoneAt(self:_troopLevels(), unitEnum, now),
 				Resource = Army.RESOURCE,
 				Needs = self:_missing(unitEnum, level + 1),
@@ -267,7 +268,8 @@ function TroopTrainingVisualize:Start()
 		return self:_rows()
 	end)
 	local button = Ui.menuButton(1, "🛡️", function()
-		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(self:_buildings())}`
+		local buildings = self:_buildings()
+		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(buildings) + Army.SpellSpace(buildings)}`
 	end, window.Toggle)
 	button.Name = "Army"
 

@@ -40,7 +40,7 @@ end
 
 -- nil = ไม่มีทหารชนิดหรือ level นี้ หรือตึกที่ต้องมียังต่ำไป และบอกผู้เล่นแล้ว
 function TroopService:_unlockedData(player: Player, unitEnum: number, level: number): UnitConfig.UnitLevelData?
-	local unitData = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level)
+	local unitData = Army.LevelData(unitEnum, level, self:_buildings(player))
 	if not unitData then
 		self:_refuse(player, "That's the limit")
 		return nil
@@ -62,8 +62,7 @@ function TroopService:Train(player: Player, unitEnum: number)
 		return
 	end
 	local troops: { Army.Troop } = self._PlayerDataService:Get(player, "Troops")
-	local used = Army.Space(troops)
-	if used + UnitConfig.SpaceOf(unitEnum) > BaseStats.ArmySpace(self:_buildings(player)) then
+	if UnitConfig.SpaceOf(unitEnum) > Army.FreeSpace(troops, self:_buildings(player), unitEnum) then
 		self:_refuse(player, "Your army is full")
 		return
 	end

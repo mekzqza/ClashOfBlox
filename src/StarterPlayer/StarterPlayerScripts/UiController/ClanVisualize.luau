@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Army = require(ReplicatedStorage.Shared.Army)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local ClanConfig = require(ReplicatedStorage.Shared.ClanConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
@@ -94,16 +95,17 @@ function ClanVisualize:_requestRows(clan: ClanConfig.Clan): { Ui.Row }
 	local myId = tostring(Players.LocalPlayer.UserId)
 	local mine = clan.Requests[myId]
 	local wait = if mine then mine.At + ClanConfig.ASK_SECONDS - workspace:GetServerTimeNow() else 0
-	local _, gifts = Army.Space(self:_troops())
+	local buildings: BaseStats.Buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
+	local space = ClanConfig.GiftSpace(buildings) - Army.Space(self:_troops(), buildings).Gifts
 	local rows: { Ui.Row } = {
 		{
-			Text = if gifts >= ClanConfig.GIFT_SPACE
+			Text = if space <= 0
 				then "Your clan filled your army. Go raid!"
-				else `Your clan can give you {ClanConfig.GIFT_SPACE - gifts} spaces of troops on top of your own army`,
+				else `Your clan can give you {space} spaces of troops on top of your own army`,
 			Buttons = {
 				{
 					Text = if wait > 0 then `Ask again in {Ui.time(wait)}` else "Ask for troops",
-					Enabled = wait <= 0 and gifts < ClanConfig.GIFT_SPACE,
+					Enabled = wait <= 0 and space > 0,
 					OnClick = ask("AskTroops"),
 				},
 			},

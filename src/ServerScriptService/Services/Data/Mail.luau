@@ -42,7 +42,7 @@ function Mail.Raid(save, letter: RaidLetter)
 		if mine and mine.Amount > 0 then
 			record = table.clone(record)
 			record[BaseStats.FIELD.LastCollectedTime] = letter.Time
-				- math.max(mine.Amount - bag[mine.Resource], 0) // mine.ProductionRate
+				- math.max(mine.Stored - bag[mine.Resource], 0) // mine.ProductionRate
 			changes[`PlayerBuildings.{buildingId}`] = record
 		else
 			-- คลัง หรือเหมืองที่เจ้าของเก็บไปแล้วก่อนจดหมายถึง

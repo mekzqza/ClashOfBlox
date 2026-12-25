@@ -266,6 +266,44 @@ test("the altar unlocks troops and caps their level", function()
 	inSync(me)
 end)
 
+test("Spell Forge: spells go there first, and only the rest takes space in the camp", function()
+	local me, world = player({
+		Aethers = 2000,
+		Troops = World.army(26),
+		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 }, forge = { 8, 2, 42, 1, 0, 1 } },
+	})
+	me:press("Army", "Menu")
+	ok(me:sees("Army space: 26/35, spells: 0/5"))
+	train(me, "Lightning")
+	ok(me:sees("Army space: 26/35, spells: 5/5"))
+	train(me, "Lightning")
+	ok(me:sees("Army space: 31/35, spells: 5/5"))
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 8, Action = "Train" })
+	world:step(0.5)
+	ok(me:sees("Your army is full"))
+	eq(#me:data().Troops, 28)
+	train(me, "Goblin", 4)
+	ok(me:sees("Army space: 35/35"))
+	world:step(80)
+	ok(me:sees("Army 40/40"), "menu button")
+	inSync(me)
+end)
+
+test("Rune Lab: upgrading a troop takes less time", function()
+	local me, world = player({
+		Aethers = 2000,
+		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 }, lab = { 8, 2, 43, 2, 0, 1 } },
+	})
+	me:press("Army", "Menu")
+	me:press("Levels", "Your Army")
+	me:pressRow("Goblin, level 1", "Upgrade: 150 Aethers, 20s")
+	world:step(1)
+	near(me:data().TroopLevels.Goblin.DoneAt, world:time() + 19)
+	world:step(20)
+	ok(me:sees("Goblin, level 2"))
+	inSync(me)
+end)
+
 test("upgrade a troop, one at a time, and raid with the new level", function()
 	local me, world = player({
 		Aethers = 2000,

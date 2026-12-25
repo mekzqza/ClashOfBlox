@@ -12,6 +12,7 @@ local TextService = game:GetService("TextService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Army = require(ReplicatedStorage.Shared.Army)
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local ClanConfig = require(ReplicatedStorage.Shared.ClanConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
@@ -432,8 +433,10 @@ function Actions.AskTroops(self, player)
 	if clanId == "" then
 		return nil
 	end
-	local _, gifts = Army.Space(self._PlayerDataService:Get(player, "Troops") or {})
-	if gifts >= ClanConfig.GIFT_SPACE then
+	local buildings: BaseStats.Buildings = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
+	local space = ClanConfig.GiftSpace(buildings)
+		- Army.Space(self._PlayerDataService:Get(player, "Troops") or {}, buildings).Gifts
+	if space <= 0 then
 		return "Use the troops from your clan first"
 	end
 	return self:Change(clanId, function(clan): string?
@@ -444,7 +447,7 @@ function Actions.AskTroops(self, player)
 		if last and os.time() < last.At + ClanConfig.ASK_SECONDS then
 			return "You asked a moment ago"
 		end
-		clan.Requests[keyOf(player)] = { At = os.time(), Space = ClanConfig.GIFT_SPACE - gifts }
+		clan.Requests[keyOf(player)] = { At = os.time(), Space = space }
 		ClanConfig.AddLog(clan, `{player.Name} needs troops`)
 		return nil
 	end)

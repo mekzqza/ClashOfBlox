@@ -75,7 +75,7 @@ function RaidConfig.LootIn(buildings: BaseStats.Buildings, owner: any, now: numb
 			end
 		end
 		local mine = BaseStats.Mine(record, now)
-		if mine then
+		if mine and bag[mine.Resource] then
 			bag[mine.Resource] += mine.Amount * RaidConfig.MINE_SHARE // 1
 		end
 		if bag.Crystals + bag.Aethers > 0 then

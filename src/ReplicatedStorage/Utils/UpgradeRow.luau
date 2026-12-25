@@ -13,6 +13,9 @@ local STATS = {
 	{ Key = "ProductionRate", Name = "per second" },
 	{ Key = "Capacity", Name = "storage" },
 	{ Key = "ArmySpace", Name = "army space" },
+	{ Key = "SpellSpace", Name = "spell space" },
+	{ Key = "GiftSpace", Name = "more space for clan troops" },
+	{ Key = "Faster", Name = "% faster troop upgrades" },
 	{ Key = "TrainCost", Name = "to train" },
 	{ Key = "RecoverTime", Name = "seconds of rest" },
 }

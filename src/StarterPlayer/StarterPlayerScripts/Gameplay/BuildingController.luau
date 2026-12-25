@@ -301,8 +301,9 @@ function BuildingController:_announce(buildingId: string, old: any, record: Base
 		CombatEffects.levelUp(self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
 		Sounds.play("Done")
 	elseif old.LastCollectedTime ~= record[FIELD.LastCollectedTime] then
-		for _, resource in BaseStats.Holds(record) do
-			CombatEffects.loot(resource, self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
+		local mine = BaseStats.Mine(record, 0)
+		if mine then
+			CombatEffects.loot(mine.Resource, self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
 		end
 		Sounds.play("Collect")
 	end

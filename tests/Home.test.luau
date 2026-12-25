@@ -233,6 +233,38 @@ test("a full storage leaves the rest in the mine", function()
 	inSync(me)
 end)
 
+test("Reward Chest: ten Gems a day, a part of a Gem is not lost, and raiders get none", function()
+	local me, world = World.solo({ Gems = 5 })
+	local quarter = 86400 / 4
+	local function chest(age: number)
+		me:give("PlayerBuildings.chest", { 5, 5, 45, 1, 0, world:time() - age })
+		world:step(1)
+	end
+	chest(quarter)
+	local loot = me:watch("loot")
+	me:clickBuilding("chest")
+	ok(me:sees("Makes 10 Gems a day"))
+	world:step(1)
+	eq(me:data().Gems, 7)
+	eq(loot[1][1], "Gems")
+	local kept = world:time() - me:data().PlayerBuildings.chest[6]
+	ok(math.abs(kept - quarter / 5) < 5, `half a Gem is still there: {kept}`)
+	me:clickBuilding("chest")
+	world:step(1)
+	eq(me:data().Gems, 7, "not a whole one yet")
+
+	chest(30 * 86400)
+	local record = me:data().PlayerBuildings.chest
+	local h = me.side.h
+	local RaidConfig = h:require("ReplicatedStorage.Shared.RaidConfig")
+	eq(next(RaidConfig.LootIn({ chest = record }, me:data(), world:time())), nil)
+	eq(#h:require("ReplicatedStorage.Shared.BaseStats").Holds(record), 0)
+	me:clickBuilding("chest")
+	world:step(1)
+	eq(me:data().Gems, 27, "it holds 20")
+	inSync(me)
+end)
+
 test("upgrade a mine from the panel, then finish the next one with gems", function()
 	local me, world = World.solo(RICH)
 	me:clickBuilding("n4")
