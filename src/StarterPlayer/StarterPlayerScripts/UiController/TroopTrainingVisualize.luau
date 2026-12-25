@@ -98,7 +98,7 @@ function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, trai
 		Name = GameEnum:GetUnitTypeById(unitEnum),
 		Title = nameOf(unitEnum),
 		Picture = self:_picture(unitEnum),
-		Color = if UnitConfig.SpellOf(unitEnum) then Ui.COLORS.Orange else Ui.COLORS.Aethers,
+		Color = Ui.unitColor(unitEnum),
 		Level = level,
 		Count = if ready > 0 then `x{ready}` else nil,
 		Badge = if training > 0 then `+{training}` else nil,
@@ -159,7 +159,7 @@ local function smallCards(save: any, count: Army.Counts, more: Army.Counts, isSp
 				Shape = "Small",
 				Title = GameEnum.Display(unitType),
 				Picture = Ui.picture("Units", unitType, level),
-				Color = if UnitConfig.SpellOf(unitEnum) then Ui.COLORS.Orange else Ui.COLORS.Crystals,
+				Color = Ui.unitColor(unitEnum),
 				Level = level,
 				Count = if has > 0 then `x{has}` else nil,
 				Badge = if training > 0 then `+{training}` else nil,
@@ -188,7 +188,7 @@ function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 	end
 	local raid: Ui.Button = {
 		Text = "Raid",
-		Color = Ui.COLORS.Orange,
+		Color = Ui.COLORS.Gold,
 		OnClick = function()
 			Ui.closeWindow()
 			EventBus:Emit(Events.LOCAL_TOGGLE_UI, "Test_Raid")

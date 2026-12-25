@@ -165,7 +165,7 @@ function MainDisplayController:Start()
 		local free = math.max(0, builders - BaseStats.BusyBuilders(buildings))
 		return {
 			Amounts = { { Icon = "Builders", Text = `{free}/{builders}` } },
-			Color = COLORS.Frame,
+			Color = COLORS.Beige,
 			OnClick = function()
 				Ui.toast(`{free} of your {builders} builders are free. Every Artificer Hut gives you one more.`)
 			end,

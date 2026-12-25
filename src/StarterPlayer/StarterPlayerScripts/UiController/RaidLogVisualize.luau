@@ -81,7 +81,7 @@ function RaidLogVisualize:_entryRow(entry: any): Ui.Row
 			},
 			{
 				Text = "Revenge",
-				Color = Ui.COLORS.Orange,
+				Color = Ui.COLORS.Gold,
 				WhyNot = if entry.IsAvenged then "You already took revenge" else self:_whyNoRaid(),
 				OnClick = function()
 					EventBus:Emit(Events.C2S_RAID_LOG_ACTION, { Id = entry.Id, Action = "Revenge" })
@@ -122,7 +122,7 @@ function RaidLogVisualize:Start()
 			Amounts = {
 				{ Icon = "Shield", Text = if isBeginner then "Safe" elseif left > 0 then Ui.time(left) else "None" },
 			},
-			Color = Ui.COLORS.Frame,
+			Color = Ui.COLORS.Beige,
 			OnClick = window.Toggle,
 		}
 	end)

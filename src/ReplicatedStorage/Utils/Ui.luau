@@ -90,27 +90,29 @@ export type Window = {
 	IsOpen: () -> boolean,
 }
 
--- สีมาจาก Nexus: หลังคาม่วง ขอบทอง
+-- โทนอุ่นแบบ Clash of Clans: หน้าต่างไม้ในกรอบหิน แถวเป็นกระดาษ ปุ่มหลักสีทอง
+-- ตัวหนังสือบนกระดาษสีเข้ม (Text, Soft) บนไม้สีเดียวกับกระดาษ (Row) บนปุ่มสีขาวขอบดำ
 local COLORS = {
-	Ink = Color3.fromRGB(29, 24, 64), -- เส้นขอบ และพื้นของตัวเลขบนจอ
-	Frame = Color3.fromRGB(74, 58, 158), -- กรอบหน้าต่าง
-	Roof = Color3.fromRGB(116, 52, 230), -- ป้ายชื่อหน้าต่าง
-	Body = Color3.fromRGB(226, 228, 250),
-	Row = Color3.new(1, 1, 1),
-	Edge = Color3.fromRGB(198, 201, 238),
-	Well = Color3.fromRGB(186, 190, 232), -- กรอบรอบการ์ดเล็ก
-	Mine = Color3.fromRGB(255, 240, 196), -- แถวของตัวเองในรายชื่อ
-	Won = Color3.fromRGB(220, 246, 210),
-	Lost = Color3.fromRGB(255, 226, 224),
-	Text = Color3.fromRGB(46, 42, 92),
-	Soft = Color3.fromRGB(98, 98, 150), -- ประโยคอธิบาย
+	Ink = Color3.fromRGB(36, 27, 22), -- เส้นขอบ และพื้นของตัวเลขบนจอ
+	Frame = Color3.fromRGB(106, 98, 90), -- หิน: กรอบหน้าต่าง
+	Roof = Color3.fromRGB(88, 74, 184), -- ม่วงของหลังคา Nexus: ป้ายชื่อหน้าต่าง การ์ดใหญ่ของฮีโร่
+	Body = Color3.fromRGB(134, 90, 66), -- ไม้: เนื้อหน้าต่าง
+	Well = Color3.fromRGB(94, 62, 46), -- ร่องในไม้: รอบการ์ดเล็ก และแท็บที่ปิดอยู่
+	Row = Color3.fromRGB(238, 226, 202), -- กระดาษ
+	Edge = Color3.fromRGB(206, 185, 150),
+	Mine = Color3.fromRGB(255, 232, 150), -- แถวของตัวเองในรายชื่อ
+	Won = Color3.fromRGB(214, 230, 170),
+	Lost = Color3.fromRGB(245, 206, 186),
+	Text = Color3.fromRGB(64, 42, 30),
+	Soft = Color3.fromRGB(114, 86, 64), -- ประโยคอธิบาย
 	White = Color3.new(1, 1, 1),
-	Gold = Color3.fromRGB(255, 204, 64),
-	Green = Color3.fromRGB(88, 200, 60), -- ทำเลย ซื้อ
-	Orange = Color3.fromRGB(255, 138, 41), -- ไปตี
-	Blue = Color3.fromRGB(56, 152, 255), -- ทั่วไป
-	Red = Color3.fromRGB(240, 72, 66), -- เลิก ปิด
-	Off = Color3.fromRGB(158, 163, 196), -- ยังกดไม่ได้
+	Beige = Color3.fromRGB(216, 198, 156), -- ปุ่มรองบนจอ
+	Gold = Color3.fromRGB(255, 204, 24), -- ปุ่มหลัก: ไปตี เปิดร้าน
+	Green = Color3.fromRGB(122, 202, 48), -- ทำเลย ซื้อ
+	Orange = Color3.fromRGB(246, 146, 38),
+	Blue = Color3.fromRGB(76, 152, 216), -- ทั่วไป
+	Red = Color3.fromRGB(222, 52, 52), -- เลิก ปิด
+	Off = Color3.fromRGB(162, 156, 148), -- ยังกดไม่ได้
 	Missing = Color3.fromRGB(255, 142, 130), -- ราคาที่ยังมีไม่พอ
 	Crystals = Color3.fromRGB(58, 176, 255),
 	Aethers = Color3.fromRGB(196, 92, 255),
@@ -144,13 +146,21 @@ local WRAP_SPARE = 0.97 -- วัดข้อความให้แคบก�
 local SURE_SECONDS = 3
 local POP = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
+local function shade(at: number, light: number): ColorSequenceKeypoint
+	return ColorSequenceKeypoint.new(at, Color3.new(light, light, light))
+end
 -- เงาแบบการ์ตูน: ครึ่งบนสว่างกว่าครึ่งล่าง
-local GLOSS = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-	ColorSequenceKeypoint.new(0.48, Color3.new(1, 1, 1)),
-	ColorSequenceKeypoint.new(0.5, Color3.new(0.9, 0.9, 0.9)),
-	ColorSequenceKeypoint.new(1, Color3.new(0.9, 0.9, 0.9)),
-})
+local GLOSS = ColorSequence.new({ shade(0, 1), shade(0.48, 1), shade(0.5, 0.9), shade(1, 0.9) })
+-- เนื้อหน้าต่างเป็นไม้สี่แผ่น: แต่ละแผ่นเข้มลงนิดหนึ่ง แล้วมีร่องเข้มบางๆ คั่น
+local planks = { shade(0, 1) }
+for gap = 0.25, 0.75, 0.25 do
+	table.insert(planks, shade(gap - 0.01, 0.92))
+	table.insert(planks, shade(gap - 0.007, 0.76))
+	table.insert(planks, shade(gap - 0.002, 0.76))
+	table.insert(planks, shade(gap, 1))
+end
+table.insert(planks, shade(1, 0.92))
+local WOOD = ColorSequence.new(planks)
 
 local Ui = {}
 Ui.COLORS = COLORS
@@ -477,6 +487,11 @@ function Ui.picture(kind: "Units" | "Structure", name: string, level: number): P
 	return { Folder = folder:FindFirstChild(name), Name = name, Level = math.max(1, level) }
 end
 
+-- สีของการ์ด: ทหารสีฟ้า เวทมนตร์สีม่วง
+function Ui.unitColor(unitEnum: number): Color3
+	return if UnitConfig.SpellOf(unitEnum) then COLORS.Aethers else COLORS.Crystals
+end
+
 -- รูปของสกิล: ทหารที่มันเรียกมา หรือไอคอนชื่อเดียวกัน
 function Ui.skill(name: string, level: number): Picture
 	local skill = SkillConfig.Get(name)
@@ -529,7 +544,7 @@ export type Photo = {
 }
 
 function Ui.photo(parent: Instance, properties: { [string]: any }): Photo
-	local frame = Ui.new("Frame", nil, { Name = "Photo", BackgroundColor3 = COLORS.Body, BorderSizePixel = 0 })
+	local frame = Ui.new("Frame", nil, { Name = "Photo", BackgroundColor3 = COLORS.Edge, BorderSizePixel = 0 })
 	for key, value in properties do
 		frame[key] = value
 	end
@@ -859,7 +874,7 @@ local function drawCard(view: CardView, card: Card)
 	view.Title.Position = UDim2.fromOffset(4, titleTop)
 	view.Title.Visible = not isSmall
 	Ui.setPhoto(view.Photo, card.Picture)
-	view.Photo.Frame.BackgroundColor3 = color:Lerp(COLORS.White, 0.72)
+	view.Photo.Frame.BackgroundColor3 = color:Lerp(COLORS.White, if isTall then 0.1 else 0.72)
 	view.Photo.View.ImageColor3 = if card.IsOff then COLORS.Off else COLORS.White
 	view.Count.Text = card.Count or ""
 	view.SetLevel(card.Level)
@@ -978,7 +993,7 @@ local function createList(parent: Instance): ScrollingFrame
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(),
 		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = COLORS.Frame,
+		ScrollBarImageColor3 = COLORS.Edge,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	})
 	-- เส้นขอบของแถวอยู่นอกแถว ไม่เผื่อที่ไว้จะโดนตัด
@@ -1014,7 +1029,7 @@ end
 local function createInput(view: RowView): TextBox
 	local box: TextBox = Ui.new("TextBox", view.Frame, {
 		Position = UDim2.fromOffset(PAD, PAD),
-		BackgroundColor3 = COLORS.Body,
+		BackgroundColor3 = COLORS.White,
 		Font = TEXT_FONT,
 		PlaceholderColor3 = COLORS.Soft,
 		TextColor3 = COLORS.Text,
@@ -1106,12 +1121,13 @@ local function drawWords(view: RowView, row: Row, width: number): { Block }
 		end
 	end
 	view.Title.TextSize = if row.IsTitle or count then 20 else 18
-	view.Title.TextColor3 = if row.IsTitle then COLORS.Roof else COLORS.Text
+	view.Title.TextColor3 = if row.IsTitle then COLORS.Row else COLORS.Text
+	view.Text.TextColor3 = if row.IsTitle or row.Well then COLORS.Row else COLORS.Soft
 	write(view.Title, row.Title)
 	write(view.Text, row.Text)
 
 	if not row.IsSmall then
-		local line = Ui.drawLine(view.Line, row.Amounts or {}, 16, COLORS.Text, width)
+		local line = Ui.drawLine(view.Line, row.Amounts or {}, 16, view.Title.TextColor3, width)
 		if row.Amounts then
 			add(view.Line.Frame, line.X, line.Y)
 		end
@@ -1204,7 +1220,7 @@ local function drawRow(view: RowView, row: Row, width: number, room: number): nu
 	local inner = width - left - side
 	local aside = Vector2.zero -- ตัวเลขทางขวาของแถวเตี้ย
 	if row.IsSmall then
-		aside = Ui.drawLine(view.Line, row.Amounts or {}, 16, COLORS.Text)
+		aside = Ui.drawLine(view.Line, row.Amounts or {}, 16, if row.IsTitle then COLORS.Row else COLORS.Text)
 		inner -= aside.X + 12
 	end
 	if input and not box then
@@ -1348,8 +1364,14 @@ local function drawTabs(views: { TabView }, parent: Instance, tabs: { Tab }, win
 	for index, tab in tabs do
 		local view = views[index]
 		if not view then
-			local button = Ui.new("TextButton", parent, { AutoButtonColor = false, BorderSizePixel = 0, Font = FONT })
+			local button = Ui.new("TextButton", parent, {
+				AutoButtonColor = false,
+				BorderSizePixel = 0,
+				Font = FONT,
+				TextColor3 = COLORS.White,
+			})
 			Ui.round(button, 10)
+			Ui.outline(button, 1.5, true)
 			Ui.new("UIPadding", button, { PaddingBottom = UDim.new(0, 10) }) -- ส่วนที่อยู่ใต้เนื้อหน้าต่าง
 			local created: TabView = { Button = button, Data = tab }
 			button.Activated:Connect(function()
@@ -1365,8 +1387,7 @@ local function drawTabs(views: { TabView }, parent: Instance, tabs: { Tab }, win
 		button.Name = tab.Text
 		button.Text = tab.Text
 		button.TextSize = Ui.fittingSize(tab.Text, 17, width - 12)
-		button.TextColor3 = if tab.IsOpen then COLORS.Text else COLORS.White
-		button.BackgroundColor3 = if tab.IsOpen then COLORS.Body else COLORS.Frame:Lerp(COLORS.White, 0.16)
+		button.BackgroundColor3 = if tab.IsOpen then COLORS.Body else COLORS.Well
 		button.Position = UDim2.fromOffset(x, HEADER + top)
 		button.Size = UDim2.fromOffset(width, TAB_HEIGHT + 10 - top)
 		Ui.setBadge(button, tab.Badge or 0)
@@ -1415,6 +1436,7 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 		ZIndex = 2,
 	})
 	Ui.round(body, 14)
+	Ui.new("UIGradient", body, { Color = WOOD, Rotation = 90 })
 	local fixed = Ui.new("Frame", body, {
 		Name = "Fixed",
 		Position = UDim2.fromOffset(PAD, PAD),
@@ -1555,7 +1577,7 @@ local function drawTile(tile: TileView, data: Button)
 	view.Data = data
 	view.Button.Visible = true
 	view.Button.Name = text
-	Ui.paint(view.Button, if data.WhyNot then COLORS.Off else data.Color or COLORS.Body)
+	Ui.paint(view.Button, if data.WhyNot then COLORS.Off else data.Color or COLORS.Beige)
 	view.Label.Text = text
 	view.Label.TextSize = Ui.fittingSize(text, 16, TILE.X - 10)
 	Ui.drawLine(view.Line, { amounts[1] }, 14, COLORS.White)
@@ -1624,12 +1646,12 @@ end
 type Place = { Icon: string, Color: Color3, X: number, Y: number, Size: Vector2, TextSize: number }
 local BIG, SMALL = Vector2.new(108, 100), Vector2.new(74, 66)
 local MENU: { [string]: Place } = {
-	RaidButton = { Icon = "Raid", Color = COLORS.Orange, X = 14, Y = -14, Size = BIG, TextSize = 24 },
-	Army = { Icon = "Army", Color = COLORS.Blue, X = 132, Y = -14, Size = Vector2.new(92, 82), TextSize = 17 },
-	["Raid log"] = { Icon = "Raid log", Color = COLORS.Body, X = 14, Y = -124, Size = SMALL, TextSize = 14 },
-	Clan = { Icon = "Clan", Color = COLORS.Body, X = 98, Y = -124, Size = SMALL, TextSize = 14 },
-	BuildingShop = { Icon = "Shop", Color = COLORS.Green, X = -14, Y = -14, Size = BIG, TextSize = 24 },
-	Bag = { Icon = "Items", Color = COLORS.Body, X = -14, Y = -124, Size = SMALL, TextSize = 14 },
+	RaidButton = { Icon = "Raid", Color = COLORS.Gold, X = 14, Y = -14, Size = BIG, TextSize = 24 },
+	Army = { Icon = "Army", Color = COLORS.Beige, X = 132, Y = -14, Size = Vector2.new(92, 82), TextSize = 17 },
+	["Raid log"] = { Icon = "Raid log", Color = COLORS.Beige, X = 14, Y = -124, Size = SMALL, TextSize = 14 },
+	Clan = { Icon = "Clan", Color = COLORS.Beige, X = 98, Y = -124, Size = SMALL, TextSize = 14 },
+	BuildingShop = { Icon = "Shop", Color = COLORS.Gold, X = -14, Y = -14, Size = BIG, TextSize = 24 },
+	Bag = { Icon = "Items", Color = COLORS.Beige, X = -14, Y = -124, Size = SMALL, TextSize = 14 },
 }
 Ui.menu = Ui.screen("Menu", 5)
 Ui.setShown(Ui.menu, false) -- MainDisplayController เปิดเมื่อเซฟมาแล้วและอยู่บ้าน
@@ -1644,14 +1666,12 @@ function Ui.menuButton(name: string, text: string | () -> (string, number?), onC
 		Position = UDim2.new(corner.X, place.X, corner.Y, place.Y),
 		Size = UDim2.fromOffset(place.Size.X, place.Size.Y),
 	})
-	local isLight = place.Color == COLORS.Body
 	local label = Ui.label(face, {
 		Name = "Label",
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 0, 1, -6),
 		Size = UDim2.new(1, 0, 0, place.TextSize),
-		TextColor3 = if isLight then COLORS.Text else COLORS.White,
-	}, if isLight then nil else 2)
+	}, 2)
 	Ui.icon(face, place.Icon, place.Size.Y - place.TextSize - 20, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 5),

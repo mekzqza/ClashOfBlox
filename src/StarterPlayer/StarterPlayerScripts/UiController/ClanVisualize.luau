@@ -307,7 +307,7 @@ function ClanVisualize:_fightRows(clan: ClanConfig.Clan, war: WarConfig.War): { 
 			row.Buttons = {
 				{
 					Text = "Attack",
-					Color = Ui.COLORS.Orange,
+					Color = Ui.COLORS.Gold,
 					WhyNot = whyNot,
 					OnClick = askWar("Attack", entry.UserId),
 				},
@@ -344,7 +344,7 @@ function ClanVisualize:_warRows(clan: ClanConfig.Clan, me: ClanConfig.Member): {
 			Buttons = {
 				{
 					Text = "Start a war",
-					Color = Ui.COLORS.Orange,
+					Color = Ui.COLORS.Gold,
 					WhyNot = if me.Role == "Member" then "Only the leader and elders can start a war" else nil,
 					OnClick = askWar("Start"),
 				},

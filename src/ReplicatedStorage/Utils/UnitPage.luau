@@ -24,7 +24,7 @@ local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
 local TAB = { SKILLS = "Skills", ITEMS = "Items", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
 local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
-local BETTER = Ui.COLORS.Green:Lerp(Ui.COLORS.Ink, 0.3) -- ตัวเลขที่ไอเทมทำให้ดีขึ้น
+local BETTER = Ui.COLORS.Green:Lerp(Ui.COLORS.Ink, 0.5) -- ตัวเลขที่ไอเทมทำให้ดีขึ้น
 local SPINS = 14 -- สุ่มสกิล: กรอบทองวิ่งผ่านกี่ใบก่อนหยุด
 
 local RARITY_COLORS: { [string]: Color3 } = {
@@ -562,7 +562,7 @@ local function bigCard(save: any, unitEnum: number): Ui.Card
 		Shape = "Tall",
 		Title = GameEnum.Display(unitType),
 		Picture = Ui.picture("Units", unitType, level),
-		Color = Ui.COLORS.Aethers,
+		Color = Ui.COLORS.Roof,
 		Level = level,
 		Amounts = if status then { status } else nil,
 		IsOff = missing(save, unitEnum, 1) ~= nil,

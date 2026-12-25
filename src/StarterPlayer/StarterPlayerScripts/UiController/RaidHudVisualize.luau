@@ -154,7 +154,7 @@ function RaidHudVisualize:_drawButtons()
 		}, SIDE_BUTTON, 19)
 		Ui.drawButton(next_, {
 			Text = "Next",
-			Color = COLORS.Orange,
+			Color = COLORS.Gold,
 			OnClick = function()
 				battle:Next()
 			end,

@@ -39,6 +39,19 @@
       }
     },
 
+    "Lighting": {
+      "$className": "Lighting",
+
+      "Tone": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": -0.2,
+          "Contrast": 0.08,
+          "TintColor": [1, 0.95, 0.86]
+        }
+      }
+    },
+
     "ServerStorage": {
       "$className": "ServerStorage",
 

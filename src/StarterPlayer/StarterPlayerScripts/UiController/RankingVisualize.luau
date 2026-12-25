@@ -66,7 +66,7 @@ function RankingVisualize:Start()
 	Ui.statButton(1, function()
 		return {
 			Amounts = { { Icon = "trophies", Text = Ui.number(self._PlayerDataController:Get("Trophies") or 0) } },
-			Color = Ui.COLORS.Frame,
+			Color = Ui.COLORS.Beige,
 			OnClick = function()
 				EventBus:Emit(Events.C2S_REQUEST_LEADERBOARD)
 				window.Toggle()

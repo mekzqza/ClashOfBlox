@@ -65,7 +65,7 @@ local function colorOf(unitEnum: number, skill: string?): Color3
 	elseif UnitConfig.IsHero(unitEnum) then
 		return Ui.COLORS.Gold
 	end
-	return if UnitConfig.SpellOf(unitEnum) then Ui.COLORS.Orange else Ui.COLORS.Aethers
+	return Ui.unitColor(unitEnum)
 end
 
 -- การ์ดที่เลือกอยู่ยกขึ้นและมีขอบทอง การ์ดที่วางหมดหรือใช้ไม่ได้แล้วเป็นสีเทา
