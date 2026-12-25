@@ -126,20 +126,31 @@ On the client, `PlayerDataController` holds a read-only copy and emits `LOCAL_DA
 
 ### UI in code
 
-`ReplicatedStorage/Utils/Ui.luau` (client only) draws windows, side-menu buttons and short messages without Studio templates. A window is one function that returns its rows; it is called again every second and on every data change:
+`ReplicatedStorage/Utils/Ui.luau` (client only) draws every screen, so they all look the same and all of it is in git. A window is one function that returns its rows. It is called again every second and on every data change, so it can simply read the current numbers:
 
 ```lua
-local window = Ui.window("Army", function()
-	return { { Text = "Goblin: 3", Buttons = { { Text = "Train", OnClick = train } } } }
+local window = Ui.window("Example", function()
+	return {
+		{
+			Picture = Ui.picture("Units", "Goblin", 1),
+			Title = "Goblin",
+			Buttons = { Ui.buy("Train", "Aethers", 5, train) },
+		},
+	}
 end)
-Ui.menuButton(1, "🛡️", "Army", window.Toggle)
+Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour are in the table MENU in Ui.luau
 ```
 
-Colours, the font and sizes are at the top of `Ui.luau`; change them there, not in a window. A row can have a `Picture`: a folder with models (`Assets.Units.Goblin`), or an emoji in `Icon` until the model exists.
+- The types at the top of `Ui.luau` say what a row, a button and a card can show. Colours, fonts and sizes are there too: change them there, not in a window.
+- An icon is a name from `Icons.luau`, like `Crystals` or `Time`. Behind the name is an image id or an emoji.
+- `Ui.buy` makes a button with a price, and shows it in red when there is too little. `WhyNot` turns any button grey and is the answer to a tap on it. `Sure` asks first, for things that cannot be undone.
+- Things that can be tapped have a dark outline and a thick bottom edge. Things that cannot be tapped have neither.
+- Sizes are written for a screen of 1000 x 480 (windows: 700 x 480) and scale with the real one. Give an icon a fixed size: Roblox measures emoji wrong.
+- What covers what is the `DisplayOrder`: menu and money 5, panels and raid screens 6, windows 20, messages 50. Only one window is open at a time.
+- When something changes that is not in the save, call `Ui.refreshSoon()`. It draws everything once, at the end of the frame.
+- The old screens from Studio are still in `StarterGui`, but no code uses them. `MainDisplayController` removes the copies that a player gets.
 
-The shop, the bars at the top, the raid cards and the label above a building are drawn in Studio (`StarterGui`), which is not in git. Code fills in their texts and says when they show; their colours and sizes belong in Studio. What covers what is the `DisplayOrder`: Studio screens 0, menu 5, bars 6, shop 10, windows 20, messages 50.
-
-The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved.
+The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved. `Targets` are the names of buttons and cards, so two of them that can be visible together need different names.
 
 ### Effects and sound
 

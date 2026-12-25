@@ -1,14 +1,14 @@
 # ClashOfBlox: what's done and what's next
 
-Updated 2026-12-24, checked against the code on `main`.
+Updated 2026-12-25, checked against the code on `main`.
 
 ## Short version
 
 - **All six phases are built and merged** (PR #33 to #59). Players can build, upgrade, train, raid, take revenge, join clans and fight clan wars.
-- **The first playtest is done.** Combat was fine, the interface wasn't, so the interface got a new look (PR #62).
+- **The first playtest is done.** Combat was fine, the interface wasn't, so every screen was drawn again. Nobody has played with the new screens yet.
 - **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
 - **New players are safe at first.** Until they've finished 3 raids, nobody can raid them, and they raid bases made by the computer (PR #64).
-- **Playing the full checklist is the next step.** 241 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
+- **Playing the full checklist is the next step.** 289 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it
@@ -26,7 +26,7 @@ Updated 2026-12-24, checked against the code on `main`.
 | Press F2 and type `setdata me Raids 3`, with both players. Train Goblins and raid again with the first | The other player's base, and now there are trophies to win |
 | Look at the player you raided | The raid log opens, with **Replay** and **Revenge** |
 | Press **Replay**, then **Revenge** | The same battle again, then a raid on the first player |
-| Click a building and upgrade it | A timer, then a slightly bigger building. A level 2 Nexus unlocks more in the shop |
+| Tap a building and upgrade it | A timer, then a slightly bigger building. A level 2 Nexus unlocks more in the shop |
 | Build a line of walls with the second player, raid them again with the first | Troops walk around it, or break through if the way around is long |
 | Make a clan with one player, join it with the other | Chat, members, **Ask for troops** and **Give** |
 | Make one clan each, start a war from both | Within half a minute, each clan can attack the other one |
@@ -46,7 +46,8 @@ Updated 2026-12-24, checked against the code on `main`.
 | Nicer models, if you like. Every building and troop has one now; a level without its own uses the one below it, slightly bigger | `Assets.Structure` and `Assets.Units`: a folder with the building's or troop's name, and models inside named `1`, `2`, ... for each level |
 | Animations. Until then troops hop and lunge in code | `AnimationId` in `UnitConfig.luau`. For the Goblin and the Barbarian, first turn off `Anchored` on every part except `HumanoidRootPart`, or nothing moves |
 | Your own sounds and music. Until then the game borrows sounds that come with Roblox | One line per sound in `Utils/Sounds.luau` |
-| Other colours or another font for the windows | `COLORS` and `FONT` at the top of `Utils/Ui.luau`. The shop is drawn in Studio |
+| Other colours or another font, for every screen at once | `COLORS` and `FONT` at the top of `Utils/Ui.luau` |
+| Your own icons. Until then many of them are emoji | One line per icon in `Utils/Icons.luau` |
 | **Sell Gems:** create 4 Developer Products on the Roblox website | Copy their ids into `GemShop.luau`. `Id = 0` means the button stays hidden |
 | **Maximum players = number of bases in your map** | The place's settings on the Roblox website. The server prints the right number when it runs out of bases |
 | **Pick the game's name before you publish** | "ClashOfBlox" is close to Clash of Clans. A name or art too close to another game can get yours taken down |
@@ -86,12 +87,13 @@ Updated 2026-12-24, checked against the code on `main`.
 | | #62 | A new look for the interface, and a shop that works |
 | | #63 | Bases made by the computer |
 | | #64 | Nobody can raid new players until they've finished 3 raids |
+| | | Every screen drawn in code: one look, cards with pictures in the shop and the army, icons instead of words, sized for phones |
 
 Two steps of the old plan aren't done, because they can only be done in Studio: real animations, and playing the whole checklist.
 
 ### How a raid works now
 
-1. You press the raid button. With no troops ready, the training window opens instead.
+1. You press the raid button. With no troops ready, the Army window opens instead.
 2. `RaidService` looks for a player with about as many trophies as you, who has no shield and isn't new. It sends you a frozen copy of their base and your ready troops. If it finds nobody, or you are new yourself, `ComputerBase.luau` makes a base as strong as your Nexus.
 3. You drop troops. The first one ends your own shield, unless you raid the computer. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
 4. `BattleService` refuses impossible drops, and `TroopService` uses up the real ones.

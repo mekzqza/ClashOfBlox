@@ -50,7 +50,7 @@ Some things take hours. Make the number smaller while you test, and change it ba
 
 ### The checklist
 
-Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 above). Short messages appear at the top of the screen and disappear after 3 seconds.
+Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 above). Short messages appear at the top of the screen, or at the bottom while a window is open, and disappear after 3 seconds.
 
 #### 1. Starting (1 player)
 
@@ -61,12 +61,12 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 2. Building (1 player)
 
-- [ ] **2.1 Buy.** Open the shop, pick the Arcane Turret, choose a free spot, confirm. → You pay 150 Crystals, one builder is busy, and after 10 seconds the turret is ready.
+- [ ] **2.1 Buy.** Open Shop > Defence, tap the Arcane Turret, choose a free spot, press the green button. → You pay 150 Crystals, one builder is busy, and after 10 seconds the turret is ready.
 - [ ] **2.2 Too expensive.** Spend your Crystals, then try to buy. → The price is red, and a click says "Not enough Crystals". You pay nothing.
 - [ ] **2.3 No room.** Confirm on top of another building. → "You can't build there". You pay nothing.
 - [ ] **2.4 Builders busy.** Start two jobs, then a third. → "All builders are busy".
-- [ ] **2.5 Limit.** Buy a second Arcane Turret with a level 1 Nexus. → "You need a level 2 Nexus first".
-- [ ] **2.6 Upgrade.** Click the Nexus and upgrade it for 1,000 Crystals. → After 2 minutes its label says "Level: 2", and the shop sells more.
+- [ ] **2.5 Limit.** Look at the Arcane Turret again with a level 1 Nexus. → The card is grey and says "Nexus 2". A tap says "You need a level 2 Nexus first".
+- [ ] **2.6 Upgrade.** Click the Nexus and upgrade it for 1,000 Crystals. → After 2 minutes its label says "Level 2", and the shop sells more.
 - [ ] **2.7 Finish now.** Click a building that is being upgraded, and press the "Finish now" button. → It's done at once, for 1 Gem per minute that was left.
 - [ ] **2.8 Move.** Hold a building, drag it, let go. → It stays there. On top of another building, it jumps back.
 - [ ] **2.9 Walls.** Buy a wall and confirm. → The next wall waits beside it in the same direction. Walls don't need a builder.
@@ -80,11 +80,11 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 4. Army (1 player)
 
-- [ ] **4.1 Train.** Open Army and press "5 Aethers" next to the Goblin. → After 2 seconds "Goblin: 1 ready", and the menu button says "Army 1/35".
-- [ ] **4.2 Army full.** Train 35 Goblins. → The train buttons turn grey.
-- [ ] **4.3 Locked.** Look at the Bomber. → "Needs Summon Altar level 2".
-- [ ] **4.4 Troop levels.** With a level 2 Nexus, build a Summon Altar, upgrade it to level 2, then upgrade the Goblin in "Troop levels". Try the Barbarian too. → The Goblin gets a timer. For the Barbarian: "Another troop is being upgraded".
-- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → First "Knight: ready", afterwards "Knight: rests for" about 5 minutes.
+- [ ] **4.1 Train.** Open Army and tap the Goblin. → First a small "+1", after 2 seconds "x1", and the menu button says "Army 1/35". The green "x5" trains five at once.
+- [ ] **4.2 Army full.** Train 35 Goblins. → The cards turn grey, and a tap says "Your army is full".
+- [ ] **4.3 Locked.** Look at the Bomber. → The card is grey and says "Altar 2". A tap says "You need a level 2 Summon Altar first".
+- [ ] **4.4 Troop levels.** With a level 2 Nexus, build a Summon Altar, upgrade it to level 2, then upgrade the Goblin in Army > Levels. Try the Barbarian too. → The Goblin gets a timer. For the Barbarian: "Another troop is being upgraded".
+- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → In Army > Troops the Knight is "ready" first, and "rests for" about 5 minutes afterwards.
 
 #### 5. Raiding (2 players)
 
@@ -92,23 +92,23 @@ Until a player has finished 3 raids, they only find bases made by the computer, 
 
 Alone you can do this too: you then raid bases made by the computer, which have no trophies to win or lose.
 
-- [ ] **5.1 No troops.** Press the raid button without troops. → The training window opens.
+- [ ] **5.1 No troops.** Press the raid button without troops. → The Army window opens.
 - [ ] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
 - [ ] **5.3 Win.** Drop 10 Goblins around the other player's base while it only has its first buildings. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
 - [ ] **5.4 Lose.** Drop your only Goblin close to a turret. → "Defeat" and "All troops defeated". You lose trophies if you had any.
-- [ ] **5.5 Give up.** Drop one troop and give up. → "You gave up". That troop is gone, the others are still yours.
+- [ ] **5.5 Give up.** Drop one troop and press "End battle". → It asks "Sure?" first. After the second press: "You ended the battle". That troop is gone, the others are still yours.
 - [ ] **5.6 Time's up.** Raid with a single Barbarian. → After 2 minutes "Time's up". You keep the stars you have.
 - [ ] **5.7 Too close.** Tap right next to a building. → "Drop troops further away from buildings and walls". No troop is used.
 - [ ] **5.8 Walls.** Raid a base with a short line of walls, then one with a closed ring around the Nexus (20 walls). → Troops walk around the short line and break through the ring. A Bomber opens three walls at once.
 - [ ] **5.9 Quit halfway.** 💾 Stop the game in the middle of a raid, play again. → The dropped troops are gone, and it counts as a defeat.
-- [ ] **5.10 Nobody to raid.** Raid when you're the only player. → A base made by the computer, like "Bandit Camp, level 1". You can steal from it, but your trophies stay the same.
+- [ ] **5.10 Nobody to raid.** Raid when you're the only player. → A base like "Bandit Camp", with "Level 1, made by the computer" below it. You can steal from it, but your trophies stay the same.
 - [ ] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
 - [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
 
 #### 6. Being raided (2 players)
 
 - [ ] **6.1 The log.** Let the other player raid you. → Your raid log opens with who it was, their stars, and what you lost.
-- [ ] **6.2 Shield.** Look at the top of the log. → After 3 stars: "Shield: nobody can raid you for 11h 59m". The other player can't find you.
+- [ ] **6.2 Shield.** Look at the top of the log. → After 3 stars: "Shield: 11h 59m". The same time is below your name on the home screen. The other player can't find you.
 - [ ] **6.3 Replay.** Press "Replay". → The same battle, with the same end.
 - [ ] **6.4 Revenge.** Press "Revenge" and drop a troop. → You raid them back. Your shield is gone, and the button turns grey.
 - [ ] **6.5 While you're away.** 💾 Leave, let someone raid you, come back. → The log opens and shows it. Test this one with friends (way 4).
@@ -121,7 +121,7 @@ Alone you can do this too: you then raid bases made by the computer, which have 
 - [ ] **7.4 Chat.** Press "Hello!". → The other player reads it.
 - [ ] **7.5 Give troops.** One player presses "Ask for troops", the other presses "Give". → The troops move over. They don't need space in the camp.
 - [ ] **7.6 Ranks.** The Leader opens Members and presses "Promote". → The member is an Elder now, and can kick members but not the Leader.
-- [ ] **7.7 The Leader leaves.** Press "Leave clan". → The other player is the Leader now.
+- [ ] **7.7 The Leader leaves.** Press "Leave clan", and again when it asks "Sure?". → The other player is the Leader now.
 
 You can do one clan action every 2 seconds. If you're faster, you read "One moment...".
 
@@ -130,14 +130,14 @@ You can do one clan action every 2 seconds. If you're faster, you read "One mome
 Make the war shorter before you start it (table above). Otherwise 8.3 takes 24 hours.
 
 - [ ] **8.1 Start.** Both leaders open War and press "Start a war". → Within half a minute both see the other clan's bases.
-- [ ] **8.2 Attack.** Press "Attack" and win. → "War attack: 3 stars for" your clan. No loot and no trophies, but the score goes up.
+- [ ] **8.2 Attack.** Press "Attack" and win. → 3 stars and "War attack for" your clan. No loot and no trophies, but the score goes up.
 - [ ] **8.3 The end.** Wait until the time is up. → "Your clan won!" The "Collect" button works once.
 
 #### 9. Gems (1 player)
 
-- [ ] **9.1 Fill a storage.** Open Gems and press a price. → The storage is full, for 1 Gem per 100.
+- [ ] **9.1 Fill a storage.** Press the green + at the top right and tap the Crystals. → The storage is full, for 1 Gem per 100.
 - [ ] **9.2 Shield.** Buy the shield for 100 Gems. → "Nobody can raid you now. Raiding someone removes the shield". A new player can't buy it and reads "You don't need a shield yet".
-- [ ] **9.3 Too few Gems.** Look at the shield with 50 Gems, after 3 raids. → The button is grey.
+- [ ] **9.3 Too few Gems.** Tap the shield with 50 Gems, after 3 raids. → The price is red, and you read "Not enough Gems".
 - [ ] **9.4 Buy Gems with Robux.** 💾 Put a product id in `GemShop.luau` and buy it. → You get the Gems once, and still have them when you come back.
 
 For 9.4, use your cheapest product first. Buying inside Studio is normally free, but no official page seems to promise it, and [one developer says they were charged](https://devforum.roblox.com/t/roblox-playtest-gamepass-subtracted-real-robux/4753185).
@@ -171,6 +171,20 @@ First get money (table above) and upgrade the Nexus to level 5. The computer's b
 - [ ] **12.9 Reward Chest.** Click it when an icon is above it. → You get the Gems, and green gems fly out.
 - [ ] **12.10 Phone.** Drop a full army with a few spells. → The game doesn't stutter.
 
+#### 13. The screens (1 player, then the same on a phone)
+
+The tests read every word on the screen, but they can't see. These need your eyes.
+
+- [ ] **13.1 Icons.** Look at every window. → Every icon is a picture. An empty square means that a line in `Icons.luau` needs another id or emoji.
+- [ ] **13.2 The corners.** Look at your base without a window. → Your name, level, trophies, free builders and shield at the top left, your money at the top right. Roblox's own buttons don't cover any of it.
+- [ ] **13.3 Chat.** Press Play. → Roblox's chat window is closed. The chat icon at the top still opens it.
+- [ ] **13.4 Buttons.** Hold a button down. → It sinks in a little, and comes up when you let go.
+- [ ] **13.5 Why not?** Tap things that are grey, or that have a red price. → You always read why it doesn't work.
+- [ ] **13.6 Red dots.** Look at the Shop button, then at the tabs. → The dots count what you can buy right now. When you buy something, they go down.
+- [ ] **13.7 Info.** Tap the small "i" on a card. → You read what it does, and nothing is bought.
+- [ ] **13.8 Stars.** Win a raid with 3 stars. → They pop up one after the other, each with a sound.
+- [ ] **13.9 Reset.** Press Esc and reset your character. → Nothing changes on the screen, and the old shop doesn't come back.
+
 ## Way 2: automatic tests
 
 They run the real server and the real screens, only without Studio:
@@ -192,6 +206,7 @@ lune run tests/Home.test.luau       # one file
 | 10 Phone | `Controls` |
 | 11 When things go wrong | `Raids`, `Saves`, `Monkey`, `Commands` |
 | 12 New buildings, troops and effects | `Army`, `Clans`, `CombatEffects`, `Effects`, `Home`, `Simulation` |
+| 13 The screens | `Home`, `Army`, `GemShop`, `Tutorial`, but only what they say |
 | All of it in one go | `Studio` |
 
 **Cheating** can only be tested this way, because normal buttons can't cheat. In a test, `me:forge(...)` sends any message a cheater could send, like "place a turret for free".
@@ -230,7 +245,7 @@ Run it with `lune run tests/MyFirst.test.luau`. Then change 100 to 150 and run i
 |---|---|
 | Given | `World.solo({ Gems = 5 })`, `me:give("Troops", World.army(10))` (10 Goblins), `world:rival(9, { ... })` (someone to raid) |
 | When | `me:press("Army")`, `me:pressRow("Goblin", "Upgrade")`, `me:place(...)`, `me:clickBuilding("n2")`, `me:search()`, `me:deploy(1, 5, 5)` (a Goblin at cell 5, 5), `world:step(60)` (a minute later) |
-| Then | `me:sees("text")` (on the screen), `me:data()` (the save), `testkit.eq(a, b)`, `world:check()` (no errors anywhere) |
+| Then | `me:sees("text")` (on the screen), `me:sees("Goblin", "x1")` (both on the same card, row or button), `me:data()` (the save), `testkit.eq(a, b)`, `world:check()` (no errors anywhere) |
 
 Lost? `print(table.concat(me:texts(), " | "))` prints everything on the player's screen. `tests/README.md` has more.
 
@@ -264,7 +279,7 @@ Then, in this order:
 
 These two turned up while this guide was written, and were left in for you. They only show a wrong number, so nothing is damaged.
 
-1. **"-0 trophies".** Raid someone when you have 0 trophies, drop one troop and give up. The result window says "-0 trophies". The number comes from `RaidConfig.Reward`. In Luau `-0 == 0` is true, but they print differently. What should the player read here?
-2. **Trophies you never had.** Let someone win against a player with 0 trophies. The raid log says "-30 trophies", but the player lost none. The log entry is made in `Mail.Raid` in `Mail.luau`. What did the save really lose?
+1. **"-0 trophies".** Raid someone when you have 0 trophies, drop one troop and end the battle. The result window says "-0" next to the trophy. The number comes from `RaidConfig.Reward`. In Luau `-0 == 0` is true, but they print differently. What should the player read here?
+2. **Trophies you never had.** Let someone win against a player with 0 trophies. The raid log says "-30" next to the trophy, but the player lost none. The log entry is made in `Mail.Raid` in `Mail.luau`. What did the save really lose?
 
 For each one: see it in the game, write the test, watch it fail, fix it, watch it pass.

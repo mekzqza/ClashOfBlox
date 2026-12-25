@@ -1274,11 +1274,23 @@ Client.read = function(_, element): string
 	return read(element)
 end
 
+-- แถวของการ์ดไม่นับเป็นหนึ่งแถว ไม่งั้นคำจากการ์ดคนละใบจะดูเหมือนอยู่ด้วยกัน
+-- (แถวถูกใช้ซ้ำ: การ์ดของแท็บก่อนอาจยังซ่อนอยู่ข้างใน)
+local function hasCards(row): boolean
+	for _, child in row:GetChildren() do
+		if child:IsA("GuiButton") and child.Visible and child:FindFirstChild("Strip", true) then
+			return true
+		end
+	end
+	return false
+end
+
 -- ทุกอย่างที่อ่านได้บนจอ: ทั้งแถว ทั้งปุ่ม และข้อความเดี่ยวๆ
 function Client:texts(): { string }
 	local list = {}
 	eachShown(self.gui, function(element)
-		if element:IsA("TextLabel") or element:IsA("GuiButton") or element.Name:match("^Row%d") then
+		local isRow = element.Name:match("^Row%d") and not hasCards(element)
+		if element:IsA("TextLabel") or element:IsA("GuiButton") or isRow then
 			local text = read(element)
 			if text ~= "" then
 				table.insert(list, text)
@@ -1288,7 +1300,7 @@ function Client:texts(): { string }
 	return list
 end
 
--- แถว ปุ่ม หรือข้อความแรกบนจอที่มีคำที่ถามครบทุกคำ; nil = ไม่เห็น
+-- แถว การ์ด ปุ่ม หรือข้อความแรกบนจอที่มีคำที่ถามครบทุกคำ; nil = ไม่เห็น
 function Client:sees(...: string): string?
 	for _, shown in self:texts() do
 		local hasAll = true
