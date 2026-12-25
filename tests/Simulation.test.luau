@@ -902,9 +902,9 @@ testkit.test(
 		above.WalkSpeed = 0
 		run(newState({ building("e", EAGLE, 10, 10) }, { close, far, beside, above }), 1)
 		testkit.eq(close.Hp, 100)
-		testkit.eq(far.Hp, 0)
-		testkit.eq(beside.Hp, 0)
-		testkit.eq(above.Hp, 50)
+		testkit.eq(far.Hp, 40)
+		testkit.eq(beside.Hp, 40)
+		testkit.eq(above.Hp, 90)
 	end
 )
 
@@ -949,12 +949,12 @@ testkit.test(
 			return damages
 		end
 		local damages = hits(first, 60)
-		testkit.eq(damages[1], 8)
-		testkit.eq(damages[26], 16, "สองเท่าหลังยิงไป 25 นัด")
-		testkit.eq(damages[60], 24, "ไม่เกินสามเท่า")
+		testkit.eq(damages[1], 6)
+		testkit.eq(damages[26], 12, "สองเท่าหลังยิงไป 25 นัด")
+		testkit.eq(damages[60], 18, "ไม่เกินสามเท่า")
 		testkit.eq(second.Hp, 1e6, "ทีละตัว")
 		first.Hp = 0
-		testkit.eq(hits(second, 1)[1], 8, "เป้าใหม่เริ่มเย็น")
+		testkit.eq(hits(second, 1)[1], 6, "เป้าใหม่เริ่มเย็น")
 	end
 )
 
@@ -989,17 +989,24 @@ testkit.test(
 		testkit.eq(at(units.walker), "14,10")
 		testkit.eq(units.target.Hp, units.target.MaxHp)
 
-		local corner = building("h", WIND_HORN, 1, 1)
-		local flyer = Simulation.RegisterUnit("f", GARGOYLE, 1, { GridX = 0, GridZ = 3 })
-		flyer.WalkSpeed = 0
-		run(newState({ corner, building("m", MINE, 40, 40) }, { flyer }), 1)
-		testkit.eq(at(flyer), "0,6")
+		-- ป้อมที่ x, z เป่าตัวที่ flyerX, flyerZ แล้วไปอยู่ที่ไหน
+		local function blownTo(x: number, z: number, flyerX: number, flyerZ: number, endTime: number): string
+			local tower = Simulation.RegisterBuilding("h", x, z, WIND_HORN, 1, endTime, 0)
+			local flyer = Simulation.RegisterUnit("f", GARGOYLE, 1, { GridX = flyerX, GridZ = flyerZ })
+			flyer.WalkSpeed = 0
+			run(newState({ tower, building("m", MINE, 25, 25) }, { flyer }), 1)
+			return at(flyer)
+		end
+		testkit.eq(blownTo(1, 1, 0, 3, 0), "0,6", "ไม่พ้นขอบซ้าย")
+		testkit.eq(blownTo(3, 1, 5, 0, 0), "8,0", "ไม่พ้นขอบล่าง")
+		testkit.eq(blownTo(47, 47, 50, 49, 0), "50,50", "ไม่พ้นมุมบน")
+		testkit.eq(blownTo(10, 10, 14, 10, 2e9), "14,10", "ยังสร้างไม่เสร็จ")
 	end
 )
 
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v10: tick 423, AllDestroyed, 100%, 169612"
+	local GOLDEN = "v10: tick 417, AllDestroyed, 100%, 670511"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}

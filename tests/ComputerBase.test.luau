@@ -112,4 +112,44 @@ testkit.test("raid แรกของบทเรียน: Goblin 15 ตัว�
 	end
 end)
 
+-- ป้อมใหม่ใน TownHallConfig มาอยู่ในฐานนี้เอง: ถ้าเติมจนแทบไม่มีใครชนะได้ เทสนี้ต้องฟ้อง
+testkit.test(
+	"Nexus 5: กองทัพเต็มค่ายที่วางเรียงกันง่ายๆ ทำลายได้ราวครึ่งฐานโดยเฉลี่ย",
+	function()
+		local GAMES, BARBARIAN, BOMBER, ARCHER, KNIGHT = 6, 2, 4, 5, 11
+		local space = BuildingConfig:GetBuildingData("HeroCamp", 5).ArmySpace
+		math.randomseed(5)
+		local total = 0
+		for _ = 1, GAMES do
+			local base = newComputerBase(5)
+			local state = Simulation.Load(base.PlayerBuildings, Army.Guards(base.PlayerBuildings, base.TroopLevels, 0))
+			local edge = {} -- ช่องที่ชิดฐานที่สุดเท่าที่วางได้ ทางด้านซ้าย
+			for z = 10, 40 do
+				for x = 0, LAST_CELL do
+					if not Simulation.CanDeploy(state, x + 1, z) then
+						table.insert(edge, { GridX = x, GridZ = z })
+						break
+					end
+				end
+			end
+			local deployments = {}
+			for index = 0, space do
+				table.insert(deployments, {
+					Tick = index,
+					UnitEnum = if index == 0
+						then KNIGHT
+						elseif index % 12 == 0 then BOMBER
+						elseif index < space * 0.4 then BARBARIAN
+						else ARCHER,
+					UnitLevel = 5,
+					Position = edge[index * 5 % #edge + 1],
+				})
+			end
+			state.TroopsLeft = #deployments
+			total += Simulation.runMathc(state, deployments, Simulation.MATCH_TICKS).DestroyedPercent
+		end
+		testkit.ok(total / GAMES >= 45, `{total / GAMES}%`)
+	end
+)
+
 process.exit(testkit.run())

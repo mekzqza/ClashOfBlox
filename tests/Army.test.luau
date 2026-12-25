@@ -269,11 +269,19 @@ end)
 test("Spell Forge: spells go there first, and only the rest takes space in the camp", function()
 	local me, world = player({
 		Aethers = 2000,
-		Troops = World.army(26),
+		Troops = World.army(34),
 		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 }, forge = { 8, 2, 42, 1, 0, 1 } },
 	})
 	me:press("Army", "Menu")
-	ok(me:sees("Army space: 26/35, spells: 0/5"))
+	train(me, "Goblin", 2)
+	ok(me:sees("Army space: 35/35, spells: 0/5"), "troops can't live in the forge")
+	world:step(5)
+	ok(me:sees("Army 35/35"), "the menu button does not promise room")
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Train" })
+	world:step(0.5)
+	eq(#me:data().Troops, 35)
+
+	me:give("Troops", World.army(26))
 	train(me, "Lightning")
 	ok(me:sees("Army space: 26/35, spells: 5/5"))
 	train(me, "Lightning")

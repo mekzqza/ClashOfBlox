@@ -85,7 +85,7 @@ local BOTTLE_TIME = 0.35 -- seconds the spell bottle falls before the circle ope
 local CHECK_TIME = 0.1 -- how often a spell looks for units in its circle
 local MAX_LOOT = 80 -- the most loot pieces on the map; when many troops attack, each hit drops fewer
 local MAX_PARTS = 600 -- when more parts than this are in use, new bursts are drawn with a third of their pieces
-local MAX_AURAS = 40 -- the most units one spell decorates, so big battles stay fast
+local MAX_AURAS = 40 -- the most units that all spells together decorate, so big battles stay fast
 local FAR_AWAY = CFrame.new(0, 10000, 0) -- up, because Roblox removes parts that are far below the map
 
 local PLASTIC, NEON = Enum.Material.SmoothPlastic, Enum.Material.Neon
@@ -1422,6 +1422,7 @@ end
 
 --[[ ================ area spells ================ ]]
 
+local aurasOnMap = 0
 type Aura = {
 	unit: Model,
 	parts: { BasePart },
@@ -1503,7 +1504,6 @@ function CombatEffects.castSpell(name: string, position: Vector3, options: Spell
 
 	--[[ ---- units in the circle ---- ]]
 	local auras: { [Instance]: Aura } = {}
-	local auraCount = 0
 
 	local function getUnits(): { Model }
 		local found = {}
@@ -1536,7 +1536,7 @@ function CombatEffects.castSpell(name: string, position: Vector3, options: Spell
 			entered = now,
 			last = pivot,
 		}
-		auraCount += 1
+		aurasOnMap += 1
 		if o.onEnter then
 			task.spawn(o.onEnter, unit)
 		end
@@ -1561,7 +1561,7 @@ function CombatEffects.castSpell(name: string, position: Vector3, options: Spell
 					if o.onEnter then
 						task.spawn(o.onEnter, unit)
 					end
-				elseif not aura and auraCount < MAX_AURAS then
+				elseif not aura and aurasOnMap < MAX_AURAS then
 					enter(unit, now)
 				end
 			end
@@ -1656,7 +1656,7 @@ function CombatEffects.castSpell(name: string, position: Vector3, options: Spell
 			if not drawAura(aura, now) then
 				giveParts(aura.parts)
 				auras[unit] = nil
-				auraCount -= 1
+				aurasOnMap -= 1
 			end
 		end
 
@@ -1739,6 +1739,7 @@ function CombatEffects.castSpell(name: string, position: Vector3, options: Spell
 		giveParts(parts)
 		for _, aura in auras do
 			giveParts(aura.parts)
+			aurasOnMap -= 1
 		end
 	end)
 
@@ -1819,6 +1820,7 @@ function CombatEffects.shootArrow(level: number, from: Vector3, target: Target, 
 		end
 		return false
 	end, function()
+		trail.Enabled = false -- it may still be flying, and the pool is far away
 		giveModel(template, model)
 	end)
 end

@@ -46,7 +46,9 @@ local function forgery(int, one): (string, any)
 			BuildingId = `n{int(1, 12)}`,
 			Action = one({ "Upgrade", "UpgradeAll", "FinishNow", "Clear" }),
 		},
-		C2S_PLAYER_CLICK_COLLECTOR = { CollectorType = one({ "CrystalCollector", "AetherCollector", "Nothing" }) },
+		C2S_PLAYER_CLICK_COLLECTOR = {
+			CollectorType = one({ "CrystalCollector", "AetherCollector", "GemCollector", "Nothing" }),
+		},
 		C2S_TROOP_ACTION = {
 			UnitEnum = int(0, 18),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),

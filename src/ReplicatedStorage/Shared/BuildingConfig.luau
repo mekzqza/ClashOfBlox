@@ -216,7 +216,7 @@ local Buildings: BuildingData = {
 			FireRange = 50, -- ทั้งสนาม
 			MinRange = 6,
 			SplashRadius = 2,
-			Damage = 100,
+			Damage = 60,
 			AttackCooldown = 80,
 			Look = "Mortar",
 			Description = "Hits groups anywhere, on the ground and in the air. Cannot hit troops close to it.",
@@ -234,7 +234,7 @@ local Buildings: BuildingData = {
 			MaxHp = 450,
 
 			FireRange = 6,
-			Damage = 8,
+			Damage = 6,
 			HeatUp = 4,
 			AttackCooldown = 2,
 			Look = "Beam",

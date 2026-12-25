@@ -269,7 +269,8 @@ function TroopTrainingVisualize:Start()
 	end)
 	local button = Ui.menuButton(1, "🛡️", function()
 		local buildings = self:_buildings()
-		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(buildings) + Army.SpellSpace(buildings)}`
+		-- ที่ว่างใน Spell Forge ไม่นับ: ทหารเข้าไปอยู่ไม่ได้
+		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(buildings) + Army.Space(self:_troops(), buildings).Spells}`
 	end, window.Toggle)
 	button.Name = "Army"
 

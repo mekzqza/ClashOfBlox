@@ -124,8 +124,8 @@ function BattleController:SetDependencies(locator)
 end
 
 function BattleController:GridCoordsToWorld(startX: number, startZ: number, sizeX: number, sizeZ: number): Vector3
-	local x = self._gridOriginX + startX * CONFIG.CELL_SIZE + sizeX * CONFIG.CELL_SIZE / 2
-	local z = self._gridOriginZ + startZ * CONFIG.CELL_SIZE + sizeZ * CONFIG.CELL_SIZE / 2
+	local x = (self._gridOriginX :: number) + startX * CONFIG.CELL_SIZE + sizeX * CONFIG.CELL_SIZE / 2
+	local z = (self._gridOriginZ :: number) + startZ * CONFIG.CELL_SIZE + sizeZ * CONFIG.CELL_SIZE / 2
 	return Vector3.new(x, self._gridSurfaceY, z)
 end
 
@@ -388,8 +388,9 @@ EventHandler[Simulation.EVENT.Building_Destroyed] = function(self, event: Simula
 		return
 	end
 	CombatEffects.collapse(model)
-	if not (self._raid.Target and self._raid.Target.War) then -- สงคราม: ไม่มีอะไรให้ขโมย
-		for _, resource in BaseStats.Holds(self._raid.Buildings[buildingId]) do
+	local target = self._raid.Target -- nil = ดูย้อนหลัง รู้แค่ว่าตึกแบบนี้เก็บอะไร
+	for _, resource in BaseStats.Holds(self._raid.Buildings[buildingId]) do
+		if not target or ((target.Loot[buildingId] or {})[resource] or 0) > 0 then
 			CombatEffects.loot(resource, model, { pieces = CONFIG.LOOT_PIECES })
 		end
 	end
@@ -499,6 +500,13 @@ end
 
 -- วาดสิ่งที่เกิดขึ้นใน tick ที่เพิ่งผ่านไป
 function BattleController:_drawTick(events: { Simulation.SimEvent })
+	-- ดูย้อนหลัง: runMathc วางทหารแล้วเดินไปหนึ่ง tick ต้องมีโมเดลก่อนวาดสิ่งที่เกิดกับตัวนั้นใน tick นี้
+	for _, unit in self._state.Units do
+		if unit.state ~= Simulation.UNIT_STATE.DIED and not self._unitModels[unit.UnitId] then
+			self:_createUnitModel(unit)
+		end
+	end
+
 	for _, event in events do
 		local handler = EventHandler[event.Type]
 		if handler then
@@ -542,11 +550,6 @@ function BattleController:_drawUnit(unit: Simulation.UnitState)
 		return
 	end
 	local unitId = unit.UnitId
-	-- ดูย้อนหลัง: runMathc เป็นคนวางทหาร โมเดลเพิ่งมาสร้างตรงนี้
-	if not self._unitModels[unitId] then
-		self:_createUnitModel(unit)
-	end
-
 	-- สลับอนิเมชันตาม state — สั่งทุก tick ได้ PlayAnimation กันการเล่นซ้ำให้เองแล้ว
 	-- (unit.state ใช้เลขชุดเดียวกับ key ใน UnitConfig.AnimationId)
 	local unitModel = self._unitModels[unitId]

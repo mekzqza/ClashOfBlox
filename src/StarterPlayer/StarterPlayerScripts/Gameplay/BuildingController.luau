@@ -41,6 +41,7 @@ local CONFIG = {
 	PREVIEW_ID = "fake_building_id_for_preview",
 	PREVIEW_LEVEL = 1,
 
+	COLLECT_SECONDS = 3, -- เหมืองที่เปลี่ยนไปหลังกดเก็บไม่เกินเท่านี้ = เราเก็บเอง ไม่ใช่โดนปล้น
 	CLEARED_COLOR = Color3.fromRGB(110, 90, 60),
 	ROW_COLOR = Color3.fromRGB(255, 200, 61), -- กรอบของกำแพงแถวที่เลือก
 }
@@ -68,6 +69,7 @@ function BuildingController.new()
 	self._session = nil :: Session?
 	self._row = {} :: { [string]: true } -- กำแพงแถวที่เลือกไว้: จับหลังไหนก็ไปทั้งแถว
 	self._lastWall = nil :: LastWall?
+	self._collectedAt = -math.huge -- กดเก็บของจากเหมืองครั้งล่าสุดเมื่อไหร่
 	self._moveIndicator = nil :: any
 	self._BuildingFolder = nil :: Folder? -- ตึกของเราทุกหลัง ถอดออกจากโลกทั้งโฟลเดอร์ตอน raid
 	self._PlayerFolder = nil
@@ -300,7 +302,10 @@ function BuildingController:_announce(buildingId: string, old: any, record: Base
 	elseif old.BuildingLevel < record[FIELD.BuildingLevel] then
 		CombatEffects.levelUp(self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
 		Sounds.play("Done")
-	elseif old.LastCollectedTime ~= record[FIELD.LastCollectedTime] then
+	elseif
+		old.LastCollectedTime ~= record[FIELD.LastCollectedTime]
+		and os.clock() - self._collectedAt < CONFIG.COLLECT_SECONDS
+	then
 		local mine = BaseStats.Mine(record, 0)
 		if mine then
 			CombatEffects.loot(mine.Resource, self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
@@ -642,6 +647,10 @@ function BuildingController:Start()
 		if not self._row[buildingId] then
 			self:SelectRow(nil)
 		end
+	end)
+
+	EventBus:On(Events.C2S_PLAYER_CLICK_COLLECTOR, function()
+		self._collectedAt = os.clock()
 	end)
 
 	EventBus:On(Events.LOCAL_MOVE_BUILDING, function(buildingId: string?)

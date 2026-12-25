@@ -15,7 +15,7 @@ local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, KNIGHT, GOLEM = 1, 2, 3, 7, 11, 15
 local LIGHTNING, HEALING, RAGE = 8, 9, 10
 local TURRET, MINE = 2, 10
 local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP, STORM_SPIRE, MAGE_TOWER = 3, 4, 7, 17, 18, 20, 21, 22
-local EMBER_SPIRE, WIND_HORN = 40, 41
+local VAULT, EMBER_SPIRE, WIND_HORN = 11, 40, 41
 local CELL = 4
 
 -- ออกไปเจอฐานนี้พร้อมกองทัพนี้
@@ -279,7 +279,11 @@ test(
 		for stars, base in
 			{
 				[0] = { mine = { 20, 20, MINE, 1, 0, 0 }, a = { 40, 40, MINE, 1, 0, 0 }, b = { 45, 45, MINE, 1, 0, 0 } },
-				[3] = { mine = { 20, 20, MINE, 1, 0, 0 }, turret = { 20, 24, TURRET, 1, 0, 0 } },
+				[3] = {
+					mine = { 20, 20, MINE, 1, 0, 0 },
+					turret = { 20, 24, TURRET, 1, 0, 0 },
+					emptyVault = { 24, 20, VAULT, 1, 0, 0 },
+				},
 			}
 		do
 			local me, world = raider(base, World.army(0, 12))
@@ -291,7 +295,7 @@ test(
 			end
 			eq(#arrivals, 12)
 			waitUntil(world, function()
-				return #falls == (if stars == 3 then 2 else 1)
+				return #falls == (if stars == 3 then 3 else 1)
 			end)
 			eq(#loot, 1, "only the mine has something to steal")
 			eq(loot[1][1], "Crystals")
@@ -305,6 +309,29 @@ test(
 			eq(#ghosts > 0, stars == 3, "the turret shot somebody")
 			world:check()
 		end
+	end
+)
+
+test(
+	"ดูย้อนหลัง: ทหารที่โดนตั้งแต่ tick แรกที่วาง เห็นทั้งระเบิดและตัวที่ตาย",
+	function()
+		local me, world = World.solo()
+		local battle = me:controller("BattleController")
+		local blasts, ghosts = me:watch("explode"), me:watch("defeat")
+		battle:_watch({
+			Buildings = { trap = { 20, 20, TRAP, 5, 0, 0 }, mine = { 40, 40, MINE, 1, 0, 0 } },
+			Guards = {},
+			Deployments = {
+				{ Tick = 5, UnitEnum = GOBLIN, UnitLevel = 1, Position = { GridX = 20, GridZ = 20 } },
+			},
+			EndTick = 30,
+			TroopCount = 1,
+		})
+		world:step(2)
+		eq(#blasts, 1)
+		eq(#ghosts, 1, "it dies once and does not come back")
+		eq(next(battle._unitModels), nil)
+		world:check()
 	end
 )
 
@@ -351,13 +378,14 @@ test(
 		near(beams[1][3].heatTime, 10, "as red as it is strong")
 		world:step(1)
 		eq(#beams, 1)
-		ok(unit.Hp < unit.MaxHp - 40, "it did shoot many times")
-		me:deploy(BARBARIAN, 13, 22)
+		ok(unit.Hp < unit.MaxHp - 20, "it did shoot many times")
 		waitUntil(world, function()
 			return unit.Hp <= 0
 		end)
 		world:step(0.2)
 		eq(where(), nil, "nobody there any more")
+		eq(next(me.battle._beams), nil, "the beam is off")
+		me:deploy(BARBARIAN, 13, 22)
 		waitUntil(world, function()
 			return #beams == 2
 		end)
@@ -989,6 +1017,16 @@ test(
 		eq(heard(me, "Collect"), 1)
 		eq(#loot, 1)
 		eq(loot[1][1], "Aethers")
+
+		-- โดนปล้น: ของในเหมืองลดลงเหมือนตอนเก็บ แต่ไม่ใช่เรื่องน่าฉลอง
+		world:step(5)
+		local robbed = table.clone(me:data().PlayerBuildings.n5)
+		robbed[6] += 2
+		me:give("PlayerBuildings.n5", robbed)
+		world:step(1)
+		eq(heard(me, "Collect"), 1)
+		eq(#loot, 1)
+
 		me:move("n5", 5, 9)
 		world:step(1)
 		eq(heard(me, "Place"), 2)
