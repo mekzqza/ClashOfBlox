@@ -54,8 +54,8 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 1. Starting (1 player)
 
-- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/5".
-- [ ] **1.2 Tutorial.** Do what the bar says until step 5 is done. → "Well done, you know the basics now!" The bar is gone, also next time.
+- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/7", and a hand points at the Crystal Mine. Tap the mine: you get 100 Crystals.
+- [ ] **1.2 Tutorial.** Do what the bar says until step 7 is done. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar is gone, also next time.
 - [ ] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
 - [ ] **1.4 Game full.** Start more players than your map has bases. → The last one reads "Every base here is taken. You get the next free one". When someone leaves, they get that base.
 

@@ -114,7 +114,7 @@ function PlayerDataService.new()
 				10,
 				1,
 				0,
-				0,
+				1, -- นานมาแล้ว: เหมืองแรกเต็มตั้งแต่เข้าเกม บทเรียนขั้นแรกคือเก็บมัน (TutorialVisualize)
 			},
 		},
 		BuildingCount = 4,

@@ -150,7 +150,7 @@ Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour
 - When something changes that is not in the save, call `Ui.refreshSoon()`. It draws everything once, at the end of the frame.
 - The old screens from Studio are still in `StarterGui`, but no code uses them. `MainDisplayController` removes the copies that a player gets.
 
-The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved. `Targets` are the names of buttons and cards, so two of them that can be visible together need different names.
+The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved. `Targets` are the names of buttons and cards, so two of them that can be visible together need different names. `Building` points at a building in the village instead, for example when the player can pay for its upgrade.
 
 ### Effects and sound
 
