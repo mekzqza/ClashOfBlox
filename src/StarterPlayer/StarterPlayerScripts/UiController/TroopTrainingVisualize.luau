@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
@@ -162,6 +163,7 @@ local function smallCards(save: any, count: Army.Counts, more: Army.Counts, isSp
 				Level = level,
 				Count = if has > 0 then `x{has}` else nil,
 				Badge = if training > 0 then `+{training}` else nil,
+				Icon = ItemConfig.WornBy(save.Items or {}, unitType).Any,
 				IsOff = has == 0,
 				OnClick = function()
 					UnitPage.Open(unitEnum)

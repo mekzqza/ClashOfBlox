@@ -469,6 +469,38 @@ test("a hero's items: the slots on the card open them, and only a weapon and an 
 	world:check()
 end)
 
+test("a troop's item: one for all of them, shown on the card in the army; spells have none", function()
+	local me, world = player(1, {
+		Troops = World.army(3, 2, 0, 0, 0, 0, 0, 1),
+		Items = { LuckyClover = { Level = 1 }, LeatherBoots = { Level = 2, On = "Goblin" } },
+		PlayerBuildings = { n1 = { 18, 24, 7, 1, 0, 0 }, altar = { 2, 2, 6, 3, 0, 1 }, forge = { 8, 2, 42, 1, 0, 1 } },
+	})
+	me:press("Army", "Menu")
+	ok(me:sees("x3 Level 1 LeatherBoots"), table.concat(me:texts(), " | "))
+	me:press("My Barbarian")
+	me:press("Barbarian Any")
+	ok(me:sees("Lucky Clover, level 1 Charm."), "a troop can use every kind")
+	ok(me:sees("every Barbarian gets the bonus"))
+	me:press("Equip")
+	world:step(0.5)
+	eq(me:data().Items.LuckyClover.On, "Barbarian")
+	me:press("LeatherBoots")
+	ok(me:sees("Leather Boots, level 2 Boots. Your Goblins use it."))
+	ok(me:sees("Speed 2 > 2.5"), table.concat(me:texts(), " | "))
+	me:press("Equip")
+	world:step(0.5)
+	eq(me:data().Items.LeatherBoots.On, "Barbarian")
+	eq(me:data().Items.LuckyClover.On, nil, "one item for each kind of troop")
+	me:press("Back")
+	ok(me:sees("x2 Level 1 LeatherBoots"), "now on the Barbarians")
+	eq(me:sees("x3 Level 1 LeatherBoots"), nil)
+
+	me:press("My Lightning")
+	eq(me.gui:FindFirstChild("Lightning Any", true), nil)
+	ok(me:sees("Space 5"))
+	world:check()
+end)
+
 test("the slots on the Commander's card: what goes on the raid, what is empty, what comes later", function()
 	local me, world = player(3, {
 		TroopLevels = { Commander = { Level = 3, DoneAt = 0 } },

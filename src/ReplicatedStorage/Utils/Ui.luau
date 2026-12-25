@@ -51,6 +51,7 @@ export type Card = {
 	Count: string?, -- มุมซ้ายบน
 	Level: number?,
 	Badge: string?, -- มุมขวาล่างของรูป เช่น จำนวนที่กำลังฝึก
+	Icon: string?, -- มุมขวาบน เช่น ไอเทมที่ใส่อยู่
 	Info: string?, -- ปุ่ม i บอกข้อความนี้
 	Amounts: { Amount }?, -- แถบล่าง เช่น ราคา
 	Button: Button?, -- ปุ่มเล็กข้างแถบล่าง
@@ -710,6 +711,7 @@ type CardView = {
 	SetLevel: (level: number?) -> (),
 	Star: TextLabel,
 	Badge: TextLabel,
+	Corner: TextLabel,
 	Info: TextButton,
 	Title: TextLabel,
 	Strip: Frame,
@@ -755,6 +757,11 @@ local function createCard(parent: Instance): CardView
 		TextSize = 14,
 	})
 	Ui.round(badge, 7)
+	local corner = Ui.icon(photo.Frame, "", 24, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 1),
+		ZIndex = 2,
+	})
 	local info = Ui.new("TextButton", face, {
 		Name = "Info",
 		AnchorPoint = Vector2.new(1, 0),
@@ -783,6 +790,7 @@ local function createCard(parent: Instance): CardView
 		SetLevel = setLevel,
 		Star = star,
 		Badge = badge,
+		Corner = corner,
 		Info = info,
 		Title = title,
 		Strip = strip,
@@ -861,6 +869,8 @@ local function drawCard(view: CardView, card: Card)
 	view.Badge.Visible = card.Badge ~= nil
 	view.Badge.Text = card.Badge or ""
 	view.Badge.Size = UDim2.fromOffset(Ui.measure(view.Badge.Text, 14).X + 12, 20)
+	view.Corner.Visible = card.Icon ~= nil
+	Ui.setIcon(view.Corner, card.Icon or "")
 	view.Info.Visible = card.Info ~= nil
 	view.Title.Text = card.Title
 	view.Title.TextSize = Ui.fittingSize(card.Title, 15, size.X - 12)
