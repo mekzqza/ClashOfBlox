@@ -252,6 +252,29 @@ test("the raid button in the army window starts a raid", function()
 	world:check()
 end)
 
+test("the buttons on the Hero Camp and the Summon Altar open the army window", function()
+	local me, world = player({
+		Troops = World.army(5),
+		TroopLevels = { Commander = { Level = 2, DoneAt = 0 } },
+		PlayerBuildings = { camp = { 18, 24, 7, 2, 0, 0 }, altar = { 2, 2, 6, 3, 0, 1 } },
+	})
+	me:clickBuilding("camp")
+	me:press("Heroes")
+	eq(me:window().Name, "Your Army")
+	ok(me:sees("Commander", "Camp 3", "Lock"))
+	me:press("Big Commander")
+	ok(me:sees("Not here yet Hero Camp level 3"), "a locked hero opens where that is explained")
+	ok(me:sees("1 > 2 skills in a raid"), table.concat(me:texts(), " | "))
+	ok(me:sees("10m 20s > 13m 30s of rest"), table.concat(me:texts(), " | "))
+	me:press("Close", "Your Army")
+
+	me:clickBuilding("altar")
+	me:press("Train", "BuildingPanel")
+	eq(me:window().Name, "Your Army")
+	ok(me:sees("Army space: 5/42"))
+	world:check()
+end)
+
 test("training continues while offline", function()
 	local me, world, server = player(ALTAR)
 	me:press("Army", "Menu")

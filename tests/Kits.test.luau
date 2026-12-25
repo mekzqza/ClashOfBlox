@@ -366,6 +366,7 @@ test("rolling on the screen: the chances, the winner, and why it does not work",
 	me:give("PlayerBuildings", { n1 = { 18, 24, 7, 2, 0, 0 } })
 	me:give("Orbs", 9)
 	openPage()
+	me:press("Skills", "Your Army")
 	me:press("Roll")
 	world:step(1)
 	ok(me:sees("You need Hero Camp level 3 first"))

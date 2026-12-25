@@ -136,6 +136,16 @@ local function statRows(save: any, unitEnum: number): { Ui.Row }
 	return rows
 end
 
+-- แม่ทัพ level สูงขึ้น = พกสกิลได้มากขึ้นด้วย
+local function withSkills(unitEnum: number, level: number, data: any): any
+	if unitEnum ~= COMMANDER or not data then
+		return data
+	end
+	local copy = table.clone(data)
+	copy.Skills = SkillConfig.Slots(level)
+	return copy
+end
+
 function UnitPage.UpgradeRow(save: any, unitEnum: number, text: string?): Ui.Row
 	local level = levelOf(save, unitEnum)
 	local unitType = GameEnum:GetUnitTypeById(unitEnum)
@@ -144,8 +154,8 @@ function UnitPage.UpgradeRow(save: any, unitEnum: number, text: string?): Ui.Row
 		Picture = Ui.picture("Units", unitType, level),
 		Text = text,
 		Level = level,
-		Now = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level),
-		Next = Army.LevelData(unitEnum, level + 1, save.PlayerBuildings or {}),
+		Now = withSkills(unitEnum, level, UnitConfig:GetUnitLevelDataByEnum(unitEnum, level)),
+		Next = withSkills(unitEnum, level + 1, Army.LevelData(unitEnum, level + 1, save.PlayerBuildings or {})),
 		DoneAt = Army.UpgradeDoneAt(save.TroopLevels or {}, unitEnum, workspace:GetServerTimeNow()),
 		Resource = Army.RESOURCE,
 		Needs = missing(save, unitEnum, level + 1),
@@ -405,11 +415,12 @@ local function bigCard(save: any, unitEnum: number): Ui.Card
 	}
 end
 
--- การ์ดของฮีโร่ในหน้ากองทัพ: แตะแล้วเปิดหน้าของมัน; ใบที่กำลังพักเปิดตรงที่เร่งได้
+-- การ์ดของฮีโร่ในหน้ากองทัพ: แตะแล้วเปิดหน้าของมัน; ยังไม่พร้อม = เปิดตรงที่บอกว่าต้องทำอะไร
 function UnitPage.HeroCard(save: any, unitEnum: number): Ui.Card
 	local card = bigCard(save, unitEnum)
 	card.OnClick = function()
-		UnitPage.Open(unitEnum, if restOf(save, unitEnum) > 0 then TAB.INFO else nil)
+		local isReady = restOf(save, unitEnum) == 0 and not missing(save, unitEnum, 1)
+		UnitPage.Open(unitEnum, if isReady then nil else TAB.INFO)
 	end
 	return card
 end

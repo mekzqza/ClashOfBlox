@@ -12,6 +12,8 @@ local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local FIELD = BaseStats.FIELD
 local WIDTH = 510 -- พอดีระหว่างปุ่ม Army กับปุ่ม Shop
+-- ตึกของกองทัพมีปุ่มเปิดหน้าต่างกองทัพ (TroopTrainingVisualize)
+local ARMY_BUTTONS: { [string]: string } = { SummonAltar = "Train", SpellForge = "Train", HeroCamp = "Heroes" }
 
 local BuildingPanelVisualize = {}
 BuildingPanelVisualize.__index = BuildingPanelVisualize
@@ -79,8 +81,18 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 		OnFinishNow = ask(buildingId, "FinishNow"),
 	})
 
+	local buttons: { Ui.Button } = row.Buttons or {}
+	local armyButton = ARMY_BUTTONS[buildingType]
+	if armyButton then
+		table.insert(buttons, 1, {
+			Text = armyButton,
+			Color = Ui.COLORS.Blue,
+			OnClick = function()
+				EventBus:Emit(Events.LOCAL_TOGGLE_UI, armyButton)
+			end,
+		})
+	end
 	if category == "Wall" then
-		local buttons: { Ui.Button } = row.Buttons or {}
 		if #BaseStats.WallRow(buildings, buildingId) > 1 then
 			table.insert(buttons, 1, {
 				Text = "Move row",
@@ -94,8 +106,8 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 		if upgrade and upgrade.Text == "Upgrade" and not upgrade.WhyNot then
 			table.insert(buttons, { Text = "Upgrade all", OnClick = ask(buildingId, "UpgradeAll") })
 		end
-		row.Buttons = buttons
 	end
+	row.Buttons = buttons
 	return row
 end
 

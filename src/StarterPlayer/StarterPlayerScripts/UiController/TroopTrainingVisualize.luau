@@ -274,10 +274,14 @@ function TroopTrainingVisualize:Start()
 		window.Toggle()
 	end)
 
-	-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าต่างนี้แทน
-	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
-		if targetWindow == "Test_Raid" and self:_readySpace() == 0 then
+	-- ปุ่มบนแถบของตึก (BuildingPanelVisualize) → หน้าที่เปิด
+	local tabs: { [any]: string } = { Heroes = TAB.ARMY, Train = TAB.TRAIN }
+	EventBus:On(Events.LOCAL_TOGGLE_UI, function(target)
+		-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าต่างนี้แทน
+		local isEmptyRaid = target == "Test_Raid" and self:_readySpace() == 0
+		if isEmptyRaid or tabs[target] then
 			prepare()
+			self._tab = tabs[target] or self._tab
 			window.Open()
 		end
 	end)
