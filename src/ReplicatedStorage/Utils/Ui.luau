@@ -37,11 +37,14 @@ export type Button = {
 	Sure: string?, -- ทำแล้วย้อนไม่ได้: ถามคำถามนี้ก่อน กดซ้ำถึงจะทำ
 	OnClick: () -> (),
 }
--- โมเดลใน Folder (ดู Ui.picture) หรือไอคอน
-export type Picture = { Folder: Instance?, Name: string?, Level: number?, Icon: string? }
+-- โมเดลใน Folder (ดู Ui.picture) หรือไอคอน; IsBody = รูปคนเต็มตัว ในกรอบสูงตัดข้างออกได้
+export type Picture = { Folder: Instance?, Name: string?, Level: number?, Icon: string?, IsBody: boolean? }
+-- ช่องใส่ของบนการ์ดใหญ่; ไม่มี Icon = ว่าง
+export type Slot = { Name: string, Icon: string?, OnClick: () -> () }
 export type Bar = { Part: number, Text: string, Color: Color3? }
 export type Card = {
 	Name: string, -- ชื่อ Instance: บทเรียน (TutorialVisualize) หาการ์ดจากชื่อนี้
+	Shape: ("Small" | "Tall")?, -- Small = มีแต่รูปกับตัวเลข ไม่มีชื่อ, Tall = รูปเต็มใบ มี Slots ได้
 	Title: string,
 	Picture: Picture,
 	Color: Color3,
@@ -51,6 +54,7 @@ export type Card = {
 	Info: string?, -- ปุ่ม i บอกข้อความนี้
 	Amounts: { Amount }?, -- แถบล่าง เช่น ราคา
 	Button: Button?, -- ปุ่มเล็กข้างแถบล่าง
+	Slots: { Slot }?,
 	IsOff: boolean?, -- ยังใช้ไม่ได้: สีเทา
 	WhyNot: string?, -- กดการ์ดแล้วบอกเหตุผลนี้ ไม่เรียก OnClick
 	OnClick: () -> (),
@@ -71,7 +75,10 @@ export type Row = {
 	Buttons: { Button }?,
 	Input: { Placeholder: string, Button: string, OnSubmit: (text: string) -> () }?,
 	Cards: { Card }?,
+	Well: string?, -- การ์ดอยู่ในกรอบสีเข้ม; ไม่มีการ์ดเลย = เห็นข้อความนี้แทน
+	Columns: { Column }?, -- วางข้างกันจนเต็มหน้าต่าง แต่ละคอลัมน์เลื่อนของตัวเอง
 }
+export type Column = { Width: number, Rows: { Row } }
 export type Window = {
 	Open: () -> (),
 	Close: () -> (),
@@ -88,6 +95,7 @@ local COLORS = {
 	Body = Color3.fromRGB(226, 228, 250),
 	Row = Color3.new(1, 1, 1),
 	Edge = Color3.fromRGB(198, 201, 238),
+	Well = Color3.fromRGB(186, 190, 232), -- กรอบรอบการ์ดเล็ก
 	Mine = Color3.fromRGB(255, 240, 196), -- แถวของตัวเองในรายชื่อ
 	Won = Color3.fromRGB(220, 246, 210),
 	Lost = Color3.fromRGB(255, 226, 224),
@@ -108,17 +116,22 @@ local COLORS = {
 local FONT = Enum.Font.FredokaOne -- ชื่อ ตัวเลข ปุ่ม
 local TEXT_FONT = Enum.Font.BuilderSansBold -- ประโยค
 local HUD_DESIGN = Vector2.new(1000, 480) -- ขนาดจอที่ออกแบบไว้ จอจริงย่อขยายตามเอง
-local WINDOW_DESIGN = Vector2.new(700, 480)
-
 local WINDOW_SIZE = Vector2.new(660, 440)
+local WINDOW_MARGIN = Vector2.new(40, 40) -- ที่ว่างรอบหน้าต่างบนจอที่ออกแบบไว้
 local HEADER = 38
 local TAB_HEIGHT = 34
 local FRAME = 8 -- ความหนากรอบหน้าต่าง
 local PAD = 10
 local GAP = 10
-local ROW_WIDTH = WINDOW_SIZE.X - 2 * (FRAME + PAD) - 8 -- 8 = ที่ของแถบเลื่อน
-local CARD_SIZE = Vector2.new(115, 150)
+local SCROLL_BAR = 8
+local CARD_SIZES: { [string]: Vector2 } = {
+	Normal = Vector2.new(115, 150),
+	Small = Vector2.new(76, 80),
+	Tall = Vector2.new(128, 286),
+}
+local SLOT = 44
 local PICTURE_SIZE, SMALL_PICTURE = 60, 40
+local WELL_PAD = 7
 local STAR_SIZE = 72
 local MIN_TEXT_WIDTH = 210 -- ปุ่มเหลือที่ให้ข้อความน้อยกว่านี้ = ปุ่มลงไปอยู่ใต้ข้อความ
 local LIP = 4 -- ขอบล่างของปุ่ม และระยะที่ปุ่มยุบตอนกด
@@ -137,9 +150,15 @@ local GLOSS = ColorSequence.new({
 
 local Ui = {}
 Ui.COLORS = COLORS
+Ui.refresh = nil :: any -- ตัวจริงอยู่ท้ายไฟล์
 
 -- เงินที่มีตอนนี้ (มาจากเซฟ ดูท้ายไฟล์)
-Ui.money = { Crystals = 0, Aethers = 0, Gems = 0 } :: { [string]: number }
+Ui.money = { Crystals = 0, Aethers = 0, Gems = 0, Orbs = 0 } :: { [string]: number }
+
+-- ที่ของแถวในหน้าต่างกว้างเท่านี้: ผลรวมของคอลัมน์กับช่องว่างระหว่างกันต้องไม่เกินนี้
+function Ui.rowWidth(windowWidth: number): number
+	return windowWidth - 2 * (FRAME + PAD) - SCROLL_BAR
+end
 
 -- ── ชิ้นพื้นฐาน ──────────────────────────────────────────────────
 function Ui.new(class: string, parent: Instance?, properties: { [string]: any }): any
@@ -445,7 +464,10 @@ function Ui.picture(kind: "Units" | "Structure", name: string, level: number): P
 	local unitData = if kind == "Units" then UnitConfig:GetUnitData(name) else nil
 	if unitData and unitData.IsPlayer then
 		local userId = Players.LocalPlayer.UserId
-		return { Icon = if userId > 0 then `rbxthumb://type=Avatar&id={userId}&w=420&h=420` else "Robot" }
+		return {
+			Icon = if userId > 0 then `rbxthumb://type=Avatar&id={userId}&w=420&h=420` else "Robot",
+			IsBody = true,
+		}
 	end
 	local folder = ReplicatedStorage:WaitForChild("Assets"):WaitForChild(kind)
 	return { Folder = folder:FindFirstChild(name), Name = name, Level = math.max(1, level) }
@@ -462,8 +484,8 @@ function Ui.face(userId: number): Picture
 	return { Icon = if userId > 0 then `rbxthumb://type=AvatarHeadShot&id={userId}&w=150&h=150` else "Robot" }
 end
 
--- ถ่ายรูปโมเดลลงใน ViewportFrame ให้เต็มกรอบพอดี
-function Ui.photograph(viewPort: ViewportFrame, model: Model)
+-- ถ่ายรูปโมเดลลงใน ViewportFrame ให้เต็มกรอบพอดี; aspect = ความกว้างต่อความสูงของกรอบ (กว้างกว่าสูง = 1)
+function Ui.photograph(viewPort: ViewportFrame, model: Model, aspect: number)
 	viewPort:ClearAllChildren()
 	model.Parent = viewPort
 
@@ -486,7 +508,7 @@ function Ui.photograph(viewPort: ViewportFrame, model: Model)
 	for corner = 0, 7 do
 		local side = Vector3.new(corner % 2 - 0.5, corner // 2 % 2 - 0.5, corner // 4 - 0.5)
 		local seen = rotation:VectorToObjectSpace(boundsCF:VectorToWorldSpace(side * boundsSize))
-		distance = math.max(distance, math.max(math.abs(seen.X), math.abs(seen.Y)) / slope + seen.Z)
+		distance = math.max(distance, math.max(math.abs(seen.X) / aspect, math.abs(seen.Y)) / slope + seen.Z)
 	end
 	local offset = rotation:VectorToWorldSpace(Vector3.new(0, 0, distance))
 
@@ -521,15 +543,21 @@ end
 function Ui.setPhoto(photo: Photo, picture: Picture)
 	photo.Icon.Visible = picture.Icon ~= nil
 	photo.View.Visible = picture.Icon == nil
+	local size = photo.Frame.Size
+	local aspect = math.min(1, size.X.Offset / size.Y.Offset)
 	if picture.Icon then
-		photo.Icon.TextSize = math.floor(photo.Frame.Size.Y.Offset * 0.58) -- TextScaled วัดอีโมจิผิด
+		local isBody = picture.IsBody == true and picture.Icon:sub(1, 3) == "rbx"
+		local image = photo.Icon:FindFirstChildOfClass("ImageLabel") :: ImageLabel
+		image.ScaleType = if isBody then Enum.ScaleType.Crop else Enum.ScaleType.Fit
+		photo.Icon.Size = if isBody then UDim2.fromScale(1, 1) else UDim2.fromScale(0.72, 0.72)
+		photo.Icon.TextSize = math.floor(size.Y.Offset * aspect * 0.58) -- TextScaled วัดอีโมจิผิด
 		Ui.setIcon(photo.Icon, picture.Icon)
 		return
 	end
 	local name, level = picture.Name or "", picture.Level or 1
-	if photo.Of ~= `{name}/{level}` then
-		photo.Of = `{name}/{level}`
-		Ui.photograph(photo.View, Placeholder.forLevel(picture.Folder, name, level, Vector3.one * 4))
+	if photo.Of ~= `{name}/{level}/{aspect}` then
+		photo.Of = `{name}/{level}/{aspect}`
+		Ui.photograph(photo.View, Placeholder.forLevel(picture.Folder, name, level, Vector3.one * 4), aspect)
 	end
 end
 
@@ -680,24 +708,48 @@ type CardView = {
 	Strip: Frame,
 	Line: Line,
 	Extra: ButtonView?,
+	Slots: { SlotView },
 	Data: Card,
 }
+type SlotView = { Button: TextButton, Icon: TextLabel, Data: Slot }
+
+local function createSlot(parent: Instance, slot: Slot): SlotView
+	local button, face = Ui.button(parent, COLORS.Crystals, 9, { Size = UDim2.fromOffset(SLOT, SLOT), ZIndex = 3 })
+	local view: SlotView = {
+		Button = button,
+		Icon = Ui.icon(face, "", 34, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+		}),
+		Data = slot,
+	}
+	button.Activated:Connect(function()
+		view.Data.OnClick()
+	end)
+	return view
+end
 
 local function createCard(parent: Instance): CardView
-	local button, face = Ui.button(parent, COLORS.Blue, 12, { Size = UDim2.fromOffset(CARD_SIZE.X, CARD_SIZE.Y) })
-	local photo = Ui.photo(face, { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, 82) })
-	local count = Ui.label(face, {
+	local button, face = Ui.button(parent, COLORS.Blue, 12, {})
+	local photo = Ui.photo(face, { Position = UDim2.fromOffset(6, 6) })
+	local count = Ui.label(photo.Frame, {
 		Name = "Count",
-		Position = UDim2.fromOffset(11, 9),
+		ZIndex = 2,
+		Position = UDim2.fromOffset(5, 3),
 		Size = UDim2.fromOffset(60, 18),
 		TextSize = 18,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 2)
-	local setLevel = Ui.levelStar(face, 28, { Position = UDim2.fromOffset(7, 60) })
-	local badge = Ui.label(face, {
+	local setLevel = Ui.levelStar(photo.Frame, 28, {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 1, 1, 0),
+		ZIndex = 2,
+	})
+	local badge = Ui.label(photo.Frame, {
 		Name = "Badge",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -9, 0, 85),
+		Position = UDim2.new(1, -3, 1, -3),
+		ZIndex = 2,
 		BackgroundTransparency = 0,
 		BackgroundColor3 = COLORS.Ink,
 		TextSize = 14,
@@ -719,9 +771,8 @@ local function createCard(parent: Instance): CardView
 		BackgroundTransparency = 1,
 		Image = Icons.Info,
 	})
-	local title =
-		Ui.label(face, { Name = "Title", Position = UDim2.fromOffset(4, 92), Size = UDim2.new(1, -8, 0, 16) }, 1.5)
-	local strip = Ui.new("Frame", face, { Name = "Strip", Position = UDim2.fromOffset(6, 112), BorderSizePixel = 0 })
+	local title = Ui.label(face, { Name = "Title", Size = UDim2.new(1, -8, 0, 16), ZIndex = 2 }, 1.5)
+	local strip = Ui.new("Frame", face, { Name = "Strip", BorderSizePixel = 0, ZIndex = 2 })
 	Ui.round(strip, 8)
 
 	local view: CardView = {
@@ -735,6 +786,7 @@ local function createCard(parent: Instance): CardView
 		Title = title,
 		Strip = strip,
 		Line = Ui.line(strip, 1.5),
+		Slots = {},
 		Data = nil :: any,
 	}
 	button.Activated:Connect(function()
@@ -750,12 +802,49 @@ local function createCard(parent: Instance): CardView
 	return view
 end
 
+-- ช่องใส่ของแถวละสองช่อง ที่ก้นการ์ด; คืนที่ว่างที่เหลือข้างบน
+local function drawSlots(view: CardView, slots: { Slot }, width: number, bottom: number): number
+	local lines = math.ceil(#slots / 2)
+	for index, slot in slots do
+		view.Slots[index] = view.Slots[index] or createSlot(view.Face, slot)
+		local slotView = view.Slots[index]
+		slotView.Data = slot
+		slotView.Button.Visible = true
+		slotView.Button.Name = slot.Name
+		Ui.setIcon(slotView.Icon, slot.Icon or "+")
+		Ui.paint(slotView.Button, if slot.Icon then COLORS.Crystals else COLORS.Off)
+		local side = if (index - 1) % 2 == 0 then -1 else 1
+		slotView.Button.Position = UDim2.fromOffset(
+			width / 2 + side * (SLOT / 2 + 3) - SLOT / 2,
+			bottom - (lines - (index - 1) // 2) * (SLOT + 5) + 5
+		)
+	end
+	for index = #slots + 1, #view.Slots do
+		view.Slots[index].Button.Visible = false
+	end
+	return bottom - lines * (SLOT + 5)
+end
+
 local function drawCard(view: CardView, card: Card)
 	view.Data = card
 	local color = if card.IsOff then COLORS.Off else card.Color
+	local size = CARD_SIZES[card.Shape or "Normal"]
+	local isTall, isSmall = card.Shape == "Tall", card.Shape == "Small"
 	view.Button.Visible = true
 	view.Button.Name = card.Name
+	view.Button.Size = UDim2.fromOffset(size.X, size.Y)
 	Ui.paint(view.Button, color)
+
+	-- จากล่างขึ้นบน: ช่องใส่ของ แถบราคา ชื่อ แล้วรูปได้ที่ที่เหลือ (Tall กับ Small: รูปอยู่ข้างหลังทุกอย่าง)
+	local bottom = size.Y - LIP - 6
+	local slotTop = drawSlots(view, card.Slots or {}, size.X, bottom)
+	local stripTop = if isTall and not card.Amounts then slotTop else slotTop - 28
+	local titleTop = stripTop - 20
+	local photoSize = Vector2.new(size.X - 12, (if isTall or isSmall then bottom else titleTop - 4) - 6)
+	view.Photo.Frame.Size = UDim2.fromOffset(photoSize.X, photoSize.Y)
+	view.Strip.Position = UDim2.fromOffset(6, stripTop)
+	view.Title.Position = UDim2.fromOffset(4, titleTop)
+	view.Title.Visible = not isSmall
 	Ui.setPhoto(view.Photo, card.Picture)
 	view.Photo.Frame.BackgroundColor3 = color:Lerp(COLORS.White, 0.72)
 	view.Photo.View.ImageColor3 = if card.IsOff then COLORS.Off else COLORS.White
@@ -766,9 +855,9 @@ local function drawCard(view: CardView, card: Card)
 	view.Badge.Size = UDim2.fromOffset(Ui.measure(view.Badge.Text, 14).X + 12, 20)
 	view.Info.Visible = card.Info ~= nil
 	view.Title.Text = card.Title
-	view.Title.TextSize = Ui.fittingSize(card.Title, 15, CARD_SIZE.X - 12)
+	view.Title.TextSize = Ui.fittingSize(card.Title, 15, size.X - 12)
 
-	local width = CARD_SIZE.X - 12
+	local width = size.X - 12
 	local extra, button = view.Extra, card.Button
 	if button and not extra then
 		extra = Ui.createButton(view.Face)
@@ -778,10 +867,10 @@ local function drawCard(view: CardView, card: Card)
 		extra.Button.Visible = button ~= nil
 	end
 	if extra and button then
-		local size = Vector2.new(Ui.measure(button.Text or "", 14).X + 16, 28)
-		Ui.drawButton(extra, button, size, 14)
-		extra.Button.Position = UDim2.fromOffset(6 + width - size.X, 112)
-		width -= size.X + 4
+		local buttonSize = Vector2.new(Ui.measure(button.Text or "", 14).X + 16, 28)
+		Ui.drawButton(extra, button, buttonSize, 14)
+		extra.Button.Position = UDim2.fromOffset(6 + width - buttonSize.X, stripTop)
+		width -= buttonSize.X + 4
 	end
 	view.Strip.Visible = card.Amounts ~= nil
 	view.Strip.BackgroundColor3 = color:Lerp(COLORS.Ink, 0.6)
@@ -834,6 +923,7 @@ type RowView = {
 	Line: Line,
 	Buttons: { ButtonView },
 	Cards: { CardView },
+	Columns: { { List: ScrollingFrame, Views: { RowView } } },
 	Stars: { Frame: Frame, Set: (count: number) -> () }?,
 	Photo: Photo?,
 	Meter: Meter?,
@@ -857,8 +947,40 @@ local function createRow(parent: Instance, index: number): RowView
 		Line = Ui.line(frame),
 		Buttons = {},
 		Cards = {},
+		Columns = {},
 		Row = {},
 	}
+end
+
+local function createList(parent: Instance): ScrollingFrame
+	local list: ScrollingFrame = Ui.new("ScrollingFrame", parent, {
+		Name = "List",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(),
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = COLORS.Frame,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	})
+	-- เส้นขอบของแถวอยู่นอกแถว ไม่เผื่อที่ไว้จะโดนตัด
+	Ui.new("UIPadding", list, { PaddingLeft = UDim.new(0, 3), PaddingTop = UDim.new(0, 3) })
+	return list
+end
+
+-- แถวกว้าง width ที่สูงรวมกัน content อยู่ที่ x, y และเห็นได้สูงสุด room; คืนความสูงที่เห็น
+local function placeList(
+	list: ScrollingFrame,
+	x: number,
+	y: number,
+	width: number,
+	content: number,
+	room: number
+): number
+	local height = math.min(room, content + 6)
+	list.Position = UDim2.fromOffset(x - 3, y - 3)
+	list.Size = UDim2.fromOffset(width + SCROLL_BAR + 4, height)
+	list.CanvasSize = UDim2.fromOffset(0, content + 3)
+	return height
 end
 
 local function submit(view: RowView)
@@ -892,22 +1014,25 @@ local function createInput(view: RowView): TextBox
 	return box
 end
 
--- คืนความสูงของทุกการ์ดรวมกัน
-local function drawCards(view: RowView, cards: { Card }): number
-	local perRow = (ROW_WIDTH + GAP) // (CARD_SIZE.X + GAP)
-	local left = (ROW_WIDTH + GAP - math.min(perRow, #cards) * (CARD_SIZE.X + GAP)) / 2
+-- คืนความสูงของทุกการ์ดรวมกัน; ในกรอบเข้ม (isWell) เรียงจากซ้าย นอกนั้นอยู่กลางแถว
+local function drawCards(view: RowView, cards: { Card }, width: number, isWell: boolean): number
+	local size = if #cards > 0 then CARD_SIZES[cards[1].Shape or "Normal"] else CARD_SIZES.Small
+	local gap, inset = if isWell then 6 else GAP, if isWell then WELL_PAD else 0
+	local perRow = (width - 2 * inset + gap) // (size.X + gap)
+	local left = if isWell then inset else (width + gap - math.min(perRow, #cards) * (size.X + gap)) / 2
 	for index, card in cards do
 		view.Cards[index] = view.Cards[index] or createCard(view.Frame)
 		drawCard(view.Cards[index], card)
 		local column, line = (index - 1) % perRow, (index - 1) // perRow
 		view.Cards[index].Button.Position =
-			UDim2.fromOffset(left + column * (CARD_SIZE.X + GAP), line * (CARD_SIZE.Y + GAP))
+			UDim2.fromOffset(left + column * (size.X + gap), inset + line * (size.Y + gap))
 	end
 	for index = #cards + 1, #view.Cards do
 		view.Cards[index].Button.Visible = false
 		view.Cards[index].Button.Name = "Unused" -- บทเรียนหาการ์ดจากชื่อ ต้องเหลือใบที่เห็นใบเดียว
 	end
-	return math.max(0, math.ceil(#cards / perRow) * (CARD_SIZE.Y + GAP) - GAP)
+	local lines = math.max(math.ceil(#cards / perRow), if isWell then 1 else 0)
+	return math.max(0, lines * (size.Y + gap) - gap + 2 * inset)
 end
 
 -- แถวที่มีแต่ปุ่ม: เรียงไปทางขวา ล้นแล้วขึ้นบรรทัดใหม่; ปุ่มเดียว = กลางแถว
@@ -985,8 +1110,27 @@ local function drawWords(view: RowView, row: Row, width: number): { Block }
 	return blocks
 end
 
+local drawRows: (views: { RowView }, parent: Instance, rows: { Row }, width: number, room: number) -> number
+
+local function drawColumns(view: RowView, columns: { Column }, height: number)
+	local x = 0
+	for index, column in columns do
+		view.Columns[index] = view.Columns[index] or { List = createList(view.Frame), Views = {} }
+		local columnView = view.Columns[index]
+		local content = drawRows(columnView.Views, columnView.List, column.Rows, column.Width, height - 6)
+		columnView.List.Visible = true
+		columnView.List.Name = `Column{index}`
+		placeList(columnView.List, x, 0, column.Width, content - GAP, height)
+		x += column.Width + GAP
+	end
+	for index = #columns + 1, #view.Columns do
+		view.Columns[index].List.Visible = false
+	end
+end
+
 -- ใช้ Instance เดิมซ้ำเสมอ: ถ้าสร้างปุ่มใหม่ทุกวินาที คนที่กำลังกดอยู่พอดีจะกดไม่ติด; คืนความสูง
-local function drawRow(view: RowView, row: Row, width: number): number
+-- room = ที่ที่เหลือในหน้าต่าง: ความสูงของแถวที่มี Columns
+local function drawRow(view: RowView, row: Row, width: number, room: number): number
 	view.Row = row
 	view.Frame.Visible = true
 
@@ -1013,8 +1157,9 @@ local function drawRow(view: RowView, row: Row, width: number): number
 
 	local hasWords = row.Title ~= nil or row.Text ~= nil or row.Amounts ~= nil
 	local isBox = not row.IsTitle and (hasWords or input ~= nil)
-	view.Frame.BackgroundTransparency = if isBox then 0 else 1
-	view.Frame.BackgroundColor3 = row.Color or COLORS.Row
+	local isWell = row.Well ~= nil
+	view.Frame.BackgroundTransparency = if isBox or isWell then 0 else 1
+	view.Frame.BackgroundColor3 = row.Color or (if isWell then COLORS.Well else COLORS.Row)
 	view.Edge.Enabled = isBox
 
 	local picture, photo = row.Picture, view.Photo
@@ -1054,10 +1199,18 @@ local function drawRow(view: RowView, row: Row, width: number): number
 	local isStacked = #buttons > 0 and inner - total < MIN_TEXT_WIDTH
 	local wordWidth = if isStacked then inner else inner - total - (if total > 0 then 4 else 0)
 	local blocks = drawWords(view, row, wordWidth)
-	local cards = drawCards(view, row.Cards or {})
+	local cards = drawCards(view, row.Cards or {}, width, isWell)
+	drawColumns(view, row.Columns or {}, room)
 	if not hasWords and not input and not row.Bar then
-		local height = cards + drawButtons(view, buttons, width)
+		local height = if row.Columns then room else cards + drawButtons(view, buttons, width)
 		view.Frame.Size = UDim2.fromOffset(width, height)
+		if row.Well and #(row.Cards or {}) == 0 then
+			view.Text.Visible = true
+			view.Text.Text = row.Well
+			view.Text.TextXAlignment = Enum.TextXAlignment.Center
+			view.Text.Position = UDim2.fromOffset(PAD, 0)
+			view.Text.Size = UDim2.fromOffset(width - 2 * PAD, height)
+		end
 		return height
 	end
 
@@ -1095,11 +1248,11 @@ local function drawRow(view: RowView, row: Row, width: number): number
 end
 
 -- คืนความสูงรวมช่องว่างท้ายแถวสุดท้าย
-local function drawRows(views: { RowView }, parent: Instance, rows: { Row }): number
+function drawRows(views: { RowView }, parent: Instance, rows: { Row }, width: number, room: number): number
 	local y = 0
 	for index, row in rows do
 		views[index] = views[index] or createRow(parent, index)
-		local height = drawRow(views[index], row, ROW_WIDTH)
+		local height = drawRow(views[index], row, width, room - y)
 		views[index].Frame.Position = UDim2.fromOffset(0, y)
 		y += height + GAP
 	end
@@ -1166,9 +1319,9 @@ local function createPlaque(parent: Instance): (text: string) -> ()
 end
 
 type TabView = { Button: TextButton, Data: Tab }
-local function drawTabs(views: { TabView }, parent: Instance, tabs: { Tab })
-	local width = math.min(130, (WINDOW_SIZE.X - 40 + 6) / math.max(1, #tabs) - 6)
-	local x = (WINDOW_SIZE.X - #tabs * (width + 6) + 6) / 2
+local function drawTabs(views: { TabView }, parent: Instance, tabs: { Tab }, windowWidth: number)
+	local width = math.min(windowWidth / 5, (windowWidth - 40 + 6) / math.max(1, #tabs) - 6)
+	local x = (windowWidth - #tabs * (width + 6) + 6) / 2
 	for index, tab in tabs do
 		local view = views[index]
 		if not view then
@@ -1202,8 +1355,10 @@ local function drawTabs(views: { TabView }, parent: Instance, tabs: { Tab })
 end
 
 -- getTitle = ชื่อบนป้าย ถ้าเปลี่ยนไปเรื่อยๆ ได้
-function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string)?): Window
-	local canvas = Ui.screen(name, 20, true, WINDOW_DESIGN)
+function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string)?, width: number?): Window
+	local windowSize = Vector2.new(width or WINDOW_SIZE.X, WINDOW_SIZE.Y)
+	local rowWidth = Ui.rowWidth(windowSize.X)
+	local canvas = Ui.screen(name, 20, true, windowSize + WINDOW_MARGIN)
 	Ui.setShown(canvas, false)
 	local dim = Ui.new("TextButton", canvas, {
 		Name = "Dim",
@@ -1242,17 +1397,7 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 		Position = UDim2.fromOffset(PAD, PAD),
 		BackgroundTransparency = 1,
 	})
-	local list: ScrollingFrame = Ui.new("ScrollingFrame", body, {
-		Name = "List",
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		CanvasSize = UDim2.new(),
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = COLORS.Frame,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-	})
-	-- เส้นขอบของแถวอยู่นอกแถว ไม่เผื่อที่ไว้จะโดนตัด
-	Ui.new("UIPadding", list, { PaddingLeft = UDim.new(0, 3), PaddingTop = UDim.new(0, 3) })
+	local list = createList(body)
 	local close, closeFace = Ui.button(frame, COLORS.Red, 12, {
 		Name = "Close",
 		AnchorPoint = Vector2.new(1, 0),
@@ -1275,7 +1420,7 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 			end
 		end
 		setTitle(if getTitle then getTitle() else name)
-		drawTabs(tabViews, frame, tabs)
+		drawTabs(tabViews, frame, tabs, windowSize.X)
 		for _, tab in tabs do
 			if tab.IsOpen and tab.Text ~= openTab then
 				openTab = tab.Text
@@ -1289,20 +1434,17 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 		Ui.drawLine(gems, { amount("Gems") }, 15, COLORS.White)
 
 		local header = HEADER + (if #tabs > 0 then TAB_HEIGHT else 0)
-		local top = PAD + drawRows(fixedViews, fixed, kept)
-		local content = drawRows(views, list, scrolled) + 3
-		local room = WINDOW_SIZE.Y - header - FRAME - top
-		local height = math.min(room, content + 3)
-		fixed.Size = UDim2.fromOffset(ROW_WIDTH, top)
-		list.Position = UDim2.fromOffset(PAD - 3, top - 3)
-		list.Size = UDim2.fromOffset(ROW_WIDTH + 12, height)
-		list.CanvasSize = UDim2.fromOffset(0, content)
+		local top = PAD + drawRows(fixedViews, fixed, kept, rowWidth, 0)
+		local room = windowSize.Y - header - FRAME - top
+		local content = drawRows(views, list, scrolled, rowWidth, room - 6)
+		local height = placeList(list, PAD, top, rowWidth, content, room)
+		fixed.Size = UDim2.fromOffset(rowWidth, top)
 		body.Position = UDim2.fromOffset(FRAME, header)
 		body.Size = UDim2.new(1, -2 * FRAME, 1, -header - FRAME)
 		local total = header + top + height + FRAME
-		frame.Size = UDim2.fromOffset(WINDOW_SIZE.X, total)
+		frame.Size = UDim2.fromOffset(windowSize.X, total)
 		-- มีแท็บ = ขอบบนอยู่ที่เดิม เปลี่ยนหน้าแล้วแท็บไม่หนีนิ้ว
-		frame.Position = UDim2.new(0.5, 0, 0.5, 9 + (if #tabs > 0 then (total - WINDOW_SIZE.Y) / 2 else 0))
+		frame.Position = UDim2.new(0.5, 0, 0.5, 9 + (if #tabs > 0 then (total - windowSize.Y) / 2 else 0))
 	end
 	function window.IsOpen(): boolean
 		return openWindow == window
@@ -1360,7 +1502,7 @@ function Ui.panel(name: string, width: number, getRow: () -> Row?): Frame
 		local row = getRow()
 		Ui.setShown(canvas, row ~= nil)
 		if row then
-			drawRow(view, row, width)
+			drawRow(view, row, width, 0)
 		end
 	end)
 	return view.Frame
