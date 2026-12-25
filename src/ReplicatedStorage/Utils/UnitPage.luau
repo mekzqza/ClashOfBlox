@@ -19,7 +19,7 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
-local TAB = { SKILLS = "Skills", UPGRADE = "Upgrade" }
+local TAB = { SKILLS = "Skills", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
 local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
 local BETTER = Ui.COLORS.Green:Lerp(Ui.COLORS.Ink, 0.3) -- ตัวเลขที่ไอเทมทำให้ดีขึ้น
@@ -44,12 +44,12 @@ local openTab = ""
 local pickedSkill = COMMANDER_SKILLS[1]
 
 local function tabsOf(unitEnum: number): { string }
-	return if UnitConfig.IsHero(unitEnum) then { TAB.SKILLS, TAB.UPGRADE } else { TAB.UPGRADE }
+	return if UnitConfig.IsHero(unitEnum) then { TAB.SKILLS, TAB.INFO } else { TAB.INFO }
 end
 
-function UnitPage.Open(unitEnum: number)
+function UnitPage.Open(unitEnum: number, tab: string?)
 	open = unitEnum
-	openTab = tabsOf(unitEnum)[1]
+	openTab = tab or tabsOf(unitEnum)[1]
 	Ui.refresh()
 end
 
@@ -180,11 +180,15 @@ local function troopRow(save: any, unitEnum: number): Ui.Row
 	}
 end
 
+-- วินาทีที่ฮีโร่ต้องพักต่อ; 0 = พร้อม
+local function restOf(save: any, unitEnum: number): number
+	local readyAt = (save.HeroReadyAt or {})[GameEnum:GetUnitTypeById(unitEnum)] or 0
+	return math.max(0, readyAt - workspace:GetServerTimeNow())
+end
+
 -- ฮีโร่พร้อมไหม; กำลังพัก = จ่าย Gems ให้พร้อมเลยได้
 local function heroRow(save: any, unitEnum: number): Ui.Row
-	local needed = missing(save, unitEnum, 1)
-	local left: number = ((save.HeroReadyAt or {})[GameEnum:GetUnitTypeById(unitEnum)] or 0)
-		- workspace:GetServerTimeNow()
+	local needed, left = missing(save, unitEnum, 1), restOf(save, unitEnum)
 	if needed then
 		return { Title = "Not here yet", Amounts = { { Icon = "Lock", Text = needed } } }
 	elseif left > 0 then
@@ -376,6 +380,16 @@ end)
 local function bigCard(save: any, unitEnum: number): Ui.Card
 	local unitType = GameEnum:GetUnitTypeById(unitEnum)
 	local level = levelOf(save, unitEnum)
+	-- เวทมนตร์และทหารมีหลายตัว ไม่มีสถานะ
+	local status: Ui.Amount? = nil
+	if UnitConfig.IsHero(unitEnum) then
+		local _, camp = Army.Needs(unitEnum, 1)
+		local left = restOf(save, unitEnum)
+		status = if missing(save, unitEnum, 1)
+			then { Icon = "Lock", Text = `Camp {camp}` }
+			elseif left > 0 then { Icon = "Time", Text = Ui.time(left) }
+			else { Icon = "Raid", Text = "Ready" }
+	end
 	return {
 		Name = `Big {unitType}`,
 		Shape = "Tall",
@@ -383,10 +397,21 @@ local function bigCard(save: any, unitEnum: number): Ui.Card
 		Picture = Ui.picture("Units", unitType, level),
 		Color = Ui.COLORS.Aethers,
 		Level = level,
+		Amounts = if status then { status } else nil,
+		IsOff = missing(save, unitEnum, 1) ~= nil,
 		OnClick = function()
 			Ui.toast(dataOf(unitEnum).Description)
 		end,
 	}
+end
+
+-- การ์ดของฮีโร่ในหน้ากองทัพ: แตะแล้วเปิดหน้าของมัน; ใบที่กำลังพักเปิดตรงที่เร่งได้
+function UnitPage.HeroCard(save: any, unitEnum: number): Ui.Card
+	local card = bigCard(save, unitEnum)
+	card.OnClick = function()
+		UnitPage.Open(unitEnum, if restOf(save, unitEnum) > 0 then TAB.INFO else nil)
+	end
+	return card
 end
 
 -- nil = ไม่ได้เปิดหน้านี้

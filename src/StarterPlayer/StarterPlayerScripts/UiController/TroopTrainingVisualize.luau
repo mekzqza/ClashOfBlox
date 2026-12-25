@@ -145,36 +145,6 @@ end
 
 -- ── ทุกอย่างที่มีอยู่ตอนนี้ ──────────────────────────────────────
 
-function TroopTrainingVisualize:_heroRow(unitEnum: number): Ui.Row
-	local readyAt = (self:_save().HeroReadyAt or {} :: any)[GameEnum:GetUnitTypeById(unitEnum)] or 0
-	local left: number = readyAt - workspace:GetServerTimeNow()
-	local missing = UnitPage.Missing(self:_save(), unitEnum, 1)
-	local status: Ui.Amount = { Icon = "Raid", Text = "ready" }
-	local buttons: { Ui.Button } = {}
-	if missing then
-		status = { Icon = "Lock", Text = `Needs {missing}` }
-	elseif left > 0 then
-		status = { Icon = "Time", Text = `rests for {Ui.time(left)}` }
-		table.insert(
-			buttons,
-			Ui.buy("Ready now", "Gems", BaseStats.FinishPrice(left), UnitPage.Ask(unitEnum, "Recover"))
-		)
-	end
-	table.insert(buttons, {
-		Text = "Skills",
-		OnClick = function()
-			UnitPage.Open(unitEnum)
-		end,
-	})
-	return {
-		Picture = self:_picture(unitEnum),
-		Title = nameOf(unitEnum),
-		Text = describe(unitEnum),
-		Amounts = { status },
-		Buttons = buttons,
-	}
-end
-
 -- การ์ดเล็กของที่มีอยู่ (count) และกำลังฝึก (more); isSpell = เอาแต่เวทมนตร์ หรือเอาแต่ทหาร
 local function smallCards(save: any, count: Army.Counts, more: Army.Counts, isSpell: boolean?): { Ui.Card }
 	local cards: { Ui.Card } = {}
@@ -207,14 +177,23 @@ local function header(title: string, amounts: { Ui.Amount }): Ui.Row
 end
 
 function TroopTrainingVisualize:_armyRows(): { Ui.Row }
-	local heroes: { Ui.Row } = {}
+	local save, buildings = self:_save(), self:_buildings()
+	local heroes: { Ui.Card } = {}
 	for _, unitEnum in UnitConfig.ALL do
 		if UnitConfig.IsHero(unitEnum) then
-			table.insert(heroes, self:_heroRow(unitEnum))
+			local isPlayer = (UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum)) :: any).IsPlayer
+			table.insert(heroes, if isPlayer then 1 else #heroes + 1, UnitPage.HeroCard(save, unitEnum))
 		end
 	end
+	local raid: Ui.Button = {
+		Text = "Raid",
+		Color = Ui.COLORS.Orange,
+		OnClick = function()
+			Ui.closeWindow()
+			EventBus:Emit(Events.LOCAL_TOGGLE_UI, "Test_Raid")
+		end,
+	}
 
-	local save, buildings = self:_save(), self:_buildings()
 	local used, spellSpace = Army.Space(self:_troops(), buildings), Army.SpellSpace(buildings)
 	local counts = Army.Count(self:_troops(), workspace:GetServerTimeNow())
 	local camp: { Ui.Amount } = { { Icon = "Space", Text = `{used.Camp}/{BaseStats.ArmySpace(buildings)}` } }
@@ -235,7 +214,8 @@ function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 		table.insert(troops, header("From your clan", { { Icon = "Clan", Text = `{used.Gifts}` } }))
 		table.insert(troops, { Cards = smallCards(save, counts.Gifts, {}), Well = "" })
 	end
-	return { { Columns = { { Width = HEROES_WIDTH, Rows = heroes }, { Width = TROOPS_WIDTH, Rows = troops } } } }
+	local left: { Ui.Row } = { { Cards = heroes }, { Buttons = { raid } } }
+	return { { Columns = { { Width = HEROES_WIDTH, Rows = left }, { Width = TROOPS_WIDTH, Rows = troops } } } }
 end
 
 -- ── หน้าต่าง ─────────────────────────────────────────────────────

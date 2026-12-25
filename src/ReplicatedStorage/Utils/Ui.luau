@@ -1043,11 +1043,15 @@ local function drawCards(view: RowView, cards: { Card }, width: number, isWell: 
 	return math.max(0, lines * (size.Y + gap) - gap + 2 * inset)
 end
 
--- แถวที่มีแต่ปุ่ม: เรียงไปทางขวา ล้นแล้วขึ้นบรรทัดใหม่; ปุ่มเดียว = กลางแถว
+-- แถวที่มีแต่ปุ่ม: เรียงไปทางขวา ล้นแล้วขึ้นบรรทัดใหม่; ปุ่มเดียว = ปุ่มกว้างกลางแถว
 local function drawButtons(view: RowView, buttons: { Button }, width: number): number
 	local x, y, height = 0, 0, 0
 	for index, data in buttons do
-		local size = Ui.drawButton(view.Buttons[index], data)
+		local size = buttonSize(data)
+		if #buttons == 1 then
+			size = Vector2.new(math.max(size.X, math.min(width, 170)), size.Y)
+		end
+		Ui.drawButton(view.Buttons[index], data, size)
 		if x > 0 and x + size.X > width then
 			x, y = 0, y + height + 8
 		end
