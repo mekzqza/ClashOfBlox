@@ -678,23 +678,25 @@ local function nextCell(state: State, unit: UnitState, target: BuildingState): (
 	return nxt, if nxt then state.Occupied[Pathfinding.key(nxt.GridX, nxt.GridZ)] else nil
 end
 
-local function damageBuilding(state: State, building: BuildingState, damage: number, stateEvents: { SimEvent })
+-- true = พัง: ผู้เรียกต้อง updateMap แต่ครั้งเดียวหลังตีครบทุกหลัง (อุกกาบาตลูกเดียวพังกำแพงได้หลายสิบชิ้น)
+local function damageBuilding(building: BuildingState, damage: number, stateEvents: { SimEvent }): boolean
 	if building.Hp <= 0 or building.Category == "Trap" then
-		return
+		return false
 	end
 	building.Hp = math.max(0, building.Hp - damage)
-	if building.Hp <= 0 then
-		table.insert(stateEvents, {
-			Type = Simulation.EVENT.Building_Destroyed,
-			BuildingId = building.BuildingId,
-		})
-		updateMap(state) -- ทหารตัวถัดไปใน tick นี้เห็นทางใหม่ทันที
+	if building.Hp > 0 then
+		return false
 	end
+	table.insert(stateEvents, {
+		Type = Simulation.EVENT.Building_Destroyed,
+		BuildingId = building.BuildingId,
+	})
+	return true
 end
 
-local function hit(state: State, unit: UnitState, building: BuildingState, stateEvents: { SimEvent })
+local function hit(unit: UnitState, building: BuildingState, stateEvents: { SimEvent }): boolean
 	local damage = unit.Damage * (if building.Category == unit.Prefers then unit.PreferredDamage else 1)
-	damageBuilding(state, building, damage * (100 + unit.Boost) // 100, stateEvents)
+	return damageBuilding(building, damage * (100 + unit.Boost) // 100, stateEvents)
 end
 
 -- เวทมนตร์ทำงานก่อนทหารขยับ
@@ -705,6 +707,7 @@ local function stepSpells(state: State, stateEvents: { SimEvent })
 	for _, building in state.Buildings do
 		building.IsFrozen = false
 	end
+	local isMapOld = false
 	for _, spell in state.Spells do
 		if spell.Duration <= 0 then
 			continue
@@ -715,7 +718,7 @@ local function stepSpells(state: State, stateEvents: { SimEvent })
 			for _, building in state.Buildings do
 				if distanceSqToBuilding(spell.Position, building) <= reach then
 					building.IsFrozen = building.IsFrozen or spell.Freeze
-					damageBuilding(state, building, spell.Damage, stateEvents)
+					isMapOld = damageBuilding(building, spell.Damage, stateEvents) or isMapOld
 				end
 			end
 		end
@@ -728,6 +731,9 @@ local function stepSpells(state: State, stateEvents: { SimEvent })
 				end
 			end
 		end
+	end
+	if isMapOld then
+		updateMap(state)
 	end
 end
 
@@ -753,15 +759,19 @@ local function attack(state: State, unit: UnitState, target: BuildingState, stat
 	if not strikes(unit, target.BuildingId, stateEvents) then
 		return
 	end
+	local isMapOld = false
 	if unit.SplashRadius > 0 then
 		local center = nearestPoint(unit.Position, target)
 		for _, building in state.Buildings do
 			if distanceSqToBuilding(center, building) <= unit.SplashRadius * unit.SplashRadius then
-				hit(state, unit, building, stateEvents)
+				isMapOld = hit(unit, building, stateEvents) or isMapOld
 			end
 		end
 	else
-		hit(state, unit, target, stateEvents)
+		isMapOld = hit(unit, target, stateEvents)
+	end
+	if isMapOld then
+		updateMap(state) -- ทหารตัวถัดไปใน tick นี้เห็นทางใหม่ทันที
 	end
 	if unit.DiesOnAttack then
 		unit.Hp = 0
