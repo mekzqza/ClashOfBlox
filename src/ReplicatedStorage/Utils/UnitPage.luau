@@ -340,6 +340,38 @@ local function commanderSkillRows(save: any): { Ui.Row }
 	}
 end
 
+-- ช่องบนการ์ดของแม่ทัพ: สกิลที่จะพกไปรบ แตะแล้วดูตัวนั้น; ช่องที่ยังไม่มีบอก level ที่ต้องถึง
+local function skillSlots(save: any): { Ui.Slot }
+	local owned: SkillConfig.Owned = save.Skills or {}
+	local carried: { string } = {}
+	for _, name in COMMANDER_SKILLS do
+		if owned[name] and owned[name].IsOn then
+			table.insert(carried, name)
+		end
+	end
+	local slots: { Ui.Slot } = {}
+	for index = 1, SkillConfig.Slots(UnitConfig.MAX_LEVEL) do
+		local name: string?, needed = carried[index], SkillConfig.LevelOfSlot(index)
+		local isLocked = needed > levelOf(save, COMMANDER)
+		table.insert(slots, {
+			Name = `Skill{index}`,
+			Picture = if name then Ui.skill(name, owned[name].Level) elseif isLocked then { Icon = "Lock" } else nil,
+			IsOff = isLocked,
+			OnClick = function()
+				if name then
+					pickedSkill = name
+					Ui.refresh()
+				else
+					Ui.toast(
+						if isLocked then `Your Commander needs level {needed} for this` else "Pick a skill and equip it"
+					)
+				end
+			end,
+		})
+	end
+	return slots
+end
+
 -- ฮีโร่มีสกิลเดียว ติดตัวมาแต่แรก ไม่ต้องสุ่มและไม่ต้องใส่
 local function heroSkillRows(save: any, hero: number): { Ui.Row }
 	local unitType = GameEnum:GetUnitTypeById(hero)
@@ -446,7 +478,11 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 			Ui.refresh()
 		end,
 	}
-	local left: { Ui.Row } = { { Cards = { bigCard(save, unitEnum) } }, { Buttons = { back } } }
+	local card = bigCard(save, unitEnum)
+	if isCommander and openTab == TAB.SKILLS then
+		card.Slots = skillSlots(save)
+	end
+	local left: { Ui.Row } = { { Cards = { card } }, { Buttons = { back } } }
 	local columns: { Ui.Column } = { { Width = CARD_WIDTH, Rows = left } }
 	if openTab == TAB.SKILLS then
 		local rows = if isCommander then commanderSkillRows(save) else heroSkillRows(save, unitEnum)

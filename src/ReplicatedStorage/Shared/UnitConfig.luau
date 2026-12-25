@@ -368,11 +368,11 @@ local GROWTH = {
 	Boost = 1.2,
 	RecoverTime = 1.3,
 }
-local MAX_LEVEL = 5
+UnitConfig.MAX_LEVEL = 5
 
 UnitConfig.ALL = {} :: { number } -- UnitEnum ทุกชนิด เรียงตามเลข
 for unitType, unitData in Units do
-	growLevels(unitData, GROWTH, MAX_LEVEL)
+	growLevels(unitData, GROWTH, UnitConfig.MAX_LEVEL)
 	table.insert(UnitConfig.ALL, GameEnum:GetUnitTypeIdByName(unitType))
 end
 table.sort(UnitConfig.ALL)

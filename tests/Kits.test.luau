@@ -374,6 +374,40 @@ test("rolling on the screen: the chances, the winner, and why it does not work",
 	world:check()
 end)
 
+test("the slots on the Commander's card: what goes on the raid, what is empty, what comes later", function()
+	local me, world = player(3, {
+		TroopLevels = { Commander = { Level = 3, DoneAt = 0 } },
+		Skills = { Meteor = { Level = 1, IsOn = true }, WarDrums = { Level = 2 } },
+	})
+	local function slot(index: number): string
+		return me:read(me.gui:FindFirstChild(`Skill{index}`, true))
+	end
+	me:press("Army", "Menu")
+	me:press("My army", "Your Army")
+	me:press("Big Commander")
+	eq(slot(1), "Meteor")
+	eq(slot(2), "+")
+	eq(slot(3), "Lock")
+	me:press("WarDrums")
+	me:press("Skill1")
+	ok(me:sees("Meteor, level 1"), "a slot opens its skill")
+	me:press("Skill2")
+	ok(me:sees("Pick a skill and equip it"))
+	me:press("Skill3")
+	ok(me:sees("Your Commander needs level 5 for this"))
+
+	me:press("WarDrums")
+	me:press("Equip")
+	world:step(0.5)
+	eq(slot(1) .. slot(2), "WarDrumsMeteor", "in the order of the cards")
+	me:give("TroopLevels", { Commander = { Level = 5, DoneAt = 0 } })
+	world:step(1)
+	eq(slot(3), "+")
+	me:press("Info", "Your Army")
+	eq(me.gui:FindFirstChild("Skill1", true).Visible, false, "only next to the skills")
+	world:check()
+end)
+
 test("a hero's page tells what the skill does and how to use it", function()
 	local me, world = player(4, { Skills = { CrystalShield = { Level = 3 } } })
 	local function openPage(hero: string)

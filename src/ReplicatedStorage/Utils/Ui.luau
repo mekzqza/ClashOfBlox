@@ -39,8 +39,8 @@ export type Button = {
 }
 -- โมเดลใน Folder (ดู Ui.picture) หรือไอคอน; IsBody = รูปคนเต็มตัว ในกรอบสูงตัดข้างออกได้
 export type Picture = { Folder: Instance?, Name: string?, Level: number?, Icon: string?, IsBody: boolean? }
--- ช่องใส่ของบนการ์ดใหญ่; ไม่มี Icon = ว่าง
-export type Slot = { Name: string, Icon: string?, OnClick: () -> () }
+-- ช่องใส่ของบนการ์ดใหญ่; ไม่มี Picture = ช่องว่าง (+), IsOff = ยังใช้ไม่ได้
+export type Slot = { Name: string, Picture: Picture?, IsOff: boolean?, OnClick: () -> () }
 export type Bar = { Part: number, Text: string, Color: Color3? }
 export type Card = {
 	Name: string, -- ชื่อ Instance: บทเรียน (TutorialVisualize) หาการ์ดจากชื่อนี้
@@ -131,6 +131,7 @@ local CARD_SIZES: { [string]: Vector2 } = {
 	Tall = Vector2.new(128, 272), -- กับปุ่มหนึ่งแถวข้างใต้ = เต็มหน้าต่างพอดี
 }
 local SLOT = 44
+local SLOT_COLOR = COLORS.Crystals:Lerp(COLORS.White, 0.55)
 local PICTURE_SIZE, SMALL_PICTURE = 60, 40
 local WELL_PAD = 7
 local STAR_SIZE = 72
@@ -717,16 +718,13 @@ type CardView = {
 	Slots: { SlotView },
 	Data: Card,
 }
-type SlotView = { Button: TextButton, Icon: TextLabel, Data: Slot }
+type SlotView = { Button: TextButton, Photo: Photo, Data: Slot }
 
 local function createSlot(parent: Instance, slot: Slot): SlotView
-	local button, face = Ui.button(parent, COLORS.Crystals, 9, { Size = UDim2.fromOffset(SLOT, SLOT), ZIndex = 3 })
+	local button, face = Ui.button(parent, SLOT_COLOR, 9, { Size = UDim2.fromOffset(SLOT, SLOT), ZIndex = 3 })
 	local view: SlotView = {
 		Button = button,
-		Icon = Ui.icon(face, "", 34, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-		}),
+		Photo = Ui.photo(face, { Size = UDim2.fromOffset(SLOT, SLOT - LIP), BackgroundTransparency = 1 }),
 		Data = slot,
 	}
 	button.Activated:Connect(function()
@@ -805,7 +803,7 @@ local function createCard(parent: Instance): CardView
 	return view
 end
 
--- ช่องใส่ของแถวละสองช่อง ที่ก้นการ์ด; คืนที่ว่างที่เหลือข้างบน
+-- ช่องใส่ของแถวละสองช่อง ที่ก้นการ์ด (เหลือช่องเดียว = อยู่กลาง); คืนที่ว่างที่เหลือข้างบน
 local function drawSlots(view: CardView, slots: { Slot }, width: number, bottom: number): number
 	local lines = math.ceil(#slots / 2)
 	for index, slot in slots do
@@ -814,9 +812,10 @@ local function drawSlots(view: CardView, slots: { Slot }, width: number, bottom:
 		slotView.Data = slot
 		slotView.Button.Visible = true
 		slotView.Button.Name = slot.Name
-		Ui.setIcon(slotView.Icon, slot.Icon or "+")
-		Ui.paint(slotView.Button, if slot.Icon then COLORS.Crystals else COLORS.Off)
-		local side = if (index - 1) % 2 == 0 then -1 else 1
+		Ui.setPhoto(slotView.Photo, slot.Picture or { Icon = "+" })
+		Ui.paint(slotView.Button, if slot.Picture and not slot.IsOff then SLOT_COLOR else COLORS.Off)
+		local isAlone = index == #slots and index % 2 == 1
+		local side = if isAlone then 0 elseif index % 2 == 1 then -1 else 1
 		slotView.Button.Position = UDim2.fromOffset(
 			width / 2 + side * (SLOT / 2 + 3) - SLOT / 2,
 			bottom - (lines - (index - 1) // 2) * (SLOT + 5) + 5

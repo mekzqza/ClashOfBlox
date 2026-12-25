@@ -170,6 +170,11 @@ function SkillConfig.Slots(commanderLevel: number): number
 	return (commanderLevel + 1) // 2
 end
 
+-- level ของแม่ทัพที่เริ่มมีช่องที่ index
+function SkillConfig.LevelOfSlot(index: number): number
+	return index * 2 - 1
+end
+
 function SkillConfig.CountOn(owned: Owned): number
 	local count = 0
 	for _, skill in owned do
