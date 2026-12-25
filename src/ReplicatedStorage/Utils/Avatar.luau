@@ -5,7 +5,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HEIGHT = 9.2 --stud จากพื้นถึงหัว เท่าฮีโร่ตัวอื่น
-local R6_LEGS = 2 --stud; HipHeight ของร่าง R6 ไม่นับขา
 
 -- ใบดาบใน Assets.Weapons ชี้ไปทาง X ของมัน และด้ามอยู่หลัง pivot 2.75 stud; ในมือ ใบต้องชี้ไปทาง Y ของจุดจับ
 local SWORD_IN_HAND = CFrame.fromMatrix(Vector3.new(0, 2.75, 0), Vector3.yAxis, Vector3.zAxis, Vector3.xAxis)
@@ -51,9 +50,7 @@ local function prepare(avatar: Model)
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	humanoid.EvaluateStateMachine = false -- ไม่ต้องคิดเรื่องล้มหรือตก
 
-	local legs = humanoid.HipHeight
-		+ root.Size.Y / 2
-		+ (if humanoid.RigType == Enum.HumanoidRigType.R6 then R6_LEGS else 0)
+	local legs = humanoid.HipHeight + root.Size.Y / 2
 	local scale = HEIGHT / (legs + head.Position.Y - root.Position.Y + head.Size.Y / 2)
 	avatar:ScaleTo(scale)
 	avatar.PrimaryPart = root
@@ -79,25 +76,28 @@ local function prepare(avatar: Model)
 	end
 end
 
+-- หน้าตาของผู้เล่นคนนี้ (nil = ร่างเปล่าของ Roblox) เป็น R15 เสมอ แม้เขาจะเลือก R6 ไว้:
+-- ร่าง R6 ไม่มีท่าฟันดาบ และจุดจับในมือหันไปคนละทาง
+local function create(userId: number?): Model?
+	local ok, avatar = pcall(function()
+		return Players:CreateHumanoidModelFromDescriptionAsync(
+			if userId
+				then Players:GetHumanoidDescriptionFromUserIdAsync(userId)
+				else Instance.new("HumanoidDescription"),
+			Enum.HumanoidRigType.R15
+		)
+	end)
+	return if ok then avatar else nil
+end
+
 -- yield; nil = โหลดไม่ได้เลย
 local function load(userId: number): Model?
 	local isMine = userId == Players.LocalPlayer.UserId
 	if isMine and mine then
 		return mine:Clone()
 	end
-	local ok, avatar = pcall(function()
-		return Players:CreateHumanoidModelFromUserIdAsync(userId)
-	end)
-	if not ok then
-		-- ผู้เล่นทดสอบใน Studio (id ติดลบ) ไม่มีอวตาร: ใช้ร่างเปล่าของ Roblox
-		ok, avatar = pcall(function()
-			return Players:CreateHumanoidModelFromDescriptionAsync(
-				Instance.new("HumanoidDescription"),
-				Enum.HumanoidRigType.R15
-			)
-		end)
-	end
-	if not ok then
+	local avatar = create(userId) or create() -- ผู้เล่นทดสอบใน Studio (id ติดลบ) ไม่มีหน้าตาของตัวเอง
+	if not avatar then
 		return nil
 	end
 	prepare(avatar)
