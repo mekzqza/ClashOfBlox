@@ -803,8 +803,8 @@ local function createCard(parent: Instance): CardView
 	return view
 end
 
--- ช่องใส่ของแถวละสองช่อง ที่ก้นการ์ด (เหลือช่องเดียว = อยู่กลาง); คืนที่ว่างที่เหลือข้างบน
-local function drawSlots(view: CardView, slots: { Slot }, width: number, bottom: number): number
+-- ช่องใส่ของแถวละสองช่อง เหนือชื่อบนการ์ด (เหลือช่องเดียว = อยู่กลาง)
+local function drawSlots(view: CardView, slots: { Slot }, width: number, bottom: number)
 	local lines = math.ceil(#slots / 2)
 	for index, slot in slots do
 		view.Slots[index] = view.Slots[index] or createSlot(view.Face, slot)
@@ -824,7 +824,6 @@ local function drawSlots(view: CardView, slots: { Slot }, width: number, bottom:
 	for index = #slots + 1, #view.Slots do
 		view.Slots[index].Button.Visible = false
 	end
-	return bottom - lines * (SLOT + 5)
 end
 
 local function drawCard(view: CardView, card: Card)
@@ -840,11 +839,11 @@ local function drawCard(view: CardView, card: Card)
 	outline.Color = if card.IsPicked then COLORS.Gold else COLORS.Ink
 	outline.Thickness = if card.IsPicked then 4 else 2
 
-	-- จากล่างขึ้นบน: ช่องใส่ของ แถบราคา ชื่อ แล้วรูปได้ที่ที่เหลือ (Tall กับ Small: รูปอยู่ข้างหลังทุกอย่าง)
+	-- จากล่างขึ้นบน: แถบราคา ชื่อ ช่องใส่ของ แล้วรูปได้ที่ที่เหลือ (Tall กับ Small: รูปอยู่ข้างหลังทุกอย่าง)
 	local bottom = size.Y - LIP - 6
-	local slotTop = drawSlots(view, card.Slots or {}, size.X, bottom)
-	local stripTop = if isTall and not card.Amounts then slotTop else slotTop - 28
+	local stripTop = if isTall and not card.Amounts then bottom else bottom - 28
 	local titleTop = stripTop - 20
+	drawSlots(view, card.Slots or {}, size.X, titleTop - 5)
 	local photoSize = Vector2.new(size.X - 12, (if isTall or isSmall then bottom else titleTop - 4) - 6)
 	view.Photo.Frame.Size = UDim2.fromOffset(photoSize.X, photoSize.Y)
 	view.Strip.Position = UDim2.fromOffset(6, stripTop)
@@ -855,8 +854,10 @@ local function drawCard(view: CardView, card: Card)
 	view.Photo.View.ImageColor3 = if card.IsOff then COLORS.Off else COLORS.White
 	view.Count.Text = card.Count or ""
 	view.SetLevel(card.Level)
-	view.Star.AnchorPoint = Vector2.new(0, if isTall then 0 else 1) -- ใบสูงมีชื่ออยู่ที่มุมล่าง
-	view.Star.Position = if isTall then UDim2.fromOffset(2, 2) else UDim2.new(0, 1, 1, 0)
+	-- มุมบนว่างก็อยู่มุมบน: มุมล่างมีชื่อ (Tall) หรือ Badge (Small)
+	local isStarUp = isTall or (isSmall and not card.Count)
+	view.Star.AnchorPoint = Vector2.new(0, if isStarUp then 0 else 1)
+	view.Star.Position = if isStarUp then UDim2.fromOffset(2, 2) else UDim2.new(0, 1, 1, 0)
 	view.Badge.Visible = card.Badge ~= nil
 	view.Badge.Text = card.Badge or ""
 	view.Badge.Size = UDim2.fromOffset(Ui.measure(view.Badge.Text, 14).X + 12, 20)

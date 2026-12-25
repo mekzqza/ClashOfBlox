@@ -8,18 +8,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Kit = require(ReplicatedStorage.Shared.Kit)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local ItemUi = require(ReplicatedStorage.Utils.ItemUi)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
-local TAB = { SKILLS = "Skills", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
+local TAB = { SKILLS = "Skills", ITEMS = "Items", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
 local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
 local BETTER = Ui.COLORS.Green:Lerp(Ui.COLORS.Ink, 0.3) -- ตัวเลขที่ไอเทมทำให้ดีขึ้น
@@ -42,9 +44,14 @@ end
 local open: number? = nil -- UnitEnum ที่เปิดอยู่; nil = ไม่ได้เปิดหน้านี้
 local openTab = ""
 local pickedSkill = COMMANDER_SKILLS[1]
+local pickedItem: string? = nil -- ตัวที่เปิดอยู่ใส่ชิ้นนี้ไม่ได้ = เลือกให้เอง ดู itemRows
 
 local function tabsOf(unitEnum: number): { string }
-	return if UnitConfig.IsHero(unitEnum) then { TAB.SKILLS, TAB.INFO } else { TAB.INFO }
+	if UnitConfig.IsHero(unitEnum) then
+		return { TAB.SKILLS, TAB.ITEMS, TAB.INFO }
+	end
+	local hasSlots = #ItemConfig.Slots(GameEnum:GetUnitTypeById(unitEnum)) > 0 -- เวทมนตร์ใส่ของไม่ได้
+	return if hasSlots then { TAB.INFO, TAB.ITEMS } else { TAB.INFO }
 end
 
 function UnitPage.Open(unitEnum: number, tab: string?)
@@ -86,21 +93,26 @@ end
 
 -- ── ตัวเลข และ level ─────────────────────────────────────────────
 
+local function show(value: number): string
+	local rounded = math.round(value * 10) / 10
+	return if rounded % 1 == 0 then Ui.number(rounded) else tostring(rounded)
+end
+
 -- ตัวเลขตอนรบจริง: คิดด้วยฟังก์ชันเดียวกับสนามรบ รวมไอเทมที่ใส่อยู่แล้ว
-local function statRows(save: any, unitEnum: number): { Ui.Row }
+-- trial = เซฟที่ใส่ของอีกแบบ: บอกด้วยว่าตัวเลขจะเปลี่ยนเป็นเท่าไหร่
+local function statRows(save: any, unitEnum: number, trial: any): { Ui.Row }
 	local rows: { Ui.Row } = {}
-	local function add(name: string, icon: string, value: number, unit: string?, plain: number?)
-		local rounded = math.round(value * 10) / 10
+	local function add(name: string, icon: string, value: number, unit: string?, plain: number?, after: number?)
+		local color: Color3? = if plain and value > plain then BETTER else nil
+		local text = show(value)
+		if after and after ~= value then
+			color = if after > value then BETTER else Ui.COLORS.Red
+			text ..= ` > {show(after)}`
+		end
 		table.insert(rows, {
 			IsSmall = true,
 			Title = name,
-			Amounts = {
-				{
-					Icon = icon,
-					Text = (if rounded % 1 == 0 then Ui.number(rounded) else tostring(rounded)) .. (unit or ""),
-					Color = if plain and value > plain then BETTER else nil,
-				},
-			},
+			Amounts = { { Icon = icon, Text = text .. (unit or ""), Color = color } },
 		})
 	end
 
@@ -120,15 +132,18 @@ local function statRows(save: any, unitEnum: number): { Ui.Row }
 		end
 		add("Reach", "Spells", spell.Radius, " cells")
 	else
-		local function unit(bonus: any): Simulation.UnitState
-			return Simulation.RegisterUnit("", unitEnum, level, { GridX = 1, GridZ = 1 }, bonus) :: Simulation.UnitState
+		-- พลังชีวิต ดาเมจ ตีต่อวินาที และความเร็วเดิน
+		local function numbersWith(kitSave: any): { number }
+			local bonus = Kit.Of(kitSave, GameEnum:GetUnitTypeById(unitEnum)).Bonus
+			local unit: any = Simulation.RegisterUnit("", unitEnum, level, { GridX = 1, GridZ = 1 }, bonus)
+			return { unit.MaxHp, unit.Damage, 10 / unit.AttackCooldown, Simulation.Pace(unit) / 100 }
 		end
-		local now, plain = unit(Kit.Of(save, GameEnum:GetUnitTypeById(unitEnum)).Bonus), unit(nil)
-		add("HP", "HP", now.MaxHp, nil, plain.MaxHp)
-		add("Damage", "Damage", now.Damage, nil, plain.Damage)
-		add("Attacks", "Haste", 10 / now.AttackCooldown, "/s", 10 / plain.AttackCooldown)
-		add("Speed", "Speed", Simulation.Pace(now) / 100, nil, Simulation.Pace(plain) / 100)
-		add("Reach", "Raid", now.Range, if now.Range == 1 then " cell" else " cells")
+		local now, plain, after = numbersWith(save), numbersWith({}), numbersWith(trial or save)
+		add("HP", "HP", now[1], nil, plain[1], after[1])
+		add("Damage", "Damage", now[2], nil, plain[2], after[2])
+		add("Attacks", "Haste", now[3], "/s", plain[3], after[3])
+		add("Speed", "Speed", now[4], nil, plain[4], after[4])
+		add("Reach", "Raid", (data :: any).Range, if (data :: any).Range == 1 then " cell" else " cells")
 	end
 	if not UnitConfig.IsHero(unitEnum) then
 		add("Space", "Space", UnitConfig.SpaceOf(unitEnum))
@@ -417,6 +432,104 @@ EventBus:On(Events.S2C_SKILL_ROLLED, function(data)
 	Sounds.play("Win")
 end)
 
+-- ── ไอเทม ────────────────────────────────────────────────────────
+
+-- ไอเทมที่มีและตัวนี้ใส่ได้; slot = เอาเฉพาะช่องนี้
+local function itemsFor(save: any, unitType: string, slot: string?): { string }
+	local names: { string } = {}
+	for _, name in ItemConfig.ALL do
+		local fits = ItemConfig.SlotOf(unitType, name)
+		if (save.Items or {})[name] and fits and (not slot or fits == slot) then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+-- ชิ้นแรกที่ยังไม่มีใครใส่ ไม่มีก็ชิ้นแรกที่ใส่ได้
+local function suggest(save: any, unitType: string, slot: string?): string?
+	local names = itemsFor(save, unitType, slot)
+	for _, name in names do
+		if not save.Items[name].On then
+			return name
+		end
+	end
+	return names[1]
+end
+
+local function itemSlots(save: any, unitEnum: number): { Ui.Slot }
+	local unitType = GameEnum:GetUnitTypeById(unitEnum)
+	local worn = ItemConfig.WornBy(save.Items or {}, unitType)
+	local slots: { Ui.Slot } = {}
+	for _, slot in ItemConfig.Slots(unitType) do
+		table.insert(slots, {
+			Name = `{unitType} {slot}`,
+			Picture = if worn[slot] then { Icon = worn[slot] } else nil,
+			OnClick = function()
+				local name = worn[slot] or suggest(save, unitType, slot)
+				if not name then
+					Ui.toast(`{if slot == "Any" then "No items" else `No {slot:lower()}`} yet. {ItemUi.HOW}`)
+				end
+				pickedItem = name
+				UnitPage.Open(unitEnum, TAB.ITEMS)
+			end,
+		})
+	end
+	return slots
+end
+
+-- เซฟแบบที่ตัวนี้ใส่ชิ้นนี้แล้ว
+local function tryOn(save: any, unitType: string, name: string): any
+	local items = table.clone(save.Items)
+	local before = ItemConfig.WornBy(items, unitType)[ItemConfig.SlotOf(unitType, name) :: string]
+	if before then
+		items[before] = { Level = items[before].Level }
+	end
+	items[name] = { Level = items[name].Level, On = unitType }
+	return { Items = items }
+end
+
+-- คืนเซฟที่ลองใส่ชิ้นที่กำลังดูอยู่ด้วย ให้ช่องตัวเลขเทียบให้เห็น
+local function itemRows(save: any, unitEnum: number): ({ Ui.Row }, any)
+	local unitType = GameEnum:GetUnitTypeById(unitEnum)
+	local names = itemsFor(save, unitType)
+	local picked = if table.find(names, pickedItem or "") then pickedItem else suggest(save, unitType)
+	local cards: { Ui.Card } = {}
+	for _, name in names do
+		table.insert(
+			cards,
+			ItemUi.Card(save, name, unitType, name == picked, function()
+				pickedItem = name
+				Ui.refresh()
+			end)
+		)
+	end
+	local rows: { Ui.Row } = { { Cards = cards, Well = `No items yet. {ItemUi.HOW}` } }
+	if not picked then
+		return rows, nil
+	end
+	local isOn = save.Items[picked].On == unitType
+	local needed = missing(save, unitEnum, 1)
+	local wear: Ui.Button = {
+		Text = if isOn then "Unequip" else "Equip",
+		Color = if isOn then Ui.COLORS.Red else nil,
+		WhyNot = if needed and not isOn then `You need {needed} first` else nil,
+		OnClick = function()
+			pickedItem = picked -- ใส่แล้วยังดูชิ้นเดิมต่อ
+			ItemUi.Wear(picked, if isOn then 0 else unitEnum)
+		end,
+	}
+	table.insert(rows, ItemUi.Row(save, picked, { wear }))
+	local slots = ItemConfig.Slots(unitType)
+	table.insert(rows, {
+		IsTitle = true,
+		Text = if slots[1] == "Any"
+			then `One item for all of them: every {GameEnum.Display(unitType)} gets the bonus.`
+			else `Room for: {table.concat(slots, ", ")}.`,
+	})
+	return rows, if isOn then nil else tryOn(save, unitType, picked)
+end
+
 -- ── ทั้งหน้า ─────────────────────────────────────────────────────
 
 local function bigCard(save: any, unitEnum: number): Ui.Card
@@ -479,17 +592,21 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 		end,
 	}
 	local card = bigCard(save, unitEnum)
-	if isCommander and openTab == TAB.SKILLS then
-		card.Slots = skillSlots(save)
-	end
+	card.Slots = if isCommander and openTab == TAB.SKILLS then skillSlots(save) else itemSlots(save, unitEnum)
 	local left: { Ui.Row } = { { Cards = { card } }, { Buttons = { back } } }
 	local columns: { Ui.Column } = { { Width = CARD_WIDTH, Rows = left } }
 	if openTab == TAB.SKILLS then
 		local rows = if isCommander then commanderSkillRows(save) else heroSkillRows(save, unitEnum)
 		table.insert(columns, { Width = SIDE, Rows = rows })
 	else
-		table.insert(columns, { Width = STATS_WIDTH, Rows = statRows(save, unitEnum) })
-		table.insert(columns, { Width = SIDE - STATS_WIDTH - GAP, Rows = upgradeRows(save, unitEnum) })
+		local rows: { Ui.Row }, trial: any = {}, nil
+		if openTab == TAB.ITEMS then
+			rows, trial = itemRows(save, unitEnum)
+		else
+			rows = upgradeRows(save, unitEnum)
+		end
+		table.insert(columns, { Width = STATS_WIDTH, Rows = statRows(save, unitEnum, trial) })
+		table.insert(columns, { Width = SIDE - STATS_WIDTH - GAP, Rows = rows })
 	end
 	return { tabs, { Columns = columns } }
 end

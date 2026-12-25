@@ -374,6 +374,55 @@ test("rolling on the screen: the chances, the winner, and why it does not work",
 	world:check()
 end)
 
+test("the Commander's items: compare the numbers, equip, swap and take off", function()
+	local me, world = player(3, {
+		Items = {
+			IronSword = { Level = 1 },
+			Trident = { Level = 5, On = "Goblin" },
+			IronShield = { Level = 2 },
+			LeatherBoots = { Level = 1 },
+		},
+	})
+	local function slot(kind: string): string
+		return me:read(me.gui:FindFirstChild(`Commander {kind}`, true))
+	end
+	me:press("Army", "Menu")
+	me:press("My army", "Your Army")
+	me:press("Big Commander")
+	me:press("Items", "Your Army")
+	eq(slot("Weapon") .. slot("Armor") .. slot("Boots") .. slot("Charm"), "++++")
+	ok(me:sees("Iron Sword, level 1 Weapon. Nobody uses it. Find it again for the next level. +10% damage"))
+	ok(me:sees("Damage 90 > 99"), "before it is on")
+	ok(me:sees("HP 1,500 HP"), "the others stay the same")
+	me:press("Equip")
+	world:step(0.5)
+	eq(me:data().Items.IronSword.On, "Commander")
+	eq(slot("Weapon"), "IronSword")
+	ok(me:sees("Damage 99 Damage"))
+	ok(me:sees("Iron Sword, level 1 Weapon. Your Commander uses it."), "still the same item")
+	ok(me:sees("Room for: Weapon, Armor, Boots, Charm."))
+
+	me:press("Trident")
+	ok(me:sees("Trident, level 5 (highest) Weapon. Your Goblins use it."))
+	ok(me:sees("Damage 99 > 106"))
+	ok(me:sees("Attacks 1 > 1.3/s"), table.concat(me:texts(), " | "))
+	me:press("Equip")
+	world:step(0.5)
+	eq(me:data().Items.Trident.On, "Commander", "taken from the Goblins")
+	eq(me:data().Items.IronSword.On, nil, "one weapon at a time")
+
+	me:press("Commander Armor")
+	ok(me:sees("Iron Shield, level 2"), "an empty slot suggests what fits")
+	me:press("Commander Charm")
+	ok(me:sees("No charm yet. Win a star in a raid to find one."))
+	me:press("Commander Weapon")
+	me:press("Unequip")
+	world:step(0.5)
+	eq(me:data().Items.Trident.On, nil)
+	eq(slot("Weapon"), "+")
+	world:check()
+end)
+
 test("the slots on the Commander's card: what goes on the raid, what is empty, what comes later", function()
 	local me, world = player(3, {
 		TroopLevels = { Commander = { Level = 3, DoneAt = 0 } },
@@ -404,7 +453,7 @@ test("the slots on the Commander's card: what goes on the raid, what is empty, w
 	world:step(1)
 	eq(slot(3), "+")
 	me:press("Info", "Your Army")
-	eq(me.gui:FindFirstChild("Skill1", true).Visible, false, "only next to the skills")
+	eq(me.gui:FindFirstChild("Skill1", true), nil, "only next to the skills")
 	world:check()
 end)
 
