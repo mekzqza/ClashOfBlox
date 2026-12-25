@@ -202,7 +202,10 @@ function Effects.healthBar(parent: Instance?, model: Model): BillboardGui
 		BackgroundTransparency = 0.4,
 		BorderSizePixel = 0,
 	})
-	Ui.new("Frame", back, { Name = "Fill", BorderSizePixel = 0 })
+	local fill = Ui.new("Frame", back, { Name = "Fill", BorderSizePixel = 0 })
+	for _, part in { back, fill } do
+		Ui.new("UICorner", part, { CornerRadius = UDim.new(0.5, 0) })
+	end
 	return bar
 end
 

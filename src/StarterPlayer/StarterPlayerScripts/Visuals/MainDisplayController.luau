@@ -1,162 +1,175 @@
 --!strict
-
+-- ขอบบนของจอตอนอยู่บ้าน: ชื่อ level ช่าง และเงิน (ถ้วยอยู่ใน RankingVisualize, โล่อยู่ใน RaidLogVisualize)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
-local Player = Players.LocalPlayer
-local Events = require(ReplicatedStorage.Shared.Events)
-local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local StarterGui = game:GetService("StarterGui")
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local Events = require(ReplicatedStorage.Shared.Events)
+local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
-local TOP_MARGIN = 6
+local COLORS = Ui.COLORS
+local BAR = Vector2.new(140, 30)
+
+-- หน้าจอที่เคยวาดใน Studio ตอนนี้วาดด้วยโค้ดหมดแล้ว; ตัวจริงยังอยู่ใน StarterGui ลบแค่ชุดที่ก๊อปมาให้ผู้เล่น
+local OLD_SCREENS = { "MainDisPlay", "MainInPut", "Shop", "RaidScreen", "BuildingData", "PlaceBillderboards" }
 
 local MainDisplayController = {}
 MainDisplayController.__index = MainDisplayController
 function MainDisplayController.new()
 	local self = setmetatable({}, MainDisplayController)
-	self._PlayerGui = nil
-	self._MainDisPlay = nil
-	self._MainFrame = nil
-	self._ResourceFrame = nil
-	self._ProfileContainer = nil
-	self._LevelCount = nil
-	self._LevelFillBar = nil
-	self._BuilderHutSlotFrame = nil
-
-	self._AethersContainer = nil
-	self._GemContainer = nil
-	self._CrystalsContainer = nil
-
 	self._PlayerDataController = nil
+	self._ModeController = nil
 	return self
 end
 
 function MainDisplayController:SetDependencies(locator)
 	self._PlayerDataController = locator:Get("PlayerDataController")
+	self._ModeController = locator:Get("ModeController")
 end
 
--- storage = nil: ไม่มีเพดาน (Gems)
-function MainDisplayController:_updateResourceDisplay(key: string, value: number, storage: number?)
-	local target = self._ResourceFrame:FindFirstChild(key, true)
-	local frameValue: TextLabel? = target and target:FindFirstChild("Value", true)
-	if not target or not frameValue then
-		warn(`[MainDisplayController] Cannot find the Value label of {key}`)
-		return
+-- Roblox ก๊อปชุดใหม่ให้ทุกครั้งที่ตัวละครเกิด; ซ่อนไว้เฉยๆ ไม่พอ ปุ่มข้างในชื่อซ้ำกับปุ่มใหม่ที่บทเรียนต้องหา
+local function removeOldScreens()
+	local gui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local function remove(screen: Instance)
+		if screen:IsA("LayerCollector") and screen.ResetOnSpawn and table.find(OLD_SCREENS, screen.Name) then
+			screen:Destroy()
+		end
 	end
-	frameValue.Text = Ui.number(value)
-	if not storage then
-		return
+	for _, screen in gui:GetChildren() do
+		remove(screen)
 	end
-
-	local fillFrame = target:FindFirstChild("Fill", true)
-	if fillFrame and fillFrame:IsA("Frame") then
-		fillFrame.AnchorPoint = Vector2.new(1, 0)
-		fillFrame.Position = UDim2.new(1, 0, 0, 0)
-		fillFrame.Size = UDim2.new(math.clamp(value / math.max(storage, 1), 0, 1), 0, 1, 0)
-	end
-	local maxValue: TextLabel? = target:FindFirstChild("MaxValue", true)
-	if maxValue then
-		maxValue.Text = `Max: {Ui.number(storage)}`
-	end
+	gui.ChildAdded:Connect(function(screen: Instance)
+		task.defer(remove, screen) -- ทำลายของที่กำลังถูกใส่เข้ามาพอดีไม่ได้
+	end)
 end
 
-function MainDisplayController:_setPlayerName(player: Player)
-	local playerName: TextLabel = self._LevelFillBar:FindFirstChild("PlayerName", true)
-	if not playerName then
-		warn("[MainDisplayController] Cannot find PlayerName label in LevelFillBar")
-		return
-	end
-
-	playerName.Text = player.Name
-	playerName.TextColor3 = Ui.COLORS.White
-	Ui.outline(playerName, 2, true)
-	-- ค่าลบ = อยู่ใต้ปุ่มของ Roblox ที่ขอบบน
-	local overlap = TOP_MARGIN - playerName.AbsolutePosition.Y
-	if overlap > 0 then
-		local profile: Frame = self._ProfileFrame
-		profile.Position += UDim2.fromOffset(0, overlap)
+-- หน้าต่างแชทของ Roblox เปิดมาทับชื่อกับ level: เริ่มแบบปิดไว้ ผู้เล่นเปิดเองได้จากไอคอนแชทขอบบน
+local function closeChat()
+	for _ = 1, 10 do
+		if pcall(StarterGui.SetCore, StarterGui, "ChatActive", false) then
+			return
+		end
+		task.wait(1) -- สคริปต์ของ Roblox ยังโหลดไม่เสร็จ
 	end
 end
 
-function MainDisplayController:_updateLevelDisplay(level: number)
-	local levelText = self._LevelCount:FindFirstChild("Value", true)
-	if not levelText then
-		warn("[MainDisplayController] Cannot find Value label in LevelCount container")
-		return
-	end
-	levelText.Text = tostring(level)
+function MainDisplayController:_drawProfile()
+	local profile: Frame = Ui.new("Frame", Ui.menu, {
+		Name = "Profile",
+		Position = UDim2.fromOffset(14, 6),
+		Size = UDim2.fromOffset(230, 48),
+		BackgroundTransparency = 1,
+		Visible = false,
+	})
+	Ui.label(profile, {
+		Name = "PlayerName",
+		Position = UDim2.fromOffset(54, 1),
+		Size = UDim2.new(1, -54, 0, 20),
+		Text = Players.LocalPlayer.Name,
+		TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 2)
+	local experience = Ui.meter(profile, { Position = UDim2.fromOffset(36, 24), Size = UDim2.new(1, -36, 0, 22) })
+	local setLevel = Ui.levelStar(profile, 48, { ZIndex = 2 })
+	Ui.onRefresh(function()
+		local save: any = self._PlayerDataController:GetAll()
+		if save then
+			local needed = PlayerLevel.XpNeeded(save.Level)
+			setLevel(save.Level)
+			Ui.setMeter(experience, save.Experience / needed, `{save.Experience}/{needed} XP`, COLORS.Blue)
+			profile.Visible = true
+		end
+	end)
 end
 
-function MainDisplayController:_updateExperience(experience: number, level: number)
-	local fillExperience = self._LevelFillBar:FindFirstChild("Fill", true)
-	if not fillExperience or not fillExperience:IsA("Frame") then
-		warn("[MainDisplayController] Cannot find Fill frame in LevelFillBar")
-		return
+-- แถบเงินมุมขวาบน จากขวาไปซ้าย
+function MainDisplayController:_drawMoney()
+	local canvas = Ui.screen("Money", 5, true)
+	Ui.setShown(canvas, false)
+	local bars: { [string]: { Meter: Ui.Meter, Caption: TextLabel } } = {}
+	for index, resource in { "Gems", "Aethers", "Crystals" } do
+		local meter = Ui.meter(canvas, {
+			Name = resource,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -26 - (index - 1) * (BAR.X + 28), 0, 8),
+			Size = UDim2.fromOffset(BAR.X, BAR.Y),
+		})
+		Ui.outline(meter.Frame, 2)
+		meter.Label.TextSize = 18
+		Ui.icon(meter.Frame, resource, 40, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -2, 0.5, 0),
+			ZIndex = 3,
+		})
+		local caption = Ui.label(meter.Frame, {
+			Name = "Max",
+			Position = UDim2.new(0, 0, 1, 3),
+			Size = UDim2.new(1, -20, 0, 14),
+			TextSize = 14,
+		}, 1.5)
+		bars[resource] = { Meter = meter, Caption = caption }
 	end
-	local fillAmount = math.clamp(experience / PlayerLevel.XpNeeded(level), 0, 1)
-	fillExperience.AnchorPoint = Vector2.new(0, 0)
-	fillExperience.Position = UDim2.new(0, 0, 0, 0)
-	fillExperience.Size = UDim2.new(fillAmount, 0, 1, 0)
+
+	-- ทั้งแถบ Gems กดได้ ไม่ใช่แค่ปุ่ม +
+	local gems = bars.Gems.Meter.Frame
+	local area = Ui.new("TextButton", gems, { Name = "BuyGems", Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 4 })
+	area.BackgroundTransparency = 1
+	local plus, face = Ui.button(gems, COLORS.Green, 8, {
+		Name = "Plus",
+		Position = UDim2.fromOffset(-8, -3),
+		Size = UDim2.fromOffset(34, 37),
+		ZIndex = 5,
+	})
+	Ui.label(face, { Size = UDim2.fromScale(1, 1), Text = "+", TextSize = 28 }, 2)
+	for _, button in { area, plus } do
+		button.Activated:Connect(function()
+			EventBus:Emit(Events.LOCAL_TOGGLE_UI, "Gems")
+		end)
+	end
+
+	Ui.onRefresh(function()
+		local save: any = self._PlayerDataController:GetAll()
+		if not save then
+			return
+		end
+		local storage = BaseStats.Storage(save.PlayerBuildings)
+		for resource, bar in bars do
+			local amount, max = save[resource], storage[resource]
+			-- Gems ไม่มีคลัง: ไม่มีแถบ ไม่มีเพดาน
+			Ui.setMeter(bar.Meter, if max then amount / math.max(max, 1) else 0, Ui.number(amount), COLORS[resource])
+			bar.Caption.Text = if max then `Max: {Ui.number(max)}` else ""
+		end
+		local isHome = self._ModeController:GetMode() == "OwnHome"
+		Ui.setShown(canvas, isHome)
+		Ui.setShown(Ui.menu, isHome)
+	end)
 end
 
-function MainDisplayController:UpdateBuilderHutSlots(busySlots: number, totalSlots: number)
-	if not self._BuilderHutSlotFrame then
-		warn("[MainDisplayController] BuilderHutSlotFrame is not initialized")
-		return
-	end
-
-	local frame = self._BuilderHutSlotFrame:FindFirstChild("Frame")
-	if not frame then
-		warn("[MainDisplayController] Cannot find Frame in BuilderHutSlotFrame")
-		return
-	end
-
-	local slotValue = frame:FindFirstChild("Value")
-	if not slotValue then
-		warn("[MainDisplayController] Cannot find Value label in BuilderHutSlotFrame")
-		return
-	end
-	slotValue.Text = `{busySlots} / {totalSlots}`
-end
-
+-- ก่อน Start ของทุกตัว: จอเก่าจะได้ไม่โผล่ให้เห็นแวบหนึ่ง
 function MainDisplayController:Init()
-	self._PlayerGui = Player:WaitForChild("PlayerGui")
-	self._MainDisPlay = self._PlayerGui:WaitForChild("MainDisPlay")
-	self._MainFrame = self._MainDisPlay:WaitForChild("MainFrame")
-	self._MainFrame.Visible = false -- ตัวเลขใน Studio เป็นแค่ตัวอย่าง ยังไม่โชว์จนกว่าเซฟจะมา
-	self._ResourceFrame = self._MainFrame:WaitForChild("ResourceFrame")
-	self._ProfileFrame = self._MainFrame:WaitForChild("ProfileFrame")
-	self._ProfileContainer = self._ProfileFrame:WaitForChild("ProfileContainer")
-	self._LevelCount = self._ProfileContainer:WaitForChild("LevelCount")
-	self._LevelFillBar = self._ProfileContainer:WaitForChild("LevelFillBar")
-	self._BuilderHutSlotFrame = self._MainFrame:FindFirstChild("BuilderHutSlotFrame")
-
-	self._CrystalsContainer = self._ResourceFrame:WaitForChild("Crystals")
-	self._AethersContainer = self._ResourceFrame:WaitForChild("Aethers")
-	self._GemContainer = self._ResourceFrame:WaitForChild("Gems")
-end
-
--- วาดใหม่ทั้งแถบทุกครั้งที่เซฟเปลี่ยน: ความจุคลังกับจำนวนช่างขึ้นกับตึก ไม่ได้มี field ของตัวเอง
-function MainDisplayController:_refresh()
-	local data: any = self._PlayerDataController:GetAll()
-	if not data then
-		return
-	end
-	self._MainFrame.Visible = true
-	local storage = BaseStats.Storage(data.PlayerBuildings)
-	self:_updateResourceDisplay("Crystals", data.Crystals, storage.Crystals)
-	self:_updateResourceDisplay("Aethers", data.Aethers, storage.Aethers)
-	self:_updateResourceDisplay("Gems", data.Gems, nil :: any)
-	self:_updateLevelDisplay(data.Level)
-	self:_updateExperience(data.Experience, data.Level)
-	self:UpdateBuilderHutSlots(BaseStats.BusyBuilders(data.PlayerBuildings), BaseStats.Builders(data.PlayerBuildings))
+	removeOldScreens()
 end
 
 function MainDisplayController:Start()
-	self:_setPlayerName(Player)
-	EventBus:On(Events.LOCAL_DATA_CHANGED, function()
-		self:_refresh()
+	-- รายชื่อผู้เล่นของ Roblox อยู่มุมเดียวกับแถบเงิน; อันดับมีหน้าต่างของตัวเองแล้ว
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+	task.spawn(closeChat)
+
+	self:_drawProfile()
+	self:_drawMoney()
+	Ui.statButton(2, function()
+		local buildings = self._PlayerDataController:Get("PlayerBuildings") or {} :: any
+		local builders = BaseStats.Builders(buildings)
+		local free = math.max(0, builders - BaseStats.BusyBuilders(buildings))
+		return {
+			Amounts = { { Icon = "Builders", Text = `{free}/{builders}` } },
+			Color = COLORS.Frame,
+			OnClick = function()
+				Ui.toast(`{free} of your {builders} builders are free. Every Artificer Hut gives you one more.`)
+			end,
+		}
 	end)
 end
 

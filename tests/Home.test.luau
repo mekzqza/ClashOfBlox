@@ -92,26 +92,26 @@ test("the name label follows the selected building: built, upgraded, cleared", f
 		Aethers = 2000,
 		PlayerBuildings = { n1 = { 23, 20, 1, 2, 0, 0 }, tree = { 5, 20, 4, 1, 0, 0 } },
 	})
-	local bill = me.gui.BuildingData
 	local function shows(text: string)
-		eq(bill.MainFrame.BuildingLevel.Text, text)
-		ok(bill.Adornee:IsDescendantOf(me:buildingModel("n5")), "the label hangs on the model that is there now")
+		local label = me.gui.BuildingLabel
+		eq(me:read(label), text)
+		ok(label.Adornee:IsDescendantOf(me:buildingModel("n5")), "the label hangs on the model that is there now")
 	end
 	me:place("ArcaneTurret", 2, 2)
 	world:step(1)
 	me:clickBuilding("n5")
-	shows("Under construction")
+	shows("Arcane Turret Under construction")
 	world:step(12)
-	shows("Level: 1")
+	shows("Arcane Turret Level 1")
 	me:pressRow("Arcane Turret, level 1", "Upgrade")
 	world:step(45)
-	shows("Level: 2")
+	shows("Arcane Turret Level 2")
 
 	me:clickBuilding("tree")
-	ok(bill.MainFrame.Visible)
+	eq(me:read(me.gui.BuildingLabel), "Tree", "a tree has no level")
 	me:pressRow("Clear it for XP", "Clear")
 	world:step(1)
-	eq(bill.MainFrame.Visible, false)
+	eq(me.gui:FindFirstChild("BuildingLabel"), nil)
 	world:check()
 end)
 
@@ -154,14 +154,14 @@ test("only as many buildings at once as there are builders", function()
 	me:place("ArcaneTurret", 10, 2)
 	forgePlace(me, 14, 2, 2)
 	eq(busy(), 2)
-	ok(me:sees("2 / 2"), "HUD shows both builders busy")
+	ok(me:sees("0/2 Builders"), "both are busy")
 	world:step(6)
 	eq(busy(), 1)
 	me:place("ArcaneTurret", 10, 2)
 	world:step(30)
 	eq(busy(), 0)
 	eq(count(me:data().PlayerBuildings), 7)
-	ok(me:sees("0 / 2"))
+	ok(me:sees("2/2 Builders"))
 	inSync(me)
 end)
 
@@ -270,13 +270,13 @@ test("upgrade a mine from the panel, then finish the next one with gems", functi
 	me:clickBuilding("n4")
 	ok(me:sees("Crystal Mine, level 1"))
 	ok(me:sees("1 > 2 per second"))
-	me:pressRow("Crystal Mine, level 1", "Upgrade: 380 Aethers")
+	me:pressRow("Crystal Mine, level 1", "Upgrade 380 Aethers 40s")
 	world:step(1)
 	eq(me:data().Aethers, 620)
-	ok(me:sees("Crystal Mine: level 2 ready in"))
-	ok(me:sees("1 / 2"), "a builder is busy")
+	ok(me:sees("Crystal Mine", "Level 2 ready in"))
+	ok(me:sees("1/2 Builders"), "a builder is busy")
 	eq(me:data().PlayerBuildings.n4[4], 1)
-	me:pressRow("level 2 ready", "Finish now")
+	me:pressRow("Level 2 ready", "Finish now")
 	world:step(1)
 	eq(me:data().PlayerBuildings.n4[4], 1, "no gems")
 	world:step(41)
@@ -287,7 +287,7 @@ test("upgrade a mine from the panel, then finish the next one with gems", functi
 	me:give("Gems", 10)
 	me:pressRow("Crystal Mine, level 2", "Upgrade")
 	world:step(1)
-	me:pressRow("level 3 ready", "Finish now: 3 Gems")
+	me:pressRow("Level 3 ready", "Finish now 3 Gems")
 	world:step(1)
 	eq(me:data().PlayerBuildings.n4[4], 3)
 	eq(me:data().Gems, 7)
@@ -301,16 +301,17 @@ test("the nexus opens the next level, and the shop says what is missing", functi
 	me:place("ArcaneTurret", 2, 2)
 	world:step(12)
 	me:press("BuildingShop")
-	ok(me:sees("Arcane Turret 1/1"))
-	me:press("MainButton", "ArcaneTurret")
+	me:press("Defence", "Shop")
+	ok(me:sees("1/1", "Arcane Turret Nexus 2 Lock"))
+	me:press("ArcaneTurret", "Shop")
 	eq(me:controller("BuildingController")._session, nil)
 	ok(me:sees("You need a level 2 Nexus first"))
-	ok(me:sees("Summon Altar 0/1"), "a card was made for a building Studio has none for")
 	me:clickBuilding("n2")
-	me:pressRow("Nexus, level 1", "Upgrade: 1,000 Crystals")
+	me:pressRow("Nexus, level 1", "Upgrade 1,000 Crystals")
 	world:step(125)
 	eq(me:data().PlayerBuildings.n2[4], 2)
-	ok(me:sees("Arcane Turret 1/2"))
+	me:press("BuildingShop")
+	ok(me:sees("1/2", "Arcane Turret 150 Crystals"), "the same tab is still open")
 	ok(me:sees("Max: 4,400"))
 	inSync(me)
 end)
@@ -362,12 +363,12 @@ test("walls: upgrade one, or all of the same level as far as the money goes", fu
 	local me = world:server():join({ UserId = 7, Name = "Me" })
 	world:step(1)
 	me:clickBuilding("w1")
-	eq(me:pressRow("Wall, level 1", "Upgrade").Text, "Upgrade: 30 Crystals", "no build time")
+	eq(me:read(me:pressRow("Wall, level 1", "Upgrade")), "Upgrade 30 Crystals", "no build time")
 	world:step(1)
 	eq(me:data().PlayerBuildings.w1[4], 2)
 	eq(me:data().Crystals, 75)
 	me:clickBuilding("w2")
-	me:pressRow("Wall, level 1", "All of this level")
+	me:pressRow("Wall, level 1", "Upgrade all")
 	world:step(1)
 	local levels = {}
 	for id, record in me:data().PlayerBuildings do
@@ -484,12 +485,12 @@ end)
 
 test("a second hut brings a third builder", function()
 	local me, world = World.solo(RICH)
-	ok(me:sees("0 / 2"))
+	ok(me:sees("2/2 Builders"))
 	me:place("ArtificerHut", 2, 2)
 	world:step(5)
-	ok(me:sees("1 / 2"))
+	ok(me:sees("1/2 Builders"))
 	world:step(10)
-	ok(me:sees("0 / 3"))
+	ok(me:sees("3/3 Builders"))
 	inSync(me)
 end)
 
@@ -574,25 +575,34 @@ end)
 
 test("shop: the price turns red and the card does nothing when too poor", function()
 	local me, world = World.solo(POOR)
-	local red, white = roblox.Color3.fromRGB(255, 80, 80), roblox.Color3.new(1, 1, 1)
-	me:press("BuildingShop")
-	local cards = me.gui:FindFirstChild("BuildingContrainer", true)
-	local function price(name)
-		return cards[name].DetailFrame.CostFrame.Cost.TextColor3
+	local red = me.side.h:require("ReplicatedStorage.Utils.Ui").COLORS.Missing
+	local function isRed(tab: string, name: string): boolean
+		if not me:window() then
+			me:press("BuildingShop")
+		end
+		me:press(tab, "Shop")
+		for _, label in me.gui:FindFirstChild(name, true):FindFirstChild("Strip", true):GetDescendants() do
+			if label:IsA("TextLabel") and label.TextColor3 == red then
+				return true
+			end
+		end
+		return false
 	end
-	eq(price("ArcaneTurret"), white)
-	eq(price("CrystalMine"), red)
 	local controller = me:controller("BuildingController")
-	me:press("MainButton", "CrystalMine")
+	ok(isRed("Resources", "CrystalMine"))
+	me:press("CrystalMine", "Shop")
 	eq(controller._session, nil)
-	me:press("MainButton", "ArcaneTurret")
+	ok(me:sees("Not enough Aethers"))
+	eq(isRed("Defence", "ArcaneTurret"), false)
+	me:press("ArcaneTurret", "Shop")
 	ok(controller._session, "placing a turret")
+	eq(me:window(), nil, "the window is out of the way")
 	controller:_stopPlacement()
 	me:place("ArcaneTurret", 2, 2)
 	world:step(1)
-	eq(price("ArcaneTurret"), red)
+	ok(isRed("Defence", "ArcaneTurret"))
 	me:give("Crystals", 150)
-	eq(price("ArcaneTurret"), white)
+	eq(isRed("Defence", "ArcaneTurret"), false)
 end)
 
 -- ── ฐานระหว่าง raid ──────────────────────────────────────────────
@@ -620,7 +630,7 @@ local function raider()
 end
 
 local function giveUp(me)
-	me:press("Btn", "GiveUpframe")
+	me:giveUp()
 	me.world:step(3)
 end
 
@@ -709,44 +719,29 @@ end)
 
 test("shop: a tab shows only its buildings, and nothing that is not for sale is listed", function()
 	local me = World.solo({ Crystals = 1000, Aethers = 1000 })
-	local cards = me.gui:FindFirstChild("BuildingContrainer", true)
-	local function shown()
+	local function cards(tab: string): string
+		me:press(tab, "Shop")
 		local names = {}
-		for _, card in cards:GetChildren() do
-			if card:IsA("Frame") and card.Visible then
-				table.insert(names, card.Name)
+		for _, button in me:buttons(me:window()) do
+			if button:FindFirstChild("Strip", true) then
+				table.insert(names, button.Name)
 			end
 		end
-		table.sort(names)
 		return table.concat(names, " ")
 	end
-	local all = shown()
-	eq(all:find("Mushroom"), nil)
-	eq(select(2, all:gsub("ArtificerHut", "")), 1, "the card that Studio has twice")
-
 	me:press("Army", "Menu")
 	me:press("BuildingShop")
-	eq(me:sees("Army space"), nil, "the window makes room for the shop")
-	ok(me.gui.Shop.DisplayOrder > me.gui.Menu.DisplayOrder, "the menu must not cover the shop")
-	local tabs = me.gui:FindFirstChild("Category Frame", true)
-	me:press("Trap", "Category Frame")
-	eq(shown(), "BombTrap SkyMine SpringTrap")
-	eq(tabs.Trap.Frame.Visible, false, "traps need a level 2 Nexus")
-	me:press("Defrens", "Category Frame")
+	eq(me:sees("Army space"), nil, "one window at a time")
+	eq(me:read(me:window():FindFirstChild("Traps", true)), "Traps", "all need a level 2 Nexus, so no red badge")
+	eq(cards("Traps"), "BombTrap SkyMine SpringTrap")
 	eq(
-		shown(),
-		"ArcaneTurret ArcherTower EagleArtillery EmberSpire MageTower Mortar SkyBallista StormSpire Wall WindHorn"
+		cards("Defence"),
+		"ArcaneTurret Wall ArcherTower Mortar SkyBallista StormSpire MageTower EagleArtillery EmberSpire WindHorn",
+		"what can be built now comes first"
 	)
-	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
-	me:press("Defrens", "Category Frame")
-	eq(shown(), all, "pressing it again shows everything")
-
-	-- หมวดที่ไม่มีปุ่มใน Studio: ห้าปุ่มต้องอยู่แถวเดียวกัน
-	eq(tabs.Decoration.Text, "Decorations")
-	local grid = tabs.UIGridLayout
-	ok(5 * grid.CellSize.X.Scale + 4 * grid.CellPadding.X.Scale <= 0.95, "five tabs fit in one row")
-	me:press("Decoration", "Category Frame")
-	eq(shown(), "ChristmasGlobe HalloweenPumpkin KrathongPond LunarDragon NewYearClock SongkranElephant")
+	ok(me:sees("Defence 2"), "turret and wall")
+	eq(cards("Decorations"), "ChristmasGlobe NewYearClock LunarDragon SongkranElephant HalloweenPumpkin KrathongPond")
+	eq(me:sees("Decorations 6"), nil, "a decoration does not help the base, so no badge")
 	me.world:check()
 end)
 
@@ -776,25 +771,28 @@ test("a decoration: bought at once without a builder, can be moved, and raiders 
 	inSync(me)
 end)
 
-test("the sample numbers from Studio stay hidden until the save is loaded", function()
+test("no numbers on the screen until the save is loaded", function()
 	local me, world = World.solo({}, { latency = 0.5, settle = 0 })
-	local bars = me.gui.MainDisPlay.MainFrame
-	eq(bars.Visible, false)
+	eq(#me:texts(), 0, table.concat(me:texts(), " | "))
 	world:step(5)
-	eq(bars.Visible, true)
-	eq(bars.BuilderHutSlotFrame.Frame.Value.Text, "0 / 2", "the real numbers")
+	ok(me:sees("0/50 XP"))
+	ok(me:sees("2/2 Builders"))
 	world:check()
 end)
 
-test("the raid button replaces the one without a picture, and the name is not under Roblox's buttons", function()
-	local me = World.solo()
-	local gui = me.gui
-	eq(gui.MainInPut.MainFrame.Test_Raid.Visible, false)
-	eq(gui.MainInPut.MainFrame.BuildingShop.Visible, true)
-	me:press("RaidButton")
-	ok(me:sees("Your Army"), "no troops yet: the training window opens")
-	eq(gui.MainDisPlay.MainFrame.ProfileFrame.Position.Y.Offset, 14, "the name started at -8 and must be at 6")
-	me.world:check()
-end)
+test(
+	"only our own screens: the ones from Studio are gone, also after a respawn; Roblox's list and chat are closed",
+	function()
+		local me = World.solo()
+		eq(me:sees("old "), nil)
+		me:respawn()
+		eq(me:sees("old "), nil)
+		eq(me.coreGui.PlayerList, false)
+		eq(me.coreGui.ChatActive, false, "the chat would cover the name and the level")
+		me:press("RaidButton")
+		ok(me:sees("Your Army"), "no troops yet: the training window opens")
+		me.world:check()
+	end
+)
 
 process.exit(testkit.run())

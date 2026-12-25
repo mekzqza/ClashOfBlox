@@ -66,7 +66,7 @@ test(
 		ok(me:buildingModel("n5"))
 		me:give("Aethers", 500)
 		me:press("Army")
-		me:pressRow("Goblin", "5 Aethers")
+		me:pressRow("Goblin 5 Aethers")
 		world:step(1)
 		eq(#me:data().Troops, 1)
 

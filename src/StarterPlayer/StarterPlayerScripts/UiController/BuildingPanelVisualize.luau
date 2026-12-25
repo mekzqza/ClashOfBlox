@@ -11,6 +11,8 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local FIELD = BaseStats.FIELD
+local WIDTH = 510 -- พอดีระหว่างปุ่ม Army กับปุ่ม Shop
+
 local BuildingPanelVisualize = {}
 BuildingPanelVisualize.__index = BuildingPanelVisualize
 function BuildingPanelVisualize.new()
@@ -38,61 +40,59 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 	if not buildingId then
 		return nil
 	end
-	local record: BaseStats.Record? = self._PlayerDataController:Get(`PlayerBuildings.{buildingId}`)
+	local buildings: BaseStats.Buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
+	local record: BaseStats.Record? = buildings[buildingId]
 	if not record then
 		return nil
 	end
 
 	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
-	local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
-	local picture: Ui.Picture = {
-		Folder = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Structure"):FindFirstChild(buildingType),
-		Level = level,
-		Icon = "🏠",
-	}
-	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
+	local buildingType, category =
+		GameEnum:GetBuildingTypeById(buildingEnum), BuildingConfig:GetCategoryByEnum(buildingEnum)
+	local picture = Ui.picture("Structure", buildingType, level)
+	if category == "Obstacle" then
 		local price = BuildingConfig:GetUpgradeCost(buildingEnum, 1) :: any
 		return {
 			Picture = picture,
-			Text = `{GameEnum.Display(buildingType)}\nClear it for XP and maybe some Gems`,
-			Buttons = {
-				{
-					Text = `Clear: {price.Amount} {price.Resource}`,
-					Enabled = (self._PlayerDataController:Get(price.Resource) or 0) >= price.Amount,
-					OnClick = ask(buildingId, "Clear"),
-				},
-			},
+			Title = GameEnum.Display(buildingType),
+			Text = "Clear it for XP and maybe some Gems",
+			Buttons = { Ui.buy("Clear", price.Resource, price.Amount, ask(buildingId, "Clear")) },
 		}
 	end
 
 	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level + 1)
 	local nexusNeeded = TownHallConfig.NexusNeeded(buildingType, 1, level + 1)
-	local nexusLevel = BaseStats.LevelOf(self._PlayerDataController:Get("PlayerBuildings") :: any, "Nexus")
+	local now: any = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level)
 	local row: Ui.Row = upgradeRow({
 		Name = GameEnum.Display(buildingType),
 		Picture = picture,
+		Text = now and now.Description,
 		Level = level,
-		Now = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level),
+		Now = now,
 		Next = if nexusNeeded then BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1) else nil,
 		DoneAt = record[FIELD.EndTime],
 		Resource = if cost then cost.Resource else "",
-		Needs = if nexusNeeded and nexusNeeded > nexusLevel then `Nexus level {nexusNeeded}` else nil,
+		Needs = if nexusNeeded and nexusNeeded > BaseStats.LevelOf(buildings, "Nexus")
+			then `Nexus level {nexusNeeded}`
+			else nil,
 		OnUpgrade = ask(buildingId, "Upgrade"),
 		OnFinishNow = ask(buildingId, "FinishNow"),
-	}, self._PlayerDataController)
+	})
 
-	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Wall" then
+	if category == "Wall" then
 		local buttons: { Ui.Button } = row.Buttons or {}
-		if buttons[1] and buttons[1].Enabled then
-			table.insert(buttons, { Text = "All of this level", OnClick = ask(buildingId, "UpgradeAll") })
-		end
-		if #BaseStats.WallRow(self._PlayerDataController:Get("PlayerBuildings") :: any, buildingId) > 1 then
-			table.insert(buttons, {
+		if #BaseStats.WallRow(buildings, buildingId) > 1 then
+			table.insert(buttons, 1, {
 				Text = "Move row",
+				Color = Ui.COLORS.Blue,
 				OnClick = function()
 					self._BuildingController:SelectRow(buildingId)
 				end,
 			})
+		end
+		local upgrade = buttons[#buttons]
+		if upgrade and upgrade.Text == "Upgrade" and not upgrade.WhyNot then
+			table.insert(buttons, { Text = "Upgrade all", OnClick = ask(buildingId, "UpgradeAll") })
 		end
 		row.Buttons = buttons
 	end
@@ -105,7 +105,7 @@ function BuildingPanelVisualize:_select(buildingId: any)
 end
 
 function BuildingPanelVisualize:Start()
-	Ui.bar("BuildingPanel", function()
+	Ui.panel("BuildingPanel", WIDTH, function()
 		return self:_row()
 	end)
 

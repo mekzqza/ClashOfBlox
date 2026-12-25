@@ -12,8 +12,6 @@ local WarConfig = require(ReplicatedStorage.Shared.WarConfig)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
-local PHRASES_PER_ROW = 2
-
 local ClanVisualize = {}
 ClanVisualize.__index = ClanVisualize
 function ClanVisualize.new()
@@ -53,6 +51,7 @@ function ClanVisualize:_searchRows(): { Ui.Row }
 		{
 			Input = {
 				Placeholder = "Search a clan by its name",
+				Button = "Search",
 				OnSubmit = function(text)
 					ask("Search", { Text = text })()
 				end,
@@ -61,20 +60,27 @@ function ClanVisualize:_searchRows(): { Ui.Row }
 		{
 			Input = {
 				Placeholder = `Start your own clan: type a name ({cost.Amount} {cost.Resource})`,
+				Button = "Create",
 				OnSubmit = function(text)
 					ask("Create", { Text = text })()
 				end,
 			},
 		},
-		{ Text = "Clans", IsTitle = true },
+		{ Title = "Clans", IsTitle = true },
 	}
 	for _, entry in self._entries do
 		table.insert(rows, {
-			Text = `{entry.Name}: {entry.Members}/{ClanConfig.MAX_MEMBERS} members, {Ui.number(entry.Trophies)} trophies`,
+			IsSmall = true,
+			Picture = { Icon = "Clan" },
+			Title = entry.Name,
+			Amounts = {
+				{ Icon = "Members", Text = `{entry.Members}/{ClanConfig.MAX_MEMBERS}` },
+				{ Icon = "trophies", Text = Ui.number(entry.Trophies) },
+			},
 			Buttons = {
 				{
 					Text = "Join",
-					Enabled = entry.Members < ClanConfig.MAX_MEMBERS,
+					WhyNot = if entry.Members >= ClanConfig.MAX_MEMBERS then "That clan is full" else nil,
 					OnClick = ask("Join", { Text = entry.Name }),
 				},
 			},
@@ -97,15 +103,19 @@ function ClanVisualize:_requestRows(clan: ClanConfig.Clan): { Ui.Row }
 	local wait = if mine then mine.At + ClanConfig.ASK_SECONDS - workspace:GetServerTimeNow() else 0
 	local buildings: BaseStats.Buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
 	local space = ClanConfig.GiftSpace(buildings) - Army.Space(self:_troops(), buildings).Gifts
+	local isFull = space <= 0
 	local rows: { Ui.Row } = {
 		{
-			Text = if space <= 0
+			Text = if isFull
 				then "Your clan filled your army. Go raid!"
 				else `Your clan can give you {space} spaces of troops on top of your own army`,
 			Buttons = {
 				{
 					Text = if wait > 0 then `Ask again in {Ui.time(wait)}` else "Ask for troops",
-					Enabled = wait <= 0 and space > 0,
+					WhyNot = if wait > 0
+						then "You asked a moment ago"
+						elseif isFull then "Use the troops from your clan first"
+						else nil,
 					OnClick = ask("AskTroops"),
 				},
 			},
@@ -116,7 +126,9 @@ function ClanVisualize:_requestRows(clan: ClanConfig.Clan): { Ui.Row }
 		local request = clan.Requests[userId]
 		if userId ~= myId and request and request.Space > 0 then
 			table.insert(rows, {
-				Text = `{entry.Member.Name} needs troops: {request.Space} spaces left`,
+				Picture = Ui.face(entry.UserId),
+				Title = `{entry.Member.Name} needs troops`,
+				Text = `{request.Space} spaces left`,
 				Buttons = {
 					{
 						Text = "Give",
@@ -135,11 +147,13 @@ end
 function ClanVisualize:_giveRows(other: ClanConfig.Member, userId: string, space: number): { Ui.Row }
 	local rows: { Ui.Row } = {
 		{
-			Text = `Troops for {other.Name}: {space} spaces left`,
+			Title = `Troops for {other.Name}: {space} spaces left`,
 			IsTitle = true,
+			IsFixed = true,
 			Buttons = {
 				{
 					Text = "Back",
+					Color = Ui.COLORS.Blue,
 					OnClick = function()
 						self._givingTo = nil
 						Ui.refresh()
@@ -167,14 +181,18 @@ function ClanVisualize:_giveRows(other: ClanConfig.Member, userId: string, space
 			for _, amount in amounts do
 				table.insert(buttons, {
 					Text = `Give {amount}`,
-					Enabled = most > 0,
+					WhyNot = if most > 0 then nil else "No room for that troop",
 					OnClick = ask("Give", { UserId = tonumber(userId), Number = unitEnum, Count = amount }),
 				})
 			end
-			table.insert(
-				rows,
-				{ Text = `{GameEnum.Display(GameEnum:GetUnitTypeById(unitEnum))}: {count} ready`, Buttons = buttons }
-			)
+			local unitType = GameEnum:GetUnitTypeById(unitEnum)
+			local levels = self._PlayerDataController:Get("TroopLevels") or {}
+			table.insert(rows, {
+				Picture = Ui.picture("Units", unitType, Army.LevelOf(levels, unitEnum, workspace:GetServerTimeNow())),
+				Title = GameEnum.Display(unitType),
+				Text = `{count} ready`,
+				Buttons = buttons,
+			})
 		end
 	end
 	if #rows == 1 then
@@ -185,13 +203,11 @@ end
 
 function ClanVisualize:_chatRows(clan: ClanConfig.Clan): { Ui.Row }
 	local rows: { Ui.Row } = self:_requestRows(clan)
-	for first = 1, #ClanConfig.PHRASES, PHRASES_PER_ROW do
-		local buttons: { Ui.Button } = {}
-		for index = first, math.min(first + PHRASES_PER_ROW - 1, #ClanConfig.PHRASES) do
-			table.insert(buttons, { Text = ClanConfig.PHRASES[index], OnClick = ask("Say", { Number = index }) })
-		end
-		table.insert(rows, { Text = if first == 1 then "Say:" else "", Buttons = buttons })
+	local buttons: { Ui.Button } = {}
+	for index, phrase in ClanConfig.PHRASES do
+		buttons[index] = { Text = phrase, Color = Ui.COLORS.Blue, OnClick = ask("Say", { Number = index }) }
 	end
+	table.insert(rows, { Buttons = buttons })
 	local now = workspace:GetServerTimeNow()
 	for _, entry in clan.Log do
 		table.insert(rows, { Text = `{entry.Text}  ({Ui.time(now - entry.Time)} ago)` })
@@ -215,18 +231,30 @@ local function byStars(fighters: { [string]: WarConfig.Fighter }): { { UserId: n
 	return list
 end
 
-local function baseText(fighter: WarConfig.Fighter): string
-	return if fighter.By
-		then `{fighter.Name}\n{fighter.Stars} stars, {fighter.Percent}% by {fighter.By}`
-		else `{fighter.Name}\nnot attacked yet`
+-- ฐานหนึ่งในสงคราม และผลที่ดีที่สุดที่โดนตีไป
+local function baseRow(userId: number, fighter: WarConfig.Fighter): Ui.Row
+	local row: Ui.Row = { IsSmall = true, Picture = Ui.face(userId), Title = fighter.Name }
+	if fighter.By then
+		row.Text = `Best attack: {fighter.By}`
+		row.Amounts = { { Icon = "Star", Text = `{fighter.Stars}/3, {fighter.Percent}%` } }
+	else
+		row.Text = "Not attacked yet"
+	end
+	return row
 end
 
-function ClanVisualize:_attack(userId: number)
-	if not next(Army.CountReady(self:_troops(), workspace:GetServerTimeNow())) then
-		Ui.toast("Train some troops first")
-		return
+-- nil = ตีได้
+function ClanVisualize:_whyNoAttack(mine: WarConfig.Fighter?, isTimeUp: boolean): string?
+	if not mine then
+		return "You joined after this war began"
+	elseif isTimeUp then
+		return "The war is over"
+	elseif mine.Attacks <= 0 then
+		return "You used all your attacks"
+	elseif not next(Army.CountReady(self:_troops(), workspace:GetServerTimeNow())) then
+		return "Train some troops first"
 	end
-	askWar("Attack", userId)()
+	return nil
 end
 
 function ClanVisualize:_fightRows(clan: ClanConfig.Clan, war: WarConfig.War): { Ui.Row }
@@ -250,7 +278,7 @@ function ClanVisualize:_fightRows(clan: ClanConfig.Clan, war: WarConfig.War): { 
 			buttons = {
 				{
 					Text = if mine.IsPaid then "Collected" else "Collect",
-					Enabled = not mine.IsPaid,
+					WhyNot = if mine.IsPaid then "You already collected this" else nil,
 					OnClick = askWar("Collect"),
 				},
 			}
@@ -264,29 +292,32 @@ function ClanVisualize:_fightRows(clan: ClanConfig.Clan, war: WarConfig.War): { 
 	end
 
 	local rows: { Ui.Row } = {
-		{ Text = `{clan.Id} {stars} : {theirStars} {opponentId}`, IsTitle = true },
-		{ Text = status, Buttons = buttons },
-		{ Text = `Bases of {opponentId}`, IsTitle = true },
+		{
+			Picture = { Icon = "War" },
+			Title = `{clan.Id} {stars} : {theirStars} {opponentId}`,
+			Text = status,
+			Buttons = buttons,
+		},
+		{ Title = `Bases of {opponentId}`, IsTitle = true },
 	}
+	local whyNot = self:_whyNoAttack(mine, now >= war.EndsAt)
 	for _, entry in byStars(enemies) do
-		table.insert(rows, {
-			Text = baseText(entry.Fighter),
-			Buttons = if isOver
-				then nil
-				else {
-					{
-						Text = "Attack",
-						Enabled = mine ~= nil and mine.Attacks > 0 and now < war.EndsAt,
-						OnClick = function()
-							self:_attack(entry.UserId)
-						end,
-					},
+		local row = baseRow(entry.UserId, entry.Fighter)
+		if not isOver then
+			row.Buttons = {
+				{
+					Text = "Attack",
+					Color = Ui.COLORS.Orange,
+					WhyNot = whyNot,
+					OnClick = askWar("Attack", entry.UserId),
 				},
-		})
+			}
+		end
+		table.insert(rows, row)
 	end
-	table.insert(rows, { Text = "Our bases", IsTitle = true })
+	table.insert(rows, { Title = "Our bases", IsTitle = true })
 	for _, entry in byStars(fighters) do
-		table.insert(rows, { Text = baseText(entry.Fighter) })
+		table.insert(rows, baseRow(entry.UserId, entry.Fighter))
 	end
 	return rows
 end
@@ -307,9 +338,17 @@ function ClanVisualize:_warRows(clan: ClanConfig.Clan, me: ClanConfig.Member): {
 	local rows: { Ui.Row } = {}
 	if not war or WarConfig.IsOver(war.EndsAt, now) then
 		table.insert(rows, {
-			Text = `Clan war: 24 hours, {WarConfig.ATTACKS} attacks each, the best result on every base counts.`
-				.. `\nWars won: {clan.Wins}`,
-			Buttons = { { Text = "Start a war", Enabled = me.Role ~= "Member", OnClick = askWar("Start") } },
+			Picture = { Icon = "War" },
+			Title = `Wars won: {clan.Wins}`,
+			Text = `A war takes 24 hours. Everyone has {WarConfig.ATTACKS} attacks, and the best result on every base counts.`,
+			Buttons = {
+				{
+					Text = "Start a war",
+					Color = Ui.COLORS.Orange,
+					WhyNot = if me.Role == "Member" then "Only the leader and elders can start a war" else nil,
+					OnClick = askWar("Start"),
+				},
+			},
 		})
 	end
 	if war then
@@ -320,29 +359,59 @@ function ClanVisualize:_warRows(clan: ClanConfig.Clan, me: ClanConfig.Member): {
 end
 
 function ClanVisualize:_memberRows(clan: ClanConfig.Clan, me: ClanConfig.Member): { Ui.Row }
-	local rows: { Ui.Row } = {}
-	for rank, entry in ClanConfig.Ranking(clan) do
+	local ranking = ClanConfig.Ranking(clan)
+	local rows: { Ui.Row } = {
+		{
+			Picture = { Icon = "Clan" },
+			Title = clan.Id,
+			Amounts = {
+				{ Icon = "trophies", Text = Ui.number(ClanConfig.Trophies(clan)) },
+				{ Icon = "Members", Text = `{#ranking}/{ClanConfig.MAX_MEMBERS}` },
+				{ Icon = "War", Text = `{clan.Wins} wars won` },
+			},
+			Buttons = {
+				{
+					Text = "Leave clan",
+					Color = Ui.COLORS.Red,
+					Sure = `Leave {clan.Id}? Press again to leave.`,
+					OnClick = ask("Leave"),
+				},
+			},
+		},
+	}
+	for rank, entry in ranking do
 		local member, target = entry.Member, { UserId = entry.UserId }
 		local buttons: { Ui.Button } = {}
 		if me.Role == "Leader" and member.Role ~= "Leader" then
 			if member.Role == "Elder" then
-				table.insert(buttons, { Text = "Leader", OnClick = ask("MakeLeader", target) })
-				table.insert(buttons, { Text = "Demote", OnClick = ask("Demote", target) })
+				table.insert(buttons, {
+					Text = "Leader",
+					Sure = `Make {member.Name} the leader? You become an elder.`,
+					OnClick = ask("MakeLeader", target),
+				})
+				table.insert(buttons, { Text = "Demote", Color = Ui.COLORS.Blue, OnClick = ask("Demote", target) })
 			else
 				table.insert(buttons, { Text = "Promote", OnClick = ask("Promote", target) })
 			end
 		end
 		if ClanConfig.IsAbove(me.Role, member.Role) then
-			table.insert(buttons, { Text = "Kick", OnClick = ask("Kick", target) })
+			table.insert(buttons, {
+				Text = "Kick",
+				Color = Ui.COLORS.Red,
+				Sure = `Kick {member.Name}? Press again to do it.`,
+				OnClick = ask("Kick", target),
+			})
 		end
 		table.insert(rows, {
-			Text = `{rank}. {member.Name}\n{member.Role}, {Ui.number(member.Trophies)} trophies, gave {Ui.number(
-				member.Donated
-			)}`,
+			IsSmall = true,
+			Picture = Ui.face(entry.UserId),
+			Title = `{rank}. {member.Name}`,
+			Text = `{member.Role}, gave {Ui.number(member.Donated)} spaces of troops`,
+			Amounts = { { Icon = "trophies", Text = Ui.number(member.Trophies) } },
+			Color = if entry.UserId == Players.LocalPlayer.UserId then Ui.COLORS.Mine else nil,
 			Buttons = buttons,
 		})
 	end
-	table.insert(rows, { Text = "", Buttons = { { Text = "Leave clan", OnClick = ask("Leave") } } })
 	return rows
 end
 
@@ -366,21 +435,21 @@ function ClanVisualize:_rows(): { Ui.Row }
 			askWar("Show")()
 		end
 	end)
-	local rows: { Ui.Row } = {
-		{ Text = `{clan.Id}\n{Ui.number(ClanConfig.Trophies(clan))} trophies`, IsTitle = true, Buttons = tabs },
-	}
-	local content: { Ui.Row } = if self._tab == "Members"
+	local rows: { Ui.Row } = if self._tab == "Members"
 		then self:_memberRows(clan, me)
 		elseif self._tab == "War" then self:_warRows(clan, me)
 		else self:_chatRows(clan)
-	return table.move(content, 1, #content, #rows + 1, rows)
+	table.insert(rows, tabs)
+	return rows
 end
 
 function ClanVisualize:Start()
 	local window = Ui.window("Clan", function()
 		return self:_rows()
+	end, function()
+		return if self._clan then self._clan.Id else "Clans"
 	end)
-	Ui.menuButton(5, "🏰", "Clan", function()
+	Ui.menuButton("Clan", "Clan", function()
 		if not self._clan and not window.IsOpen() then
 			EventBus:Emit(Events.C2S_REQUEST_TOP_CLANS)
 		end

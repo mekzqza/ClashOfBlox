@@ -13,14 +13,15 @@ local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 local ROUNDS, ACTIONS = 12, 12 -- ตรวจทุกอย่างหลังแต่ละรอบ; การกระทำต่อรอบของแต่ละคน
 local CHEATER = 3 -- คนเดียวที่ส่งข้อความปลอมด้วย
 
--- ชื่อบนปุ่มเมนู และชื่อหน้าต่างที่มันเปิด
+-- ชื่อปุ่ม จอที่ปุ่มอยู่ และชื่อหน้าต่างที่มันเปิด
 local WINDOWS = {
-	{ "Army", "Your Army" },
-	{ "Army", "Your Army" },
-	{ "Raid log", "Raid log" },
-	{ "Clan", "Clan" },
-	{ "Clan", "Clan" },
-	{ "Gems", "Gems" },
+	{ "Army", "Menu", "Your Army" },
+	{ "Army", "Menu", "Your Army" },
+	{ "Raid log", "Menu", "Raid log" },
+	{ "Clan", "Menu", "Clan" },
+	{ "Clan", "Menu", "Clan" },
+	{ "BuildingShop", "Menu", "Shop" },
+	{ "BuyGems", "Money", "Gems" },
 }
 
 local function randomizer(seed: number)
@@ -202,12 +203,12 @@ local function play(seed: number)
 	local actions
 	actions = {
 		function(me)
-			local buttons = me:buttons()
+			local buttons = me:buttons(me:window()) -- หน้าต่างบังปุ่มที่อยู่ข้างหลัง
 			if #buttons == 0 then
 				return
 			end
 			local button = one(buttons)
-			note(`P{me.id} presses {if button:IsA("TextButton") then button.Text else button.Name}`)
+			note(`P{me.id} presses {button.Name} "{me:read(button)}"`)
 			me:_click(button)
 		end,
 		function(me)
@@ -253,8 +254,8 @@ local function play(seed: number)
 			end
 			for _ = 1, int(1, 6) do
 				local cards = {}
-				for _, entry in me:controller("InraidController")._cardActivated do
-					table.insert(cards, entry.unitEnum)
+				for unitEnum in me:controller("InraidController")._cards do
+					table.insert(cards, unitEnum)
 				end
 				table.sort(cards)
 				if #cards > 0 and not isHome(me) then
@@ -286,19 +287,19 @@ local function play(seed: number)
 			end
 		end,
 		function(me)
-			local label, title = table.unpack(one(WINDOWS))
+			local label, screen, title = table.unpack(one(WINDOWS))
 			local window = me.gui:FindFirstChild(title)
-			if not isHome(me) or not me.gui.Menu.Enabled then
+			if not isHome(me) or not me.gui[screen].Enabled then
 				return
 			elseif not window.Enabled then
-				me:press(label, "Menu")
+				me:press(label, screen)
 			end
 			for _ = 1, int(1, 5) do
 				world:step(int(1, 25) / 10)
 				local buttons = me:buttons(window)
 				if #buttons > 0 then
 					local button = one(buttons)
-					note(`P{me.id} presses {button.Text} in {title}`)
+					note(`P{me.id} presses {button.Name} "{me:read(button)}" in {title}`)
 					me:_click(button)
 				end
 			end
@@ -428,6 +429,13 @@ local function play(seed: number)
 			world:step(0.1)
 		end
 		eq(wrong, "")
+
+		local open = 0
+		for _, screen in me.gui:GetChildren() do
+			open += if screen.Enabled and screen:FindFirstChild("Dim", true) then 1 else 0
+		end
+		ok(open <= (if isHome(me) then 1 else 0), `{open} windows are open`)
+		eq(me.gui.Menu.Enabled, isHome(me), "the menu is for home only")
 
 		if isHome(me) then
 			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่ที่เดินอยู่ในบ้าน: โมเดลจากการรบกลับเข้า pool ครบทุกตัว

@@ -10,12 +10,12 @@ local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
 local GOBLIN, NEXUS, TURRET, SIPHON, MINE = 1, 1, 2, 9, 10
 
--- ชื่อปุ่มที่ถูกล้อมกรอบอยู่; ต้องมีไม่เกินหนึ่ง
+-- ชื่อปุ่มที่เห็นอยู่และถูกล้อมกรอบ; ต้องมีไม่เกินหนึ่ง
 local function pointed(me): string?
 	local names = {}
-	for _, instance in me.gui:GetDescendants() do
-		if instance.Name == "TutorialHint" then
-			table.insert(names, instance.Parent.Name)
+	for _, button in me:buttons() do
+		if button:FindFirstChild("TutorialHint") then
+			table.insert(names, button.Name)
 		end
 	end
 	ok(#names <= 1, table.concat(names, ", "))
@@ -36,7 +36,7 @@ test(
 		me:press("BuildingShop")
 		world:step(0.1)
 		eq(pointed(me), "AetherSiphon", "the shop is open")
-		me:press("MainButton", "AetherSiphon")
+		me:press("AetherSiphon", "Shop")
 		world:step(0.1)
 		eq(pointed(me), "ConfirmBnt", "choosing the place")
 		me:controller("BuildingController"):_moveTo(5, 5)
@@ -46,9 +46,9 @@ test(
 		-- 2: ทหาร
 		ok(me:sees("Getting started 2/5"))
 		eq(pointed(me), "Army")
-		me:press("Army")
+		me:press("Army", "Menu")
 		for _ = 1, 15 do
-			me:pressRow("Goblin", "5 Aethers")
+			me:press("Goblin", "Your Army")
 			world:step(0.2)
 		end
 
@@ -70,7 +70,7 @@ test(
 		end
 		world:step(1)
 		eq(me:data().Raids, 1)
-		me:press("Return Home")
+		me:press("Return home")
 
 		-- 4: ป้อม
 		ok(me:sees("Getting started 4/5"))
@@ -125,7 +125,7 @@ test(
 		world:step(1.5)
 		eq(me:sees("Getting started"), nil, "step 1 has nothing to do with raids")
 		eq(pointed(me), nil)
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		world:step(0.1)
 		ok(me:sees("Getting started 1/5"))
 		eq(me:data().Raids, 0, "only looked at the base")

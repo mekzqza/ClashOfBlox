@@ -81,7 +81,8 @@ function BuildingController.new()
 	self._BuildingStore = nil
 	self._CameraController = nil
 
-	self._placeBillderboards = nil
+	self._placeButtons = nil :: Instance? -- ปุ่ม ✔ กับ ✖ เหนือตึกที่กำลังเลือกที่วาง
+	self._confirmButton = nil :: TextButton?
 	return self
 end
 
@@ -412,10 +413,35 @@ function BuildingController:_startPlacement(buildingType: string)
 		CanPlace = false,
 		Parts = { { BuildingId = CONFIG.PREVIEW_ID, Model = model, X = 0, Z = 0 } },
 	}
+	self:_createPlaceButtons(model)
 	self:_moveTo(gridx, gridz)
+end
 
-	self._placeBillderboards.Adornee = model:FindFirstChild(CONFIG.ATTACHMENT, true) or model.PrimaryPart
-	self._placeBillderboards.Enabled = true
+function BuildingController:_createPlaceButtons(model: Model)
+	local canvas = Ui.billboard(
+		Player:WaitForChild("PlayerGui"), -- อยู่ที่อื่นจะกดไม่ได้
+		"PlaceButtons",
+		model:FindFirstChild(CONFIG.ATTACHMENT, true) or model.PrimaryPart,
+		Vector2.new(146, 66)
+	)
+	local function create(name: string, icon: string, color: Color3, x: number, onClick: () -> ()): TextButton
+		local button, face = Ui.button(canvas, color, 16, {
+			Name = name,
+			Position = UDim2.fromOffset(x, 2),
+			Size = UDim2.fromOffset(66, 62),
+		})
+		Ui.icon(face, icon, 38, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
+		Ui.pop(button, 0.6)
+		button.Activated:Connect(onClick)
+		return button
+	end
+	self._placeButtons = canvas.Parent
+	create("CancelBnt", "No", Ui.COLORS.Red, 2, function()
+		self:_stopPlacement()
+	end)
+	self._confirmButton = create("ConfirmBnt", "Yes", Ui.COLORS.Green, 78, function()
+		self:_confirmPlacement()
+	end)
 end
 
 -- ตึกจริงขึ้นเมื่อ server ตอบกลับมาเป็นตึกใหม่ในเซฟ ถ้าไม่ได้จะมีข้อความบอกเหตุผล
@@ -455,7 +481,11 @@ function BuildingController:_stopPlacement()
 		return
 	end
 	self._session = nil
-	self._placeBillderboards.Enabled = false
+	local buttons: Instance? = self._placeButtons
+	if buttons then
+		buttons:Destroy()
+	end
+	self._placeButtons, self._confirmButton = nil, nil
 	self:_removeMoveIndicator()
 	self._BuildingStore:RemoveBuilding(CONFIG.PREVIEW_ID)
 	session.Parts[1].Model:Destroy()
@@ -555,6 +585,10 @@ function BuildingController:_moveTo(gridx: number, gridz: number)
 		self:_moveModel(part.Model, x, z, size)
 	end
 	paint(session.Parts, session.CanPlace)
+	local confirm: TextButton? = self._confirmButton
+	if confirm then
+		Ui.paint(confirm, if session.CanPlace then Ui.COLORS.Green else Ui.COLORS.Off)
+	end
 end
 
 -- center = กลางตึกที่อยากให้อยู่; บวกครึ่งช่องเพื่อปัดไปช่องที่ใกล้สุด (GetFootPrintStart ปัดลงเสมอ)
@@ -611,20 +645,6 @@ function BuildingController:Init()
 	self._BuildingFolder = Instance.new("Folder")
 	self._BuildingFolder.Name = "Buildings"
 	self._BuildingTemplate = ReplicatedStorage:WaitForChild("Assets"):WaitForChild("Structure")
-
-	self._placeBillderboards = Player:WaitForChild("PlayerGui"):WaitForChild("PlaceBillderboards")
-	local confirm = self._placeBillderboards:FindFirstChild("ConfirmBnt", true)
-	local cancel = self._placeBillderboards:FindFirstChild("CancelBnt", true)
-	if not confirm or not cancel then
-		warn("[BuildingController] PlaceBillderboards needs ConfirmBnt and CancelBnt")
-		return
-	end
-	confirm.MouseButton1Click:Connect(function()
-		self:_confirmPlacement()
-	end)
-	cancel.MouseButton1Click:Connect(function()
-		self:_stopPlacement()
-	end)
 end
 
 function BuildingController:Start()

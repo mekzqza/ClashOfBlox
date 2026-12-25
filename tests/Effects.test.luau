@@ -300,7 +300,7 @@ test(
 			eq(#loot, 1, "only the mine has something to steal")
 			eq(loot[1][1], "Crystals")
 			if stars == 0 then
-				me:press("Btn", "GiveUpframe")
+				me:giveUp()
 			end
 			world:step(2)
 			eq(#ended, 1)
@@ -389,7 +389,7 @@ test(
 		waitUntil(world, function()
 			return #beams == 2
 		end)
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		eq(next(me.battle._beams), nil)
 		world:check()
 	end
@@ -436,7 +436,7 @@ test(
 			return count
 		end
 		ok(shown() > 20, "the healing circle")
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		eq(shown(), 0)
 		eq(#me.battle._BattleFolder:GetChildren(), 0)
 		world:step(15)
@@ -617,7 +617,7 @@ test(
 			return unit.state == 4
 		end)
 		eq(model.Parent, me.battle._BattleFolder)
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		ok(model:IsDescendantOf(me.pool))
 		world:step(6)
 		eq(#me:controller("UnitController")._unitAvaliable.Goblin[1], 1)
@@ -658,13 +658,13 @@ test(
 	function()
 		local base = { mine = { 20, 20, MINE, 1, 0, 0 } }
 		local me, world = raider(base, World.army(3))
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		world:step(1)
 		eq(heard(me, "Win") + heard(me, "Lose"), 0)
 
 		me, world = raider(base, World.army(3))
 		me:deploy(GOBLIN, 5, 5)
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		eq(heard(me, "Lose"), 1)
 		world:check()
 	end
@@ -714,7 +714,7 @@ test(
 		me:deploy(HEALING, 10, 20)
 		world:step(0.2)
 		eq(#folder:GetChildren(), 0, "nothing left to drop")
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		world:check()
 	end
 )
@@ -879,7 +879,7 @@ test(
 
 		me:search()
 		eq(next(heroes), nil)
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		ok(heroes[KNIGHT].Model:IsDescendantOf(me.map))
 		world:check()
 	end
@@ -933,7 +933,7 @@ test(
 
 		me:search()
 		eq(folder.Parent, nil, "away from home")
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		check()
 		eq(folder.Parent, me:controller("GridController"):GetPlayerFolder())
 		world:check()
