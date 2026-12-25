@@ -111,8 +111,13 @@ function HomeHeroController:_add(unit: Simulation.UnitState, post: Cell)
 	model.Name = "Hero"
 	model.Parent = self._home
 	model:PivotTo(CFrame.new(self._GridController:GridCoordsToWorld(post.GridX, post.GridZ, 1, 1)))
-	local hero: Hero =
-		{ Model = model, Level = unit.UnitLevel, StepTime = 1 / unit.WalkSpeed, Post = post, Cell = post }
+	local hero: Hero = {
+		Model = model,
+		Level = unit.UnitLevel,
+		StepTime = Simulation.STEP / Simulation.Pace(unit) / Simulation.TICKS_PER_SECOND,
+		Post = post,
+		Cell = post,
+	}
 	self._heroes[unit.UnitEnum] = hero
 	hero.Thread = task.spawn(function()
 		self:_live(hero)
@@ -121,12 +126,12 @@ end
 
 -- ให้ตรงกับเซฟ: ตัวที่ยังยืนที่เดิมได้เดินต่อไป นอกนั้นเริ่มใหม่ที่ค่าย (เพิ่งปลดล็อก อัปเกรด ย้ายค่าย มีตึกมาวางทับ)
 function HomeHeroController:_refresh()
-	local buildings: BaseStats.Buildings? = self._PlayerDataController:Get("PlayerBuildings")
-	if not buildings or not self._home then
+	local save: any = self._PlayerDataController:GetAll()
+	if not save or not self._home then
 		return
 	end
-	local levels = self._PlayerDataController:Get("TroopLevels") :: any
-	local state = Simulation.Load(buildings, Army.Guards(buildings, levels, workspace:GetServerTimeNow()))
+	local buildings: BaseStats.Buildings = save.PlayerBuildings
+	local state = Simulation.Load(buildings, Army.Guards(buildings, save, workspace:GetServerTimeNow()))
 	self._occupied = state.Occupied
 	for _, unit in state.Guards do
 		local hero: Hero? = self._heroes[unit.UnitEnum]

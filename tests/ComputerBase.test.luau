@@ -62,7 +62,7 @@ testkit.test(
 					end
 				end
 				testkit.eq(BaseStats.LevelOf(base.PlayerBuildings, "Nexus"), nexusLevel)
-				local guards = Army.Guards(base.PlayerBuildings, base.TroopLevels, 0)
+				local guards = Army.Guards(base.PlayerBuildings, base, 0)
 				local camp = BaseStats.LevelOf(base.PlayerBuildings, "HeroCamp")
 				testkit.eq(#guards, if camp >= 4 then 2 elseif camp >= 2 then 1 else 0, "heroes")
 				for _, guard in guards do
@@ -122,7 +122,7 @@ testkit.test(
 		local total = 0
 		for _ = 1, GAMES do
 			local base = newComputerBase(5)
-			local state = Simulation.Load(base.PlayerBuildings, Army.Guards(base.PlayerBuildings, base.TroopLevels, 0))
+			local state = Simulation.Load(base.PlayerBuildings, Army.Guards(base.PlayerBuildings, base, 0))
 			local edge = {} -- ช่องที่ชิดฐานที่สุดเท่าที่วางได้ ทางด้านซ้าย
 			for z = 10, 40 do
 				for x = 0, LAST_CELL do

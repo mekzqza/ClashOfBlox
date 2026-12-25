@@ -4,6 +4,7 @@
 -- และเป็นคนส่งสัญญานให้วาง Unit และ Spell battleController
 -- ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Kit = require(ReplicatedStorage.Shared.Kit)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local GameEum = require(ReplicatedStorage.Shared.GameEnum)
 local Events = require(ReplicatedStorage.Shared.Events)
@@ -16,7 +17,13 @@ export type TroopCardField = {
 	TroopLevel: number,
 }
 
-type TroopCard = TroopCardField & { Button: TextButton, Outline: UIStroke, Count: TextLabel, X: number }
+-- มี Skill = การ์ดสกิลของฮีโร่ UnitEnum ที่ลงสนามไปแล้ว (TroopCount = 0, TroopLevel = level ของสกิล)
+type TroopCard = TroopCardField & {
+	Skill: string?,
+	Button: TextButton,
+	Outline: UIStroke,
+	Count: TextLabel,
+}
 
 local CONFIG = {
 	-- ครึ่ง cell คือ 2 studs เว้นขอบไว้กัน unit เบียดเข้า cell ข้าง
@@ -26,6 +33,7 @@ local CONFIG = {
 	GAP = 9,
 	RAISED = 12, -- การ์ดที่เลือกอยู่สูงกว่าเพื่อน
 	SIDE = 154, -- ที่ของปุ่มสองข้าง (RaidHudVisualize)
+	SKILL_CHECK = 0.2, -- วินาที; การ์ดสกิลเป็นสีเทาเมื่อฮีโร่ล้ม
 }
 
 local InraidController = {}
@@ -33,7 +41,9 @@ InraidController.__index = InraidController
 function InraidController.new()
 	local self = setmetatable({}, InraidController)
 	self._inraid = false
-	self._cards = {} :: { [number]: TroopCard } -- key = UnitEnum
+	self._cards = {} :: { TroopCard } -- เรียงตามที่เห็น
+	self._kits = {} :: Kit.Kits
+	self._skillThread = nil :: thread?
 	self._selected = nil :: TroopCard?
 
 	-- Ui
@@ -49,21 +59,36 @@ function InraidController:SetDependencies(locator)
 	self._BattleController = locator:Get("BattleController")
 end
 
-local function colorOf(unitEnum: number): Color3
-	if UnitConfig.IsHero(unitEnum) then
+local function colorOf(unitEnum: number, skill: string?): Color3
+	if skill then
+		return Ui.COLORS.Green
+	elseif UnitConfig.IsHero(unitEnum) then
 		return Ui.COLORS.Gold
 	end
 	return if UnitConfig.SpellOf(unitEnum) then Ui.COLORS.Orange else Ui.COLORS.Aethers
 end
 
--- การ์ดที่เลือกอยู่ยกขึ้นและมีขอบทอง การ์ดที่วางหมดแล้วเป็นสีเทา
+-- การ์ดที่เลือกอยู่ยกขึ้นและมีขอบทอง การ์ดที่วางหมดหรือใช้ไม่ได้แล้วเป็นสีเทา
 function InraidController:_drawCard(card: TroopCard)
-	local isSelected, isEmpty = card == self._selected, card.TroopCount <= 0
-	card.Button.Position = UDim2.fromOffset(card.X, if isSelected then 2 else 2 + CONFIG.RAISED)
+	local isSelected = card == self._selected
+	local isReady: boolean = if card.Skill then self._BattleController:CanUseSkill(card.Skill) else card.TroopCount > 0
+	local index = table.find(self._cards, card) :: number
+	card.Button.Position =
+		UDim2.fromOffset(4 + (index - 1) * (CONFIG.CARD.X + CONFIG.GAP), if isSelected then 2 else 2 + CONFIG.RAISED)
 	card.Outline.Color = if isSelected then Ui.COLORS.Gold else Ui.COLORS.Ink
 	card.Outline.Thickness = if isSelected then 4 else 2
-	card.Count.Text = `x{card.TroopCount}`
-	Ui.paint(card.Button, if isEmpty then Ui.COLORS.Off else colorOf(card.UnitEnum))
+	card.Count.Text = if not card.Skill then `x{card.TroopCount}` elseif isReady then "Ready" else ""
+	Ui.paint(card.Button, if isReady then colorOf(card.UnitEnum, card.Skill) else Ui.COLORS.Off)
+end
+
+-- จัดที่ใหม่หลังจำนวนการ์ดเปลี่ยน
+function InraidController:_arrange()
+	local width = #self._cards * (CONFIG.CARD.X + CONFIG.GAP) - CONFIG.GAP + 8
+	self._tray.Size = UDim2.new(0, width, 1, 0)
+	self._tray.Parent.CanvasSize = UDim2.fromOffset(width, 0)
+	for _, card in self._cards do
+		self:_drawCard(card)
+	end
 end
 
 function InraidController:_select(card: TroopCard)
@@ -75,17 +100,20 @@ function InraidController:_select(card: TroopCard)
 	self:_drawCard(card)
 end
 
-function InraidController:RegisterUnitCard(unit: TroopCardField, index: number)
+-- skill = การ์ดสกิลชื่อนี้ แทนการ์ดทหาร
+function InraidController:RegisterUnitCard(unit: TroopCardField, index: number, skill: string?)
 	local unitType = GameEum:GetUnitTypeById(unit.UnitEnum)
-	local size = CONFIG.CARD
-	local button, face = Ui.button(self._tray, colorOf(unit.UnitEnum), 12, {
-		Name = "Troopcard", -- บทเรียน (TutorialVisualize) ชี้การ์ดจากชื่อนี้
-		LayoutOrder = index,
+	local size, color = CONFIG.CARD, colorOf(unit.UnitEnum, skill)
+	local button, face = Ui.button(self._tray, color, 12, {
+		Name = skill or "Troopcard", -- บทเรียน (TutorialVisualize) ชี้การ์ดทหารจากชื่อนี้
 		Size = UDim2.fromOffset(size.X, size.Y),
 	})
-	local photo = Ui.photo(face, { Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 0, 68) })
-	photo.Frame.BackgroundColor3 = colorOf(unit.UnitEnum):Lerp(Ui.COLORS.White, 0.72)
-	Ui.setPhoto(photo, Ui.picture("Units", unitType, unit.TroopLevel))
+	local photo = Ui.photo(face, { Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(size.X - 10, 68) })
+	photo.Frame.BackgroundColor3 = color:Lerp(Ui.COLORS.White, 0.72)
+	Ui.setPhoto(
+		photo,
+		if skill then Ui.skill(skill, unit.TroopLevel) else Ui.picture("Units", unitType, unit.TroopLevel)
+	)
 	local count = Ui.label(face, {
 		Name = "Count",
 		Position = UDim2.fromOffset(9, 7),
@@ -94,7 +122,7 @@ function InraidController:RegisterUnitCard(unit: TroopCardField, index: number)
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 2)
 	Ui.levelStar(face, 26, { Position = UDim2.fromOffset(4, 48) })(unit.TroopLevel)
-	local name = GameEum.Display(unitType)
+	local name = GameEum.Display(skill or unitType)
 	Ui.label(face, {
 		Name = "UnitName",
 		AnchorPoint = Vector2.new(0, 1),
@@ -108,16 +136,37 @@ function InraidController:RegisterUnitCard(unit: TroopCardField, index: number)
 		UnitEnum = unit.UnitEnum,
 		TroopCount = unit.TroopCount,
 		TroopLevel = unit.TroopLevel,
+		Skill = skill,
 		Button = button,
 		Outline = button:FindFirstChild("Outline") :: UIStroke,
 		Count = count,
-		X = 4 + (index - 1) * (size.X + CONFIG.GAP),
 	}
-	self._cards[unit.UnitEnum] = card
-	self:_drawCard(card)
+	table.insert(self._cards, index, card)
 	button.Activated:Connect(function()
-		self:_select(card)
+		if skill then
+			EventBus:Emit(Events.LOCAL_USE_SKILL, skill)
+			self:_drawCard(card)
+		else
+			self:_select(card)
+		end
 	end)
+end
+
+-- ฮีโร่ลงสนามแล้ว: การ์ดของมันกลายเป็นการ์ดสกิล อันละใบ
+function InraidController:_showSkills(card: TroopCard)
+	local kit: Kit.Kit? = self._kits[GameEum:GetUnitTypeById(card.UnitEnum)]
+	if not kit or #kit.Skills == 0 then
+		return
+	end
+	local index = table.find(self._cards, card) :: number
+	table.remove(self._cards, index)
+	card.Button:Destroy()
+	self._selected = nil
+	for order, skill in kit.Skills do
+		local field = { UnitEnum = card.UnitEnum, TroopCount = 0, TroopLevel = skill.Level }
+		self:RegisterUnitCard(field, index + order - 1, skill.Name)
+	end
+	self:_arrange()
 end
 
 -- ทหารที่ยังไม่ได้วาง รวมทุกการ์ด
@@ -136,19 +185,33 @@ function InraidController:RaidEnd()
 		card.Button:Destroy()
 	end
 	self._cards = {}
+	local skillThread: thread? = self._skillThread
+	if skillThread then
+		task.cancel(skillThread)
+		self._skillThread = nil
+	end
 	Ui.setShown(self._canvas, false)
 end
 
-function InraidController:_raidStart(troops: { TroopCardField })
+function InraidController:_raidStart(troops: { TroopCardField }, kits: Kit.Kits?)
 	self:RaidEnd() -- เปลี่ยนคู่ต่อสู้: การ์ดชุดเก่ายังอยู่
 	self._inraid = true
+	self._kits = kits or {}
 	for index, unit in troops do
 		self:RegisterUnitCard(unit, index)
 	end
-	local width = #troops * (CONFIG.CARD.X + CONFIG.GAP) - CONFIG.GAP + 8
-	self._tray.Size = UDim2.new(0, width, 1, 0)
-	self._tray.Parent.CanvasSize = UDim2.fromOffset(width, 0)
+	self:_arrange()
 	Ui.setShown(self._canvas, true)
+	self._skillThread = task.spawn(function()
+		while true do
+			task.wait(CONFIG.SKILL_CHECK)
+			for _, card in self._cards do
+				if card.Skill then
+					self:_drawCard(card)
+				end
+			end
+		end
+	end)
 end
 
 function InraidController:Init()
@@ -178,8 +241,8 @@ function InraidController:Start()
 	EventBus:On(Events.LOCAL_RAID_ENDED, function()
 		self:RaidEnd()
 	end)
-	EventBus:On(Events.LOCAL_RAID_FOUND, function(data: { Troops: { TroopCardField } })
-		self:_raidStart(data.Troops)
+	EventBus:On(Events.LOCAL_RAID_FOUND, function(data: { Troops: { TroopCardField }, Kits: Kit.Kits? })
+		self:_raidStart(data.Troops, data.Kits)
 	end)
 
 	EventBus:On(Events.LOCAL_GROUND_TAP, function(hitPosition)
@@ -210,6 +273,9 @@ function InraidController:Start()
 			Offset = offset,
 			TroopsLeft = self:_troopsLeft(),
 		})
+		if UnitConfig.IsHero(card.UnitEnum) then
+			self:_showSkills(card)
+		end
 	end)
 end
 

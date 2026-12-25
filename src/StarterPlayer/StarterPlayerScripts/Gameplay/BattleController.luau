@@ -15,6 +15,7 @@ local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Army = require(ReplicatedStorage.Shared.Army)
 local CombatEffects = require(ReplicatedStorage.Utils.CombatEffects)
@@ -186,7 +187,14 @@ end
 
 function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: Vector3?)
 	local unitId, position = unit.UnitId, unit.Position
-	local unitModel: Model = self._UnitController:GetUnit(GameEnum:GetUnitTypeById(unit.UnitEnum), unit.UnitLevel)
+	-- หน้าของแม่ทัพ: เราเป็นฝั่งบุก ยกเว้นตอนดูย้อนหลังซึ่งเราเป็นเจ้าของฐาน; nil = เรา
+	local raid = self._raid
+	local isMine = (unit.Post ~= nil) == (raid.Replay ~= nil)
+	local unitModel: Model = self._UnitController:GetUnit(
+		GameEnum:GetUnitTypeById(unit.UnitEnum),
+		unit.UnitLevel,
+		if isMine then nil else raid.Attacker or raid.Target.UserId
+	)
 	unitModel.Name = unitId
 	unitModel.Parent = self._BattleFolder
 	self._unitOffsets[unitId] = (offset or Vector3.zero)
@@ -212,6 +220,10 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 	self._unitModels[unitId] = unitModel
 end
 
+function BattleController:CanUseSkill(name: string): boolean
+	return if self._isRaiding then Simulation.CanUseSkill(self._state, name) else false
+end
+
 function BattleController:CanDeploy(gridX: number, gridZ: number, unitEnum: number): boolean
 	return self._raid ~= nil and Simulation.CanDeploy(self._state, gridX, gridZ, unitEnum)
 end
@@ -220,25 +232,35 @@ function BattleController:_onGround(position: Vector3): Vector3
 	return Vector3.new(position.X, self._gridSurfaceY, position.Z)
 end
 
--- ภาพของเวทมนตร์ที่เพิ่งวาง
+-- ภาพของเวทมนตร์ที่เพิ่งวาง หรือสกิลที่เพิ่งใช้
 function BattleController:_drawSpell(spell: Simulation.SpellState)
 	local center = self:GridCoordsToWorld(spell.Position.GridX, spell.Position.GridZ, 1, 1)
+	local skill = if spell.Skill then SkillConfig.Get(spell.Skill) else nil
+	local look = if skill then skill.Look else GameEnum:GetUnitTypeById(spell.UnitEnum)
 	Sounds.play("Spell")
-	if spell.Damage > 0 then -- ดาเมจลงไปแล้ว สายฟ้าจึงผ่าทันที
+	if not look then
+		return -- เรียกทหาร: ตัวที่โผล่มามีแสงของมันเอง
+	elseif look == "Meteor" then
+		CombatEffects.meteor(center, Effects.radius(spell.Radius))
+		Sounds.play("Blast")
+		return
+	elseif spell.Damage > 0 then -- ดาเมจลงไปแล้ว สายฟ้าจึงผ่าทันที
 		CombatEffects.lightning(center)
 		Effects.ring(self._BattleFolder, center, spell.Radius, CONFIG.LIGHTNING_COLOR, CONFIG.LIGHTNING_TIME)
 		return
 	end
-	CombatEffects.castSpell(GameEnum:GetUnitTypeById(spell.UnitEnum), center, {
+	local function troops(): { Instance } -- ไม่มีผลกับฮีโร่ที่เฝ้าฐาน
+		local models = {}
+		for _, unit in self._state.Units do
+			table.insert(models, self._unitModels[unit.UnitId])
+		end
+		return models
+	end
+	CombatEffects.castSpell(look, center, {
 		radius = Effects.radius(spell.Radius),
 		time = spell.Duration / Simulation.TICKS_PER_SECOND,
-		units = function(): { Instance }
-			local models = {}
-			for _, unit in self._state.Units do -- ไม่มีผลกับฮีโร่ที่เฝ้าฐาน
-				table.insert(models, self._unitModels[unit.UnitId])
-			end
-			return models
-		end,
+		noBottle = skill ~= nil,
+		units = if spell.Freeze then nil else troops,
 	})
 end
 
@@ -572,7 +594,7 @@ function BattleController:_drawUnit(unit: Simulation.UnitState)
 			-- เดินได้ทีละช่อง (ทแยง = 1.4) ไกลกว่านั้น = โดนลมพัด: ปลิวถอยหลังโดยยังหันหน้าหาเป้า
 			Dir = if delta.Magnitude > CONFIG.CELL_SIZE * 1.5 then Vector3.zero else Vector3.new(delta.X, 0, delta.Z),
 			StartTime = os.clock(),
-			Duration = 10 / unit.WalkSpeed * CONFIG.INTERVAL,
+			Duration = Simulation.STEP / Simulation.Pace(unit) * CONFIG.INTERVAL,
 			IsMoving = false,
 		}
 	end
@@ -661,14 +683,16 @@ function BattleController:_leaveHome()
 end
 
 -- ดูการรบเก่าที่ฐานตัวเอง: ทุกอย่างเกิดในเครื่องนี้ ไม่ส่งอะไรให้ server
-function BattleController:_watch(replay: any)
+function BattleController:_watch(replay: any, attacker: number)
 	self:_leaveHome()
 	self:_showBase({
 		Buildings = replay.Buildings,
 		Guards = replay.Guards,
 		MapSkin = self._PlayerDataController:Get("MapSkin"),
+		Kits = replay.Kits,
 		Troops = {},
 		Replay = replay,
+		Attacker = attacker,
 	})
 	self._state.TroopsLeft = replay.TroopCount
 	self:StartRiding()
@@ -677,7 +701,7 @@ end
 -- เอาฐานคู่ต่อสู้ขึ้นจอและเข้าการจำลอง
 function BattleController:_showBase(data: any)
 	self._raid = data
-	self._state = Simulation.Load(data.Buildings, data.Guards)
+	self._state = Simulation.Load(data.Buildings, data.Guards, data.Kits)
 
 	-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
 	for _, building in self._state.Buildings do
@@ -727,7 +751,13 @@ function BattleController:Start()
 
 	EventBus:On(Events.S2C_REPLAY, function(data)
 		if data.Replay and not self._isAway then
-			self:_watch(data.Replay)
+			self:_watch(data.Replay, data.Attacker)
+		end
+	end)
+
+	EventBus:On(Events.LOCAL_USE_SKILL, function(name: string)
+		if self._isRaiding and Simulation.UseSkill(self._state, name) then
+			EventBus:Emit(Events.C2S_USE_SKILL, { Skill = name, Tick = self._state.Tick })
 		end
 	end)
 

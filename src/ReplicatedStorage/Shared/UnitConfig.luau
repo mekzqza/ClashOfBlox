@@ -35,6 +35,7 @@ export type UnitData = {
 	AnimationId: AnimationId,
 	Description: string,
 	IsHero: boolean?, -- มีตัวเดียว ไม่ต้องฝึก ไม่กินที่ ไม่หมดไป แค่ต้องพักฟื้น
+	IsPlayer: boolean?, -- ฮีโร่ที่เป็นตัวผู้เล่นเอง: หน้าตาคืออวตาร และเลือกสกิลเองได้
 	Spell: { Radius: number, Duration: number }?, -- มี = เป็นเวทมนตร์: วงกว้างกี่ช่อง อยู่นานกี่ tick
 
 	-- นิสัยของทหารชนิดนี้ เหมือนกันทุก level (ไม่ใส่ = ไม่มี)
@@ -305,6 +306,28 @@ local Units: { [string]: UnitData } = {
 			WalkSpeed = 2,
 			Range = 1,
 			AttackCooldown = 12,
+		},
+	},
+
+	["Commander"] = {
+		UnlockLevel = 3,
+		IsHero = true,
+		IsPlayer = true,
+		Description = "This is you! Stronger than any hero, with room for four items and the skills that you choose.",
+		Look = "Slash",
+		AnimationId = {},
+		[1] = {
+			TrainCost = 0,
+			TrainTime = 0,
+			UpgradeCost = 1000,
+			UpgradeTime = 90,
+			RecoverTime = 480,
+			MaxHp = 1500,
+
+			Damage = 90,
+			WalkSpeed = 3,
+			Range = 1,
+			AttackCooldown = 10,
 		},
 	},
 

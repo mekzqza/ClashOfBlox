@@ -1,0 +1,568 @@
+--!nonstrict
+-- แม่ทัพ (ตัวผู้เล่นเอง) ไอเทม และสกิล: กติกา, หน้าจอ, และผลใน raid ที่สองฝั่งต้องคิดได้เท่ากัน
+
+local process = require("@lune/process")
+local testkit = require("./testkit")
+local Harness = require("./harness")
+local World = require("./world")
+local test, eq, ok = testkit.test, testkit.eq, testkit.ok
+
+local GOBLIN, BARBARIAN, KNIGHT, WARDEN, COMMANDER = 1, 2, 11, 16, 17
+local TURRET, MINE = 2, 10
+
+local shared = Harness.new()
+local function get(name: string): any
+	return shared:require(`ReplicatedStorage.Shared.{name}`)
+end
+local BuildingConfig, GameEnum, ItemConfig, Kit = get("BuildingConfig"), get("GameEnum"), get("ItemConfig"), get("Kit")
+local Simulation, SkillConfig, UnitConfig = get("Simulation"), get("SkillConfig"), get("UnitConfig")
+local Icons = shared:require("ReplicatedStorage.Utils.Icons")
+
+-- Hero Camp level นี้ กับคู่ต่อสู้ออฟไลน์หลายคน
+local function player(camp: number, save, options)
+	local world = World.new(options)
+	for userId = 11, 14 do
+		world:rival(userId, {
+			PlayerBuildings = { a = { 10, 20, MINE, 1, 0, 0 }, b = { 20, 20, MINE, 1, 0, 0 } },
+		})
+	end
+	local data = { PlayerBuildings = { n1 = { 18, 24, 7, camp, 0, 0 } }, BuildingCount = 1 }
+	for key, value in save or {} do
+		data[key] = value
+	end
+	world:save(7, data)
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	me.ended = me:record("LOCAL_RAID_ENDED")
+	me.world:step(1)
+	return me, world
+end
+
+local function waitForEnd(me)
+	for _ = 1, 4000 do
+		if #me.ended > 0 then
+			me.world:step(3)
+			return table.remove(me.ended)
+		end
+		me.world:step(0.05)
+	end
+	error("the raid never ended", 2)
+end
+
+-- server คิดได้ผลเดียวกับที่ผู้เล่นเห็น
+local function agree(me, shown)
+	me.world:check()
+	local result = me:match().Result
+	eq(
+		`{result.Reason} {result.Stars} {result.DestroyedPercent}%`,
+		`{shown.Reason} {shown.Stars} {shown.DestroyedPercent}%`
+	)
+end
+
+local function cards(me): string
+	local names = {}
+	for _, card in me:controller("InraidController")._cards do
+		table.insert(names, card.Skill or GameEnum:GetUnitTypeById(card.UnitEnum))
+	end
+	return table.concat(names, " ")
+end
+
+-- ── กติกา ────────────────────────────────────────────────────────
+test("every item and skill has a picture, five levels, and somebody who can use it", function()
+	for _, name in ItemConfig.ALL do
+		ok(Icons[name], `{name} has no icon`)
+		ok(ItemConfig.SlotOf("Commander", name) and ItemConfig.SlotOf("Goblin", name), name)
+		local last = 0
+		for level = 1, ItemConfig.MAX_LEVEL do
+			local total = 0
+			for _, percent in ItemConfig.BonusOf(name, level) do
+				total += percent
+				eq(percent % 1, 0, "whole numbers: every computer rounds the same way")
+			end
+			ok(total > last, `{name} level {level} is not better`)
+			last = total
+		end
+	end
+	for _, name in SkillConfig.ALL do
+		local skill = SkillConfig.Get(name)
+		ok(skill.Summon or Icons[name], `{name} has no icon`)
+		ok(skill.Summon or skill.Look, `{name} can't be seen`)
+		ok(UnitConfig.IsHero(GameEnum:GetUnitTypeIdByName(SkillConfig.CasterOf(name))), name)
+		ok(SkillConfig.LevelData(name, SkillConfig.MAX_LEVEL) and not SkillConfig.LevelData(name, 6), name)
+		eq(skill.Hero == nil, skill.Rarity ~= nil, `{name}: a hero has it, or the Commander finds it`)
+	end
+	eq(#ItemConfig.Slots("Commander"), 4)
+	eq(table.concat(ItemConfig.Slots("Knight"), " "), "Weapon Armor")
+	eq(ItemConfig.SlotOf("Knight", "LeatherBoots"), nil)
+	eq(#ItemConfig.Slots("Goblin"), 1)
+	eq(#ItemConfig.Slots("Lightning"), 0)
+end)
+
+test("the odds are what the roll really does, and a skill at the top is never found again", function()
+	local function check(owned, missing: number)
+		local odds, total, found = SkillConfig.Odds(owned), 0, {}
+		for _, chance in odds do
+			total += chance
+		end
+		ok(math.abs(total - 1) < 1e-9, `adds up to {total}`)
+		local ROLLS = 10000
+		for index = 0, ROLLS - 1 do
+			local name = SkillConfig.Roll(owned, index / ROLLS)
+			found[name] = (found[name] or 0) + 1
+		end
+		local names = 0
+		for name, count in found do
+			names += 1
+			ok(math.abs(count / ROLLS - odds[name]) < 0.001, `{name}: {count / ROLLS}, promised {odds[name]}`)
+		end
+		eq(names, 9 - missing)
+	end
+	check({}, 0)
+	eq(SkillConfig.Odds({}).Meteor, 0.025, "a legendary one of two")
+	check({ ThunderFist = { Level = 5 }, FirstAid = { Level = 4 } }, 1)
+	check({ Meteor = { Level = 5 }, DragonCall = { Level = 5 } }, 2)
+	local all = {}
+	for _, name in SkillConfig.ALL do
+		all[name] = { Level = 5 }
+	end
+	eq(SkillConfig.Roll(all, 0.5), nil)
+end)
+
+test("a kit: what is worn adds up, and only carried skills go along", function()
+	local save = {
+		Items = {
+			IronSword = { Level = 5, On = "Commander" },
+			IceSkates = { Level = 1, On = "Commander" },
+			IronShield = { Level = 1, On = "Knight" },
+			RubyRing = { Level = 1 },
+		},
+		Skills = { Meteor = { Level = 2, IsOn = true }, FirstAid = { Level = 3 }, CallToArms = { Level = 4 } },
+	}
+	local kits = Kit.All(save)
+	eq(kits.Commander.Bonus.Damage, 36)
+	eq(kits.Commander.Bonus.Speed, 10)
+	eq(kits.Commander.Bonus.Hp, nil)
+	eq(#kits.Commander.Skills, 1)
+	eq(kits.Commander.Skills[1].Name, "Meteor")
+	eq(kits.Knight.Bonus.Hp, 12)
+	eq(kits.Knight.Skills[1].Level, 4)
+	eq(kits.CrystalWarden.Skills[1].Level, 1, "a hero knows his skill from the start")
+	eq(kits.Goblin, nil)
+	eq(#Kit.Of({}, "Commander").Skills, 0, "an old save")
+end)
+
+-- ── ในการรบ ──────────────────────────────────────────────────────
+local function building(id: string, enum: number, x: number, z: number, level: number?)
+	return Simulation.RegisterBuilding(id, x, z, enum, level or 1, 0, 0)
+end
+
+-- ฐานเล็กๆ ที่มีคนใช้สกิลยืนอยู่ที่ 20, 20 และเดินไม่ได้
+local function battle(skill: string, level: number, buildings)
+	local casterType = SkillConfig.CasterOf(skill)
+	local state = Simulation.NewState(
+		buildings,
+		nil,
+		{ [casterType] = { Bonus = {}, Skills = { { Name = skill, Level = level } } } }
+	)
+	local caster = Simulation.DeployUnit(state, GameEnum:GetUnitTypeIdByName(casterType), 1, { GridX = 20, GridZ = 20 })
+	caster.WalkSpeed = 0
+	return state, caster
+end
+
+local function steps(state, count: number): number
+	local shots = 0
+	for _ = 1, count do
+		local _, events = Simulation.stepTick(state)
+		for _, event in events do
+			shots += if event.Type == Simulation.EVENT.Building_Attack then 1 else 0
+		end
+	end
+	return shots
+end
+
+test("items: more health, damage and speed, always the same whole numbers", function()
+	local spot = { GridX = 1, GridZ = 1 }
+	local plain = Simulation.RegisterUnit("a", BARBARIAN, 1, spot)
+	local worn = Simulation.RegisterUnit("b", BARBARIAN, 1, spot, { Hp = 12, Damage = 9, Speed = 18, Haste = 14 })
+	eq(worn.MaxHp, plain.MaxHp * 112 // 100)
+	eq(worn.Hp, worn.MaxHp)
+	eq(worn.Damage, plain.Damage * 109 // 100)
+	eq(worn.AttackCooldown, plain.AttackCooldown * 100 // 114)
+	eq(Simulation.Pace(worn), Simulation.Pace(plain) * 118 // 100)
+end)
+
+test("a skill works once, only while its hero stands, and only when it was brought", function()
+	local state, caster = battle("ThunderFist", 1, { building("near", MINE, 21, 21), building("far", MINE, 40, 40) })
+	eq(Simulation.UseSkill(state, "Meteor"), false, "not brought")
+	eq(Simulation.UseSkill(state, "junk"), false)
+	ok(Simulation.CanUseSkill(state, "ThunderFist"))
+	local near, far = state.Buildings[2], state.Buildings[1]
+	eq(near.BuildingId, "near")
+	eq(Simulation.UseSkill(state, "ThunderFist"), true)
+	Simulation.stepTick(state)
+	ok(near.MaxHp - near.Hp >= 200, "hit")
+	eq(far.Hp, far.MaxHp, "too far away")
+	eq(Simulation.CanUseSkill(state, "ThunderFist"), false)
+	eq(Simulation.UseSkill(state, "ThunderFist"), false, "twice")
+
+	state, caster = battle("Meteor", 1, { building("near", MINE, 21, 21) })
+	caster.Hp = 0
+	eq(Simulation.UseSkill(state, "Meteor"), false, "the Commander has fallen")
+end)
+
+test("Crystal Shield stops all damage, Frost Ring stops the towers, both only for a while", function()
+	local state, caster = battle("CrystalShield", 1, { building("t", TURRET, 21, 21) })
+	Simulation.UseSkill(state, "CrystalShield")
+	ok(steps(state, 40) > 0, "the turret does shoot")
+	eq(caster.Hp, caster.MaxHp)
+	steps(state, 20)
+	ok(caster.Hp < caster.MaxHp, "the shield is over")
+
+	state, caster = battle("FrostRing", 1, { building("t", TURRET, 21, 21), building("far", TURRET, 30, 20) })
+	caster.Hp, caster.MaxHp, caster.Damage = 1e6, 1e6, 0
+	Simulation.UseSkill(state, "FrostRing")
+	eq(steps(state, 40), 0)
+	eq(state.Buildings[2].IsFrozen, true)
+	eq(state.Buildings[1].IsFrozen, false, "out of the circle")
+	ok(steps(state, 20) > 0, "warm again")
+end)
+
+test("called troops stand on free cells around their hero, and are as strong as the skill", function()
+	local state = battle("CallToArms", 3, { building("mine", MINE, 21, 19) })
+	state.TroopsLeft = 5
+	Simulation.UseSkill(state, "CallToArms")
+	local count = SkillConfig.LevelData("CallToArms", 3).Count
+	eq(#state.Units, 1 + count)
+	eq(state.TroopsLeft, 5, "they were never in the army")
+	for index = 2, #state.Units do
+		local unit = state.Units[index]
+		eq(unit.UnitEnum, BARBARIAN)
+		eq(unit.UnitLevel, 3)
+		local position = unit.Position
+		ok(math.max(math.abs(position.GridX - 20), math.abs(position.GridZ - 20)) == 1, "next to him")
+		ok(position.GridX < 21, "not inside the mine")
+	end
+	eq(state.Units[2].UnitId, "Unit_2")
+
+	state = battle("GoblinGang", 1, {})
+	state.Units[1].Position = { GridX = 0, GridZ = 0 }
+	Simulation.UseSkill(state, "GoblinGang")
+	for _, unit in state.Units do
+		ok(unit.Position.GridX >= 0 and unit.Position.GridZ >= 0, "stays on the map")
+	end
+end)
+
+-- ── ไอเทมกับสกิลของผู้เล่น ───────────────────────────────────────
+test("wearing: one in each place, the old one goes back to the bag", function()
+	local me, world = player(3, {
+		Items = { IronSword = { Level = 2 }, Trident = { Level = 1 }, LeatherBoots = { Level = 1 } },
+	})
+	local function wear(item: string, unitEnum: number)
+		me:forge("C2S_WEAR_ITEM", { Item = item, UnitEnum = unitEnum })
+	end
+	local function on(item: string): string?
+		return me:data().Items[item].On
+	end
+	wear("IronSword", KNIGHT)
+	eq(on("IronSword"), "Knight")
+	wear("Trident", KNIGHT)
+	eq(on("Trident"), "Knight")
+	eq(on("IronSword"), nil)
+	eq(me:data().Items.IronSword.Level, 2)
+	wear("LeatherBoots", KNIGHT)
+	eq(on("LeatherBoots"), nil, "a knight has no place for boots")
+	wear("LeatherBoots", COMMANDER)
+	wear("Trident", COMMANDER)
+	eq(on("Trident"), "Commander", "moves")
+	eq(on("LeatherBoots"), "Commander")
+	wear("Trident", GOBLIN)
+	wear("LeatherBoots", GOBLIN)
+	eq(on("Trident"), nil, "a troop has one place for everything")
+	wear("LeatherBoots", 0)
+	eq(on("LeatherBoots"), nil)
+	wear("IronSword", 8)
+	eq(on("IronSword"), nil, "not for a spell")
+	wear("RubyRing", KNIGHT)
+	eq(me:data().Items.RubyRing, nil, "not mine")
+	wear("junk", KNIGHT)
+	wear("IronSword", 200)
+	world:step(1)
+	world:check()
+end)
+
+test("rolling: paid in Orbs, a new skill comes along when there is room, the same one gets stronger", function()
+	local me, world = player(2, { Orbs = 3 })
+	local rolled = me:record("S2C_SKILL_ROLLED")
+	local function act(action: string, skill: string?)
+		me:forge("C2S_SKILL_ACTION", { Action = action, Skill = skill or "" })
+		world:step(0.5)
+	end
+	act("Roll")
+	ok(me:sees("You need a level 3 Hero Camp first"))
+	eq(me:data().Orbs, 3)
+
+	me:give("PlayerBuildings.n1", { 18, 24, 7, 3, 0, 0 })
+	act("Roll")
+	eq(me:data().Orbs, 0)
+	eq(#rolled, 1)
+	eq(rolled[1].Level, 1)
+	local first = rolled[1].Skill
+	eq(me:data().Skills[first].IsOn, true)
+	act("Roll")
+	ok(me:sees("Not enough Orbs"))
+	eq(#rolled, 1)
+
+	me:give("Orbs", 300)
+	for _ = 1, 60 do
+		act("Roll")
+	end
+	local levels, count = 0, 0
+	for name, skill in me:data().Skills do
+		levels += skill.Level
+		count += if skill.IsOn then 1 else 0
+		ok(SkillConfig.Get(name).Rarity, name)
+	end
+	eq(levels, 9 * 5, "45 rolls to have everything")
+	eq(#rolled, 45)
+	eq(me:data().Orbs, 300 - 44 * 3, "a roll that gives nothing costs nothing")
+	eq(count, 1, "a level 1 Commander brings one")
+	world:check()
+end)
+
+test("skills: the camp and the Commander's level are the limits", function()
+	local me, world = player(3, {
+		Aethers = 5000,
+		Skills = { Meteor = { Level = 1, IsOn = true }, FirstAid = { Level = 1 }, WarDrums = { Level = 1 } },
+	})
+	local function act(action: string, skill: string)
+		me:forge("C2S_SKILL_ACTION", { Action = action, Skill = skill })
+		world:step(0.5)
+	end
+	act("Carry", "FirstAid")
+	ok(me:sees("Take off another skill first"))
+	eq(me:data().Skills.FirstAid.IsOn, nil)
+	me:give("TroopLevels", { Commander = { Level = 3, DoneAt = 0 } })
+	act("Carry", "FirstAid")
+	eq(me:data().Skills.FirstAid.IsOn, true)
+	act("Carry", "Meteor")
+	act("Carry", "WarDrums")
+	eq(SkillConfig.CountOn(me:data().Skills), 2)
+	act("Carry", "SkyStrike")
+	act("Carry", "CallToArms")
+	eq(me:data().Skills.SkyStrike, nil)
+	eq(me:data().Skills.CallToArms, nil)
+
+	act("Upgrade", "CallToArms")
+	eq(me:data().Skills.CallToArms.Level, 2, "hero skills start at level 1")
+	eq(me:data().Aethers, 5000 - SkillConfig.LevelData("CallToArms", 2).UpgradeCost)
+	act("Upgrade", "FirstAid")
+	act("Upgrade", "FirstAid")
+	eq(me:data().Skills.FirstAid.Level, 3)
+	eq(me:data().Skills.FirstAid.IsOn, true, "still in the hand")
+	local money = me:data().Aethers
+	act("Upgrade", "FirstAid")
+	ok(me:sees("You need a level 4 Hero Camp first"))
+	act("Upgrade", "CrystalShield")
+	act("Upgrade", "SkyStrike")
+	act("Upgrade", "junk")
+	eq(me:data().Aethers, money)
+	eq(me:data().Skills.CrystalShield, nil, "the Warden is not here yet")
+	world:check()
+end)
+
+-- ── raid จริงทั้งสองฝั่ง ──────────────────────────────────────────
+test("the Commander walks at home from camp level 3, and never guards a computer's base", function()
+	local me, world = player(2)
+	local heroes = me:controller("HomeHeroController")._heroes
+	eq(heroes[COMMANDER], nil)
+	me:give("PlayerBuildings.n1", { 18, 24, 7, 3, 0, 0 })
+	world:step(1)
+	ok(heroes[COMMANDER] and heroes[KNIGHT])
+	eq(heroes[COMMANDER].Model:GetAttribute("UnitType"), "Commander")
+	local Army = get("Army")
+	local buildings = { camp = { 18, 24, 7, 5, 0, 0 } }
+	eq(#Army.Guards(buildings, { TroopLevels = {} }, 0), 3)
+	eq(#Army.Guards(buildings, { IsComputer = true }, 0), 2)
+	world:check()
+end)
+
+test("a raid with everything: hero cards turn into skill cards, both sides agree, the owner sees it again", function()
+	for _, latency in { 0.02, 0.4 } do
+		local me, world = player(4, {
+			Troops = World.army(6, 6),
+			Trophies = 100,
+			Raids = 9,
+			TroopLevels = { Commander = { Level = 5, DoneAt = 0 } },
+			Items = {
+				IronSword = { Level = 3, On = "Commander" },
+				LeatherBoots = { Level = 5, On = "Goblin" },
+				RoyalCrown = { Level = 1, On = "Knight" },
+			},
+			Skills = {
+				ThunderFist = { Level = 2, IsOn = true },
+				GoblinGang = { Level = 1, IsOn = true },
+				FrostRing = { Level = 1, IsOn = true },
+				Meteor = { Level = 5 },
+			},
+		}, { latency = latency })
+		for userId = 21, 24 do
+			world:rival(userId, {
+				Trophies = 100,
+				Raids = 9,
+				PlayerBuildings = {
+					n1 = { 24, 30, 1, 1, 0, 0 },
+					n2 = { 10, 20, MINE, 1, 0, 0 },
+					n3 = { 15, 12, TURRET, 3, 0, 0 },
+					n4 = { 30, 20, 7, 4, 0, 0 },
+					n5 = { 20, 20, MINE, 1, 0, 0 },
+				},
+				Items = { DragonScale = { Level = 5, On = "Commander" } },
+			})
+		end
+		for userId = 11, 14 do -- คู่ต่อสู้ธรรมดา: ไม่ต้องเจอในเทสนี้
+			world:saved(userId).ShieldUntil = 2e9
+		end
+		me:search()
+		eq(cards(me), "Goblin Barbarian Knight CrystalWarden Commander")
+		eq(#me:controller("BattleController")._state.Guards, 3)
+		me:deploy(COMMANDER, 26, 14)
+		eq(cards(me), "Goblin Barbarian Knight CrystalWarden ThunderFist FrostRing GoblinGang")
+		me:deploy(KNIGHT, 26, 13)
+		me:deploy(GOBLIN, 27, 14)
+		me:deploy(BARBARIAN, 27, 13)
+		eq(cards(me), "Goblin Barbarian CallToArms CrystalWarden ThunderFist FrostRing GoblinGang")
+		world:step(1)
+		me:press("GoblinGang")
+		me:press("GoblinGang")
+		world:step(0.7)
+		me:press("FrostRing")
+		me:press("CallToArms")
+		world:step(1.3)
+		me:press("ThunderFist")
+		me:deploy(GOBLIN, 27, 14)
+		me:deploy(WARDEN, 27, 14)
+		world:step(0.4)
+		me:press("CrystalShield")
+		local shown = waitForEnd(me)
+		agree(me, shown)
+		local used = 0
+		for _, deployment in me:match().Deployments do
+			used += if deployment.Skill then 1 else 0
+		end
+		eq(used, 5)
+		ok(shown.Stars > 0, `{shown.Stars} stars`)
+		eq(me:data().Orbs, shown.Stars)
+
+		-- เจ้าของฐานดูย้อนหลัง: คนบุกคือแม่ทัพของคนอื่น ฮีโร่ที่เฝ้าฐานคือของตัวเอง
+		local owner = me:match().Target.UserId
+		local bob = me.server.world:server():join({ UserId = owner, Name = "Bob" })
+		world:step(20)
+		local fight = bob:controller("BattleController")
+		bob:pressRow("Me Won against you", "Replay")
+		world:step(1)
+		local result, slowest = nil, 0
+		for _ = 1, 3000 do
+			if not fight:IsAway() then
+				break
+			end
+			result = fight:GetResult()
+			slowest += 1
+			world:step(0.05)
+		end
+		eq(result.DestroyedPercent, shown.DestroyedPercent)
+		eq(result.Stars, shown.Stars)
+		world:check()
+	end
+end)
+
+test("a skill card goes grey when it was used, and when its hero falls", function()
+	local me, world = player(3, { Troops = World.army(5), Skills = { FirstAid = { Level = 1, IsOn = true } } })
+	me:search()
+	me:deploy(COMMANDER, 2, 2)
+	ok(me:sees("First Aid", "Ready"), table.concat(me:texts(), " | "))
+	me:controller("BattleController")._state.Units[1].Hp = 0
+	world:step(0.5)
+	eq(me:sees("First Aid", "Ready"), nil)
+	me:press("FirstAid")
+	world:step(0.5)
+	eq(#me:match().Deployments, 1, "nothing was sent")
+	world:check()
+end)
+
+test("what a raid finds: Orbs for every star and one item, told before the save has it", function()
+	local me, world = player(3, { Troops = World.army(20, 10), Items = { IronSword = { Level = 1, On = "Knight" } } })
+	local target = me:search().Target
+	ok(ItemConfig.Get(target.Item))
+	local before = me:data().Items[target.Item]
+	for index = 0, 9 do
+		me:deploy(GOBLIN, 16, 20 + index % 3)
+	end
+	local shown = waitForEnd(me)
+	eq(shown.Stars, 3)
+	eq(me:data().Orbs, 3)
+	local found = me:data().Items[target.Item]
+	eq(found.Level, if before then before.Level + 1 else 1)
+	eq(found.On, if before then before.On else nil)
+	ok(me:sees("Star bonus", "+3 Orbs"))
+	ok(me:sees("You found", `{ItemConfig.Display(target.Item)}{if before then ", now level 2" else ""} {target.Item}`))
+	world:check()
+
+	-- ไม่มีดาว = ไม่ได้อะไร
+	me:press("Return home")
+	world:step(2)
+	local items = World.copy(me:data().Items)
+	me:search()
+	me:deploy(GOBLIN, 1, 1)
+	me:giveUp()
+	world:step(3)
+	eq(me:data().Orbs, 3)
+	for name, item in me:data().Items do
+		eq(item.Level, items[name].Level)
+	end
+	world:check()
+end)
+
+test("everything at the top: nothing left to find, and nothing breaks", function()
+	local items = {}
+	for _, name in ItemConfig.ALL do
+		items[name] = { Level = ItemConfig.MAX_LEVEL }
+	end
+	local me, world = player(3, { Troops = World.army(20), Items = items })
+	eq(me:search().Target.Item, nil)
+	for index = 0, 9 do
+		me:deploy(GOBLIN, 16, 20 + index % 3)
+	end
+	eq(waitForEnd(me).Stars, 3)
+	eq(me:sees("You found"), nil)
+	world:check()
+end)
+
+test("cheating: skills that were not brought, too early, or twice", function()
+	local me, world = player(3, {
+		Troops = World.army(5),
+		Skills = { FirstAid = { Level = 1, IsOn = true }, Meteor = { Level = 5 } },
+	})
+	local function use(skill: string, tick: number)
+		me:forge("C2S_USE_SKILL", { Skill = skill, Tick = tick })
+	end
+	use("FirstAid", 0) -- ไม่ได้อยู่ใน raid
+	me:search()
+	use("FirstAid", 0)
+	eq(#me:match().Deployments, 0, "the Commander is not on the field")
+	me:deploy(COMMANDER, 2, 2)
+	world:step(1)
+	use("Meteor", 5)
+	use("junk", 5)
+	use("CallToArms", 5)
+	use("FirstAid", 900)
+	eq(#me:match().Deployments, 1)
+	use("FirstAid", 5)
+	use("FirstAid", 6)
+	eq(#me:match().Deployments, 2)
+	me:give("Items", { IronSword = { Level = 5 } })
+	me:forge("C2S_WEAR_ITEM", { Item = "IronSword", UnitEnum = COMMANDER })
+	eq(me:match().Kits.Commander.Bonus.Damage, nil, "too late for this raid")
+	world:step(1)
+	world:check()
+end)
+
+process.exit(testkit.run())

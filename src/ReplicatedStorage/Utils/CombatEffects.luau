@@ -49,6 +49,7 @@ export type SpellOptions = {
 	time: number?, -- seconds the circle stays, 6 if you leave it out (Lightning: 1.4)
 	units: (() -> { Instance })?, -- returns the models that can be affected
 	strikes: number?, -- Lightning only: how many bolts, 5 if you leave it out
+	noBottle: boolean?, -- true = the circle opens at once, for a hero who casts it on the spot
 	onEnter: ((unit: Model) -> ())?, -- a unit walks into the circle
 	onLeave: ((unit: Model) -> ())?, -- a unit walks out, or the spell ends
 	onStrike: ((position: Vector3, unit: Model?) -> ())?, -- Lightning only: a bolt lands
@@ -107,6 +108,16 @@ local LOOKS: { [string]: Look } = {
 		dark = Color3.fromRGB(112, 24, 196),
 	},
 	Lightning = { main = YELLOW, light = CREAM, dark = Color3.fromRGB(240, 160, 30) },
+	Frost = {
+		main = Color3.fromRGB(110, 200, 255),
+		light = Color3.fromRGB(232, 250, 255),
+		dark = Color3.fromRGB(60, 130, 220),
+	},
+	Shield = {
+		main = Color3.fromRGB(255, 206, 84),
+		light = Color3.fromRGB(255, 246, 204),
+		dark = Color3.fromRGB(222, 150, 40),
+	},
 }
 
 local LOOT: { [string]: Look } = {
@@ -1420,6 +1431,15 @@ function CombatEffects.lightning(position: Vector3)
 	burst(pieces)
 end
 
+--[[ a burning rock that falls out of the sky and explodes ]]
+function CombatEffects.meteor(position: Vector3, radius: number)
+	CombatEffects.shootBall("Mortar", position + Vector3.new(-16, 44, -10), position, {
+		time = 0.3,
+		arc = 0,
+		radius = radius,
+	})
+end
+
 --[[ ================ area spells ================ ]]
 
 local aurasOnMap = 0
@@ -1628,13 +1648,15 @@ function CombatEffects.castSpell(name: string, position: Vector3, options: Spell
 	end
 
 	--[[ ---- the circle ---- ]]
-	local started = os.clock()
+	local started = os.clock() - (if o.noBottle then BOTTLE_TIME else 0)
 	local centre = CFrame.new(position)
 	local broken = false
 	local nextCheck, nextStrike, struck = 0, 0, 0
 	local strikes = o.strikes or 5
 
-	dropBottle(position, look)
+	if not o.noBottle then
+		dropBottle(position, look)
+	end
 
 	run(function(now)
 		local t = now - started - BOTTLE_TIME

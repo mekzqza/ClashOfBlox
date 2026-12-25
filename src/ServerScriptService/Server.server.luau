@@ -20,6 +20,7 @@ local LAYERS: { { Name: string, Services: { ModuleScript } } } = {
 			Services.GamePlay.Match.BattleService,
 			Services.GamePlay.Match.RaidService,
 			Services.GamePlay.Match.TroopService,
+			Services.GamePlay.Match.KitService,
 			Services.GamePlay.Match.TrophyService,
 			Services.GamePlay.Defrens.GridService,
 			Services.GamePlay.Defrens.BuildingService,

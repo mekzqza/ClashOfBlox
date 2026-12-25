@@ -18,6 +18,7 @@ local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
 local GameEnum = Harness.new():require("ReplicatedStorage.Shared.GameEnum")
 local UnitConfig = Harness.new():require("ReplicatedStorage.Shared.UnitConfig")
+local SkillConfig = Harness.new():require("ReplicatedStorage.Shared.SkillConfig")
 local EVENT = Simulation.EVENT
 local FULL_TIME = Simulation.MATCH_TICKS
 
@@ -1006,9 +1007,9 @@ testkit.test(
 
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v10: tick 417, AllDestroyed, 100%, 670511"
+	local GOLDEN = "v11: tick 348, AllDestroyed, 100%, 512837"
 
-	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
+	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด พร้อมทุกสกิลและโบนัสทุกอย่างจากไอเทม
 	local buildings, deployments = {}, {}
 	for enum = 1, GameEnum.BUILDINGS do
 		for _, level in { 1, 5 } do
@@ -1044,9 +1045,20 @@ testkit.test("กติกาเปลี่ยน ต้องบวก Simulat
 		end
 	end
 
-	local state =
-		Simulation.NewState(buildings, { { UnitEnum = KNIGHT, UnitLevel = 1 }, { UnitEnum = KNIGHT, UnitLevel = 5 } })
-	state.TroopsLeft = #deployments
+	local bonus = { Hp = 12, Damage = 9, Speed = 18, Haste = 14 }
+	local kits, troops = {}, #deployments
+	for index, name in SkillConfig.ALL do
+		local caster = SkillConfig.CasterOf(name)
+		kits[caster] = kits[caster] or { Bonus = bonus, Skills = {} }
+		table.insert(kits[caster].Skills, { Name = name, Level = 1 + index % 5 })
+		table.insert(deployments, { Tick = #UnitConfig.ALL * 10 + index * 7, Skill = name })
+	end
+	local state = Simulation.NewState(
+		buildings,
+		{ { UnitEnum = KNIGHT, UnitLevel = 1 }, { UnitEnum = KNIGHT, UnitLevel = 5, Bonus = bonus } },
+		kits
+	)
+	state.TroopsLeft = troops
 	local hash = 0
 	local result = Simulation.runMathc(state, deployments, FULL_TIME, function(events)
 		for _, units in { state.Units, state.Guards } do

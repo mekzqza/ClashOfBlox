@@ -11,6 +11,8 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
+local Kit = require(ReplicatedStorage.Shared.Kit)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("RaidService")
@@ -176,12 +178,18 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 			local raidTarget =
 				RaidConfig.NewTarget(trophies, opponentId or RaidConfig.COMPUTER, target, buildings, now, war)
 			raidTarget.RevengeId = if wanted then wanted.RevengeId else nil
+			local mine = {
+				Items = self._PlayerDataService:Get(player, "Items") or {},
+				Skills = self._PlayerDataService:Get(player, "Skills") or {},
+			}
+			raidTarget.Item = if war then nil else ItemConfig.Find(mine.Items)
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
 				Buildings = buildings,
-				Guards = Army.Guards(buildings, target.TroopLevels or {}, now),
+				Guards = Army.Guards(buildings, target, now),
 				MapSkin = target.MapSkin or 1,
 				Troops = self._TroopService:GetArmy(player),
+				Kits = Kit.All(mine),
 				Target = raidTarget,
 			})
 			return true
@@ -233,7 +241,10 @@ function RaidService:Start()
 		end
 		if data.Action == "Replay" then
 			local replays = self._PlayerDataService:Get(data.Player, "_Replays") or {}
-			EventBus:Emit(Events.S2C_REPLAY, { Player = data.Player, Replay = replays[entry.Id] })
+			EventBus:Emit(
+				Events.S2C_REPLAY,
+				{ Player = data.Player, Replay = replays[entry.Id], Attacker = entry.UserId }
+			)
 		elseif not entry.IsAvenged then
 			self:FoundTarget(data.Player, { UserId = entry.UserId, Name = entry.Name, RevengeId = entry.Id })
 		end

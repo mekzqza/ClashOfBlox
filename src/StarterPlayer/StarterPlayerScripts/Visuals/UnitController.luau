@@ -6,12 +6,15 @@
         2. คลิปใน Assets.UnitsAnimations.<ชนิดทหาร> ชื่อ Idle, Moving, Attacking, Dead
         3. คลิปชื่อเดียวกันใน Assets.UnitsAnimations.Default
         4. กระโดดกับพุ่งจากโค้ด (Motion)
+    แม่ทัพใช้ร่างและท่าของอวตาร ดู Avatar.luau
 ]]
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
+local Avatar = require(ReplicatedStorage.Utils.Avatar)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 local Poses = require(ReplicatedStorage.Utils.Poses)
 
@@ -34,7 +37,8 @@ local LUNGE_TIME = 0.25 -- วินาที
 
 type Joint = { Motor: Motor6D, Name: string, Pose: CFrame }
 type Body = {
-	Tracks: { [number]: AnimationTrack }, -- key = STATE
+	Tracks: { [number]: AnimationTrack? }, -- key = STATE
+	Slash: AnimationTrack?, -- เล่นใหม่ทุกครั้งที่หมัดลง (อวตาร)
 	Clips: { [number]: Poses.Clip },
 	Joints: { Joint },
 	IsFlying: boolean,
@@ -139,7 +143,11 @@ end
 
 -- หมัดลงตอนนี้: ท่าตีเริ่มนับจากตรงนี้
 function UnitController:Strike(model: Model)
-	self._bodies[model].StruckAt = os.clock()
+	local body: Body = self._bodies[model]
+	body.StruckAt = os.clock()
+	if body.Slash then
+		body.Slash:Play(0.05)
+	end
 end
 
 -- ต้องทำทุกเฟรมก่อนฟิสิกส์: Motor6D.Transform มีผลแค่เฟรมเดียวและโดน Animator เขียนทับก่อนหน้านี้
@@ -192,13 +200,22 @@ function UnitController:_poolOf(unitType: string, unitLevel: number): { Model }
 	return byLevel[unitLevel]
 end
 
-function UnitController:GetUnit(unitType: string, unitLevel: number): Model
-	local model = table.remove(self:_poolOf(unitType, unitLevel)) or self:CreateUnit(unitType, unitLevel)
+-- userId = เจ้าของกองทัพ (nil = เรา) มีผลกับแม่ทัพเท่านั้น
+function UnitController:GetUnit(unitType: string, unitLevel: number, userId: number?): Model
+	local unitData = UnitConfig:GetUnitData(unitType)
+	local isGuest = unitData and unitData.IsPlayer and userId and userId ~= Players.LocalPlayer.UserId
+	local pooled = if isGuest then nil else table.remove(self:_poolOf(unitType, unitLevel))
+	local model: Model = pooled or self:CreateUnit(unitType, unitLevel, if isGuest then userId else nil)
 	self._awake[model] = self._bodies[model]
 	return model
 end
 
 function UnitController:RecycleUnit(unitModel: Model)
+	if unitModel:GetAttribute("IsGuest") then -- หน้าของคนอื่นใช้ครั้งเดียว
+		self._awake[unitModel], self._bodies[unitModel] = nil, nil
+		unitModel:Destroy()
+		return
+	end
 	local body: Body = self._bodies[unitModel]
 	local track = if body.State then body.Tracks[body.State] else nil
 	if track then
@@ -224,11 +241,13 @@ function UnitController:RecycleUnit(unitModel: Model)
 	)
 end
 
-function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
+-- guest = UserId ของแม่ทัพที่ไม่ใช่เรา
+function UnitController:CreateUnit(unitType: string, unitLevel: number, guest: number?): Model
 	local unitData = UnitConfig:GetUnitData(unitType)
 	local isHero = unitData and unitData.IsHero
+	local isPlayer = unitData and unitData.IsPlayer
 	local newUnitModel = Placeholder.forLevel(
-		if self._UnitsTemplate then self._UnitsTemplate:FindFirstChild(unitType) else nil,
+		if self._UnitsTemplate and not isPlayer then self._UnitsTemplate:FindFirstChild(unitType) else nil,
 		unitType,
 		unitLevel,
 		PLACEHOLDER_SIZE * (if isHero then HERO_SCALE else 1)
@@ -237,6 +256,7 @@ function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
 	newUnitModel:PivotTo(CFrame.new(self._pool_Position_Floder))
 	newUnitModel:SetAttribute("UnitType", unitType)
 	newUnitModel:SetAttribute("UnitLevel", unitLevel)
+	newUnitModel:SetAttribute("IsGuest", if guest then true else nil)
 
 	for _, part in newUnitModel:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -259,7 +279,32 @@ function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
 		Since = 0,
 		StruckAt = 0,
 	}
+	if isPlayer then
+		task.spawn(function()
+			self:_dress(newUnitModel, guest or Players.LocalPlayer.UserId)
+		end)
+	end
 	return newUnitModel
+end
+
+-- อวตารมาถึงเมื่อไหร่ก็ทำท่าที่ควรทำอยู่ตอนนั้นต่อ
+function UnitController:_dress(model: Model, userId: number)
+	local tracks = Avatar.dress(model, userId)
+	local body: Body? = self._bodies[model]
+	if not tracks or not body then
+		return
+	end
+	body.Tracks = {
+		[STATE.IDLE] = tracks.Idle,
+		[STATE.MOVING] = tracks.Walk,
+		[STATE.ATTACKING] = tracks.Idle, -- ระหว่างหมัด; ตัวหมัดคือ Slash
+	}
+	body.Slash = tracks.Slash
+	local state = body.State
+	body.State = nil
+	if state then
+		self:PlayAnimation(model, state)
+	end
 end
 
 function UnitController:Init()

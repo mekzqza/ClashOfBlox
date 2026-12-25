@@ -73,6 +73,26 @@ event C2S_TROOP_ACTION = {
     }
 }
 
+event C2S_WEAR_ITEM = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Item: string.utf8(..40),
+        UnitEnum: u8,
+    }
+}
+
+event C2S_SKILL_ACTION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Action: enum { Roll, Upgrade, Carry },
+        Skill: string.utf8(..40),
+    }
+}
+
 event C2S_RAID_LOG_ACTION = {
     from: Client,
     type: Reliable,
@@ -109,6 +129,16 @@ event C2S_DEPLOY_TROOP = {
         UnitEnum: u8,
         Gridx: u8,
         Gridz: u8,
+        Tick: u16,
+    }
+}
+
+event C2S_USE_SKILL = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Skill: string.utf8(..40),
         Tick: u16,
     }
 }

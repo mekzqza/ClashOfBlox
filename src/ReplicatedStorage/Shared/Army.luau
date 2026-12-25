@@ -4,6 +4,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Kit = require(ReplicatedStorage.Shared.Kit)
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 
 local Army = {
@@ -87,17 +89,25 @@ function Army.LevelData(unitEnum: number, level: number, buildings: BaseStats.Bu
 	return data
 end
 
+function Army.IsUnlocked(buildings: BaseStats.Buildings, unitEnum: number): boolean
+	local buildingType, needed = Army.Needs(unitEnum, 1)
+	return needed <= BaseStats.LevelOf(buildings, buildingType)
+end
+
 -- ฮีโร่ที่เฝ้าฐานนี้ตอนโดนบุก: ทุกตัวที่ค่ายสูงพอ แม้กำลังพักฟื้นจากการไปบุกคนอื่น
-function Army.Guards(
-	buildings: BaseStats.Buildings,
-	levels: TroopLevels,
-	now: number
-): { { UnitEnum: number, UnitLevel: number } }
-	local guards = {}
+-- owner = เซฟของเจ้าของฐาน (เซฟเก่าอาจขาดบาง field); IsComputer = ไม่มีเจ้าของ จึงไม่มีแม่ทัพ
+function Army.Guards(buildings: BaseStats.Buildings, owner: any, now: number): { Simulation.Guard }
+	local guards: { Simulation.Guard } = {}
 	for _, unitEnum in UnitConfig.ALL do
-		local buildingType, needed = Army.Needs(unitEnum, 1)
-		if UnitConfig.IsHero(unitEnum) and needed <= BaseStats.LevelOf(buildings, buildingType) then
-			table.insert(guards, { UnitEnum = unitEnum, UnitLevel = Army.LevelOf(levels, unitEnum, now) })
+		local unitType = GameEnum:GetUnitTypeById(unitEnum)
+		local unitData: any = UnitConfig:GetUnitData(unitType)
+		local isHere = unitData.IsHero and not (unitData.IsPlayer and owner.IsComputer)
+		if isHere and Army.IsUnlocked(buildings, unitEnum) then
+			table.insert(guards, {
+				UnitEnum = unitEnum,
+				UnitLevel = Army.LevelOf(owner.TroopLevels or {}, unitEnum, now),
+				Bonus = Kit.Of(owner, unitType).Bonus, -- ไม่มีสกิล: ตัวที่เฝ้าฐานไม่มีใครกดให้
+			})
 		end
 	end
 	return guards

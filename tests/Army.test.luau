@@ -214,7 +214,7 @@ test("two heroes: the second one needs a higher camp, both go on the same raid a
 		world:rival(userId, { PlayerBuildings = MINES })
 	end
 	world:step(61)
-	eq(#me:search().Troops, 2, "goblins and the knight")
+	eq(#me:search().Troops, 3, "goblins, the knight and the commander")
 	me:giveUp()
 	world:step(3)
 	me:press("Army", "Menu")
@@ -224,7 +224,7 @@ test("two heroes: the second one needs a higher camp, both go on the same raid a
 	me:give("PlayerBuildings.n1", { 18, 24, 7, 4, 0, 0 })
 	ok(me:sees("Crystal Warden", "ready"))
 	me:press("Close", "Your Army")
-	eq(#me:search().Troops, 3)
+	eq(#me:search().Troops, 4)
 	me:deploy(16, 2, 2)
 	world:step(0.5)
 	me:giveUp()

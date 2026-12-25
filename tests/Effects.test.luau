@@ -326,7 +326,7 @@ test(
 			},
 			EndTick = 30,
 			TroopCount = 1,
-		})
+		}, 9)
 		world:step(2)
 		eq(#blasts, 1)
 		eq(#ghosts, 1, "it dies once and does not come back")

@@ -1532,12 +1532,14 @@ end
 
 -- เลือกการ์ดทหารใน raid แล้ววางที่ช่อง
 function Client:deploy(unitEnum: number, gridX: number, gridZ: number)
-	local card = self:controller("InraidController")._cards[unitEnum]
-	if not card then
-		error(`ไม่มีการ์ดทหาร {unitEnum}`, 2)
+	for _, card in self:controller("InraidController")._cards do
+		if card.UnitEnum == unitEnum and not card.Skill then
+			self:_click(card.Button)
+			self:tap(gridX, gridZ)
+			return
+		end
 	end
-	self:_click(card.Button)
-	self:tap(gridX, gridZ)
+	error(`ไม่มีการ์ดทหาร {unitEnum}`, 2)
 end
 
 -- กดปุ่ม raid แล้วรอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย

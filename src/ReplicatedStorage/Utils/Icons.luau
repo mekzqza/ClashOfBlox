@@ -28,8 +28,35 @@ return {
 	Storage = "📦",
 	Space = "⛺",
 	Spells = "🧪",
+	Speed = "💨",
+	Haste = "🌀",
 	Lock = "🔒",
 	Hand = "👇",
+
+	-- สกิล (ตัวที่เรียกทหารใช้รูปทหาร)
+	Orbs = "🔮",
+	Skills = "✨",
+	ThunderFist = "⚡",
+	FirstAid = "💖",
+	WarDrums = "🥁",
+	FrostRing = "❄️",
+	Meteor = "☄️",
+	CrystalShield = "💠",
+
+	-- ไอเทม
+	Items = "🎒",
+	IronSword = "🗡️",
+	Trident = "🔱",
+	FireStaff = "🔥",
+	IronShield = "🛡️",
+	RoyalCrown = "👑",
+	DragonScale = "🐲",
+	LeatherBoots = "👢",
+	SwiftShoes = "👟",
+	IceSkates = "⛸️",
+	LuckyClover = "🍀",
+	RubyRing = "💍",
+	GoldenBell = "🔔",
 
 	-- ปุ่ม
 	Shop = "rbxassetid://115864953059480",

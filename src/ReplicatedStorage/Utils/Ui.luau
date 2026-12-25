@@ -21,6 +21,8 @@ local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
+local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Icons = require(ReplicatedStorage.Utils.Icons)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
@@ -440,8 +442,19 @@ end
 -- ── รูปโมเดล ─────────────────────────────────────────────────────
 -- รูปของตึกหรือทหาร; kind = โฟลเดอร์ใน Assets
 function Ui.picture(kind: "Units" | "Structure", name: string, level: number): Picture
+	local unitData = if kind == "Units" then UnitConfig:GetUnitData(name) else nil
+	if unitData and unitData.IsPlayer then
+		local userId = Players.LocalPlayer.UserId
+		return { Icon = if userId > 0 then `rbxthumb://type=Avatar&id={userId}&w=420&h=420` else "Robot" }
+	end
 	local folder = ReplicatedStorage:WaitForChild("Assets"):WaitForChild(kind)
 	return { Folder = folder:FindFirstChild(name), Name = name, Level = math.max(1, level) }
+end
+
+-- รูปของสกิล: ทหารที่มันเรียกมา หรือไอคอนชื่อเดียวกัน
+function Ui.skill(name: string, level: number): Picture
+	local skill = SkillConfig.Get(name)
+	return if skill and skill.Summon then Ui.picture("Units", skill.Summon, level) else { Icon = name }
 end
 
 -- หน้าของผู้เล่น; UserId 0 = ฐานที่คอมพิวเตอร์สร้าง, ติดลบ = คนทดสอบใน Studio ซึ่งไม่มีรูป

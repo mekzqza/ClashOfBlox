@@ -29,16 +29,21 @@ local names = {
 
 	-- ทหารและ raid
 	"C2S_TROOP_ACTION", -- { UnitEnum, Action = "Train" | "Cancel" | "Dismiss" | "Upgrade" | "FinishNow" | "Recover" }
+	"C2S_WEAR_ITEM", -- { Item, UnitEnum } ใส่ไอเทมให้ทหารชนิดนี้; 0 = ถอดเก็บ
+	"C2S_SKILL_ACTION", -- { Action = "Roll" | "Upgrade" | "Carry", Skill } (Roll ไม่อ่าน Skill)
+	"S2C_SKILL_ROLLED", -- { Skill, Level } สุ่มได้อะไร
 	"C2S_REQUEST_FINDING_RAID",
 	"S2C_FOUND_RAID_TARGET",
 	"C2S_RAID_TARGET_ARRIVED", -- ได้ฐานข้างบนแล้ว ขอฐานใหม่ได้
 	"C2S_DEPLOY_TROOP",
+	"C2S_USE_SKILL", -- { Skill, Tick } ฮีโร่ที่วางไปแล้วใช้สกิล
 	"C2S_RAID_ENDED",
 	"LOCAL_DEPLOY_UNIT",
+	"LOCAL_USE_SKILL", -- ชื่อสกิล
 	"LOCAL_RAID_FOUND", -- ฐานคู่ต่อสู้มาแล้วและเรายังรออยู่; ข้อมูลเดียวกับ S2C_FOUND_RAID_TARGET
 	"LOCAL_RAID_ENDED",
 	"C2S_RAID_LOG_ACTION", -- ดูย้อนหลัง หรือแก้แค้น รายการใน RaidLog
-	"S2C_REPLAY", -- { Replay } ดู BattleService
+	"S2C_REPLAY", -- { Replay, Attacker = UserId คนตี } ดู BattleService
 	"C2S_REQUEST_LEADERBOARD",
 	"S2C_LEADERBOARD", -- { Entries = { { UserId, Name, Trophies } } }
 

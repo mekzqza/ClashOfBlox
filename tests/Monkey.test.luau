@@ -31,8 +31,8 @@ local function randomizer(seed: number)
 	end
 end
 
--- ข้อความที่ผ่าน Zap ได้ แต่เนื้อหามั่ว
-local function forgery(int, one): (string, any)
+-- ข้อความที่ผ่าน Zap ได้ แต่เนื้อหามั่ว; items, skills = ชื่อที่มีจริงทั้งหมด บวก "junk"
+local function forgery(int, one, items, skills): (string, any)
 	local spot = { Gridx = int(0, 60), Gridz = int(0, 60) }
 	local messages = {
 		C2S_CLIENT_READY = {},
@@ -65,6 +65,9 @@ local function forgery(int, one): (string, any)
 			Tick = int(0, 1300),
 		},
 		C2S_RAID_ENDED = { Tick = int(0, 1300) },
+		C2S_USE_SKILL = { Skill = one(skills), Tick = int(0, 1300) },
+		C2S_SKILL_ACTION = { Skill = one(skills), Action = one({ "Roll", "Upgrade", "Carry" }) },
+		C2S_WEAR_ITEM = { Item = one(items), UnitEnum = int(0, 18) },
 		C2S_REQUEST_TOP_CLANS = {},
 		C2S_CLAN_ACTION = {
 			Action = one({
@@ -122,9 +125,25 @@ local function play(seed: number)
 	local RaidConfig = shared:require("ReplicatedStorage.Shared.RaidConfig")
 	local TownHallConfig = shared:require("ReplicatedStorage.Shared.TownHallConfig")
 	local Army = shared:require("ReplicatedStorage.Shared.Army")
+	local ItemConfig = shared:require("ReplicatedStorage.Shared.ItemConfig")
+	local SkillConfig = shared:require("ReplicatedStorage.Shared.SkillConfig")
+	local itemNames, skillNames = table.clone(ItemConfig.ALL), table.clone(SkillConfig.ALL)
+	table.insert(itemNames, "junk")
+	table.insert(skillNames, "junk")
 
 	local function base()
 		local nexus = int(1, 5)
+		local items, skills = {}, {}
+		for _, name in ItemConfig.ALL do
+			if int(1, 2) == 1 then
+				items[name] = { Level = int(1, ItemConfig.MAX_LEVEL) }
+			end
+		end
+		for _, name in SkillConfig.ALL do
+			if int(1, 2) == 1 then
+				skills[name] = { Level = int(1, SkillConfig.MAX_LEVEL) }
+			end
+		end
 		return {
 			PlayerBuildings = {
 				n1 = { 18, 24, 7, nexus, 0, 0 },
@@ -142,6 +161,9 @@ local function play(seed: number)
 			ShieldUntil = if seed % 3 == 0 then 2e9 else 0, -- หนึ่งในสามเกม ทุกคนมีโล่: มีแต่ฐานของคอมพิวเตอร์ให้ตี
 			ObstacleAt = 0,
 			Troops = World.army(8, 2, 2),
+			Items = items,
+			Skills = skills,
+			Orbs = int(0, 9),
 		}
 	end
 	for userId = 1, 3 do
@@ -253,17 +275,19 @@ local function play(seed: number)
 				world:step(int(0, 60) / 10)
 			end
 			for _ = 1, int(1, 6) do
-				local cards = {}
-				for unitEnum in me:controller("InraidController")._cards do
-					table.insert(cards, unitEnum)
+				local cards = me:controller("InraidController")._cards
+				if #cards == 0 or isHome(me) then
+					break
 				end
-				table.sort(cards)
-				if #cards > 0 and not isHome(me) then
-					local unitEnum, x, z = one(cards), int(0, 49), int(0, 49)
-					note(`P{me.id} drops {unitEnum} at {x},{z}`)
-					me:deploy(unitEnum, x, z)
-					world:step(int(0, 10) / 10)
+				local card, x, z = one(cards), int(0, 49), int(0, 49)
+				if card.Skill then
+					note(`P{me.id} uses {card.Skill}`)
+					me:_click(card.Button)
+				else
+					note(`P{me.id} drops {card.UnitEnum} at {x},{z}`)
+					me:deploy(card.UnitEnum, x, z)
 				end
+				world:step(int(0, 10) / 10)
 			end
 		end,
 		function(me)
@@ -281,7 +305,7 @@ local function play(seed: number)
 		end,
 		function(me)
 			if me.id == CHEATER then
-				local name, payload = forgery(int, one)
+				local name, payload = forgery(int, one, itemNames, skillNames)
 				note(`P{me.id} forges {name}`)
 				me:forge(name, payload)
 			end
@@ -400,6 +424,18 @@ local function play(seed: number)
 			end
 		end
 
+		local level = Army.LevelOf(save.TroopLevels, GameEnum:GetUnitTypeIdByName("Commander"), world:time())
+		ok(SkillConfig.CountOn(save.Skills) <= SkillConfig.Slots(level), "carries too many skills")
+		local worn = {}
+		for name, item in save.Items do
+			ok(item.Level <= ItemConfig.MAX_LEVEL, `{name} is level {item.Level}`)
+			if item.On then
+				local place = `{item.On}: {ItemConfig.SlotOf(item.On, name)}`
+				eq(worn[place], nil, `two items in one place ({place})`)
+				worn[place] = name
+			end
+		end
+
 		local used = Army.Space(save.Troops, buildings)
 		ok(used.Camp <= BaseStats.ArmySpace(buildings), "army is too big")
 		ok(used.Gifts <= ClanConfig.GiftSpace(buildings), "too many gifts")
@@ -440,7 +476,7 @@ local function play(seed: number)
 		if isHome(me) then
 			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่ที่เดินอยู่ในบ้าน: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
 			local awake, heroes = me:controller("UnitController")._awake, me:controller("HomeHeroController")._heroes
-			local expected = Army.Guards(me:data().PlayerBuildings, me:data().TroopLevels, world:time())
+			local expected = Army.Guards(me:data().PlayerBuildings, me:data(), world:time())
 			for _, guard in expected do
 				local hero = heroes[guard.UnitEnum]
 				ok(hero and awake[hero.Model], `P{me.id} has no hero at home`)

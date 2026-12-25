@@ -24,6 +24,7 @@ local CONFIG = {
 
 -- เซฟเท่าที่การ raid ต้องอ่าน
 type ComputerBase = {
+	IsComputer: true, -- ไม่มีตัวผู้เล่นออกมาเฝ้าฐาน ดู Army.Guards
 	Name: string,
 	Level: number,
 	PlayerBuildings: BaseStats.Buildings,
@@ -168,6 +169,7 @@ return function(nexusLevel: number): ComputerBase
 
 	local storage = BaseStats.Storage(buildings)
 	return {
+		IsComputer = true,
 		Name = CONFIG.NAMES[nexusLevel],
 		Level = nexusLevel,
 		PlayerBuildings = buildings,

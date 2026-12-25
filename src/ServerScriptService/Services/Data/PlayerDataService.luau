@@ -39,6 +39,9 @@ export type PlayerData = {
 	Troops: { { UnitEnum: number, DoneAt: number, IsGift: boolean?, Paid: number? } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
 	HeroReadyAt: { [string]: number }, -- key = ชื่อฮีโร่; พักฟื้นเสร็จเมื่อไหร่
+	Items: { [string]: { Level: number, On: string? } }, -- ดู ItemConfig
+	Skills: { [string]: { Level: number, IsOn: boolean? } }, -- ดู SkillConfig
+	Orbs: number, -- ไว้สุ่มสกิล ห้ามขาย ดู SkillConfig.ROLL_PRICE
 }
 
 -- เปลี่ยนรูปร่างของเซฟเก่า: ฟังก์ชันที่ n พาเซฟจากรุ่น n ไปรุ่น n + 1
@@ -136,6 +139,9 @@ function PlayerDataService.new()
 		Troops = {},
 		TroopLevels = {}, -- ชนิดที่ไม่มีในนี้ = level 1
 		HeroReadyAt = {}, -- ไม่มีในนี้ = พร้อมรบ
+		Items = {},
+		Skills = {}, -- สกิลของฮีโร่ที่ไม่มีในนี้ = level 1
+		Orbs = 0,
 	} :: PlayerData
 	self._ProfileStore = nil
 	self._Profiles = {} :: { [number]: any }
@@ -146,6 +152,7 @@ function PlayerDataService.new()
 		Aethers = { type = "number", min = 0, max = 99999999 },
 		Gems = { type = "number", min = 0, max = 99999999 },
 		Trophies = { type = "number", min = 0, max = 99999999 },
+		Orbs = { type = "number", min = 0, max = 99999999 },
 		Raids = { type = "number", min = 0, max = 99999999 },
 		ShieldUntil = { type = "number", min = 0, max = math.huge },
 		Level = { type = "number", min = 1, max = 100 },

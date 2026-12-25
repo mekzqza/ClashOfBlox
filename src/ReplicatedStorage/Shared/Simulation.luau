@@ -13,6 +13,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
+local Kit = require(ReplicatedStorage.Shared.Kit)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Pathfinding = require(ReplicatedStorage.Shared.Pathfinding)
 
 export type GridPosition = {
@@ -46,6 +49,7 @@ export type BuildingState = {
 	HeatUp: number,
 	Heat: number, -- % ที่แรงขึ้นแล้วจากการยิงเป้านี้ซ้ำ
 	Push: number,
+	IsFrozen: boolean, -- อยู่ในวงของสกิลที่แช่แข็ง: ยิงไม่ได้
 }
 
 export type UnitState = {
@@ -56,6 +60,7 @@ export type UnitState = {
 	Hp: number,
 	Damage: number,
 	WalkSpeed: number,
+	SpeedBonus: number, -- % จากไอเทม
 	Range: number, -- ระยะตี (ช่อง); ประชิด = 1, ยิงไกล = มากกว่า
 	AttackCooldown: number, -- กี่ tick ต่อการตี 1 ครั้ง (fire rate)
 	CooldownLeft: number, -- runtime: นับถอยหลังถึงยิงครั้งถัดไป
@@ -65,21 +70,23 @@ export type UnitState = {
 	DiesOnAttack: boolean,
 	IsFlying: boolean,
 	Boost: number, -- % จากเวทมนตร์ที่ยืนอยู่ในวงตอนนี้
+	IsShielded: boolean, -- ยืนอยู่ในวงของสกิลที่กันดาเมจ
 	Position: GridPosition,
 	Post: GridPosition?, -- ฮีโร่ที่เฝ้าฐาน: จุดที่ยืนรอ; nil = คนบุก
 
-	-- 1-10 เพื่อสะสมกำลังในการเดิน ถึง10 ให้เดิน 1 ช่อง (ถ้า WalkSpeed=1) → deterministic
+	-- สะสมกำลังในการเดิน tick ละ Simulation.Pace ครบ Simulation.STEP ให้เดิน 1 ช่อง → deterministic
 	MoveProgress: number,
 	state: number, -- Simulation.UNIT_STATE
 
 	TargetId: string?, -- BuildingId หรือ UnitId ของฝั่งตรงข้าม
 }
 
-export type Guard = { UnitEnum: number, UnitLevel: number }
+export type Guard = { UnitEnum: number, UnitLevel: number, Bonus: ItemConfig.Bonus? }
 
 export type SpellState = {
 	SpellId: string,
-	UnitEnum: number,
+	UnitEnum: number, -- เวทมนตร์ชนิดไหน หรือฮีโร่ตัวไหนใช้สกิล
+	Skill: string?, -- ชื่อสกิล; nil = เวทมนตร์ที่ฝึกมา
 	Duration: number, -- tick ที่เหลือ
 
 	Position: GridPosition,
@@ -88,6 +95,8 @@ export type SpellState = {
 	Damage: number, -- ใส่ตึกทุกหลังในวง
 	Heal: number, -- HP ต่อวินาทีของทหารในวง
 	Boost: number, -- % ที่เพิ่มให้ดาเมจและความเร็วของทหารในวง
+	Shield: boolean, -- ทหารในวงไม่เจ็บ
+	Freeze: boolean, -- ป้อมในวงไม่ยิง
 }
 
 export type State = {
@@ -96,6 +105,7 @@ export type State = {
 	Guards: { UnitState }, -- ฮีโร่ที่เฝ้าฐาน ไม่นับเป็นดาว และตึกกับเวทมนตร์ไม่มีผลกับมัน
 	Buildings: { BuildingState },
 	Spells: { SpellState },
+	Kits: Kit.Kits, -- ไอเทมและสกิลของคนบุก
 	-- ทหารที่ยังไม่ได้วาง; nil = ไม่รู้ (เช่นวางผ่านคำสั่ง debug) → ไม่ตัดสินแพ้จากทหารหมด
 	TroopsLeft: number?,
 	-- แผนที่ คิดใหม่ทุกครั้งที่มีอะไรพัง
@@ -114,9 +124,11 @@ export type Result = {
 	Destroyed: { string }, -- BuildingId ของตึกที่พัง
 }
 
--- วางทหาร 1 ตัว "หลัง" Tick นั้นจบ (0 = ก่อนเริ่ม)
+-- เกิดขึ้น "หลัง" Tick นั้นจบ (0 = ก่อนเริ่ม): วางทหาร 1 ตัว หรือฮีโร่ที่ลงไปแล้วใช้สกิล
+-- อยู่ในรายการเดียวกันเพราะลำดับมีผล: ทหารที่สกิลเรียกมาก็ได้ id ตามลำดับ
 export type Deployment = {
 	Tick: number,
+	Skill: string?, -- มีช่องนี้ = ใช้สกิล ไม่มีสามช่องข้างล่าง
 	UnitEnum: number,
 	UnitLevel: number,
 	Position: GridPosition,
@@ -150,7 +162,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 10
+Simulation.VERSION = 11
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -160,6 +172,7 @@ local BOUNDS: Pathfinding.Bounds = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 }
 Simulation.BOUNDS = BOUNDS
 
 Simulation.MAX_HEAT = 200 -- % ที่ป้อมซึ่งยิงตัวเดิมซ้ำแรงขึ้นได้มากสุด
+Simulation.STEP = 1000 -- กำลังเดินที่ใช้ต่อหนึ่งช่อง
 
 local DEPLOY_MARGIN = 2 -- วางทหารใกล้ตึกหรือกำแพงที่ยังไม่พังไม่ได้ (ช่อง) กำแพงล้อมฐานจึงมีความหมาย
 local BREAK_STEPS = 12 -- ยอมเดินอ้อมของที่ขวางทางได้ไม่เกินกี่ก้าว
@@ -219,13 +232,17 @@ function Simulation.RegisterBuilding(
 		Targets = buildingData.Targets,
 		AttackCooldown = buildingData.AttackCooldown or 0,
 		CooldownLeft = 0,
+		IsFrozen = false,
 	}
 end
+
+-- bonus = จากไอเทม ปัดเป็นเลขเต็มทุกค่า → ทุกเครื่องได้เท่ากัน
 function Simulation.RegisterUnit(
 	unitId: string,
 	unitEnum: number,
 	unitLevel: number,
-	position: GridPosition
+	position: GridPosition,
+	bonus: ItemConfig.Bonus?
 ): UnitState?
 	local unitData: any = UnitConfig:GetUnitLevelDataByEnum(unitEnum, unitLevel)
 	local traits = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
@@ -233,18 +250,21 @@ function Simulation.RegisterUnit(
 		warn("[Simulation] Unit data not found for unitId: " .. unitId)
 		return nil
 	end
+	local extra: ItemConfig.Bonus = bonus or {}
+	local maxHp = unitData.MaxHp * (100 + (extra.Hp or 0)) // 100
 	return {
 		UnitId = unitId,
 		UnitEnum = unitEnum,
 		UnitLevel = unitLevel,
-		MaxHp = unitData.MaxHp,
-		Hp = unitData.MaxHp,
-		Damage = unitData.Damage,
+		MaxHp = maxHp,
+		Hp = maxHp,
+		Damage = unitData.Damage * (100 + (extra.Damage or 0)) // 100,
 		WalkSpeed = unitData.WalkSpeed,
+		SpeedBonus = extra.Speed or 0,
 		MoveProgress = 0,
 		state = Simulation.UNIT_STATE.IDLE,
 		Range = unitData.Range,
-		AttackCooldown = unitData.AttackCooldown,
+		AttackCooldown = math.max(1, unitData.AttackCooldown * 100 // (100 + (extra.Haste or 0))),
 		CooldownLeft = 0,
 		Position = position,
 		Prefers = traits.Prefers,
@@ -253,7 +273,13 @@ function Simulation.RegisterUnit(
 		DiesOnAttack = traits.DiesOnAttack == true,
 		IsFlying = traits.IsFlying == true,
 		Boost = 0,
+		IsShielded = false,
 	}
+end
+
+-- กำลังเดินที่ได้ต่อ tick ตอนนี้ (ฝั่ง visual ใช้คิดว่าหนึ่งช่องใช้เวลาเท่าไหร่)
+function Simulation.Pace(unit: UnitState): number
+	return math.ceil(unit.WalkSpeed * (100 + unit.Boost) / 100) * (100 + unit.SpeedBonus)
 end
 
 -- ช่องที่ตึกยืนอยู่ บวกขอบรอบตึกอีก margin ช่อง
@@ -309,7 +335,7 @@ local function postOf(state: State, index: number): GridPosition?
 end
 
 -- ลำดับตึกตัดสินว่าใครโดนก่อนเมื่อระยะเท่ากัน แต่ลำดับจาก pairs ต่างกันได้ทุกเครื่อง → เรียงตาม id เสมอ
-function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?): State
+function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?, kits: Kit.Kits?): State
 	table.sort(buildings, function(a, b)
 		return a.BuildingId < b.BuildingId
 	end)
@@ -319,6 +345,7 @@ function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?): 
 		Guards = {},
 		Buildings = buildings,
 		Spells = {},
+		Kits = kits or {},
 		Occupied = {},
 		Solid = {},
 		NoDrop = {},
@@ -328,7 +355,7 @@ function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?): 
 	for index, guard in guards or {} :: { Guard } do
 		local post = postOf(state, index)
 		local unit = if post
-			then Simulation.RegisterUnit(`Guard_{index}`, guard.UnitEnum, guard.UnitLevel, post)
+			then Simulation.RegisterUnit(`Guard_{index}`, guard.UnitEnum, guard.UnitLevel, post, guard.Bonus)
 			else nil
 		if unit then
 			unit.Post = post
@@ -339,7 +366,7 @@ function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?): 
 end
 
 -- สถานะเริ่มต้นของฐานในรูปแบบเดียวกับในเซฟ; ตึกที่ไม่มีใน BuildingConfig ถูกข้ามเหมือนกันทุกเครื่อง
-function Simulation.Load(buildings: { [string]: { number } }, guards: { Guard }?): State
+function Simulation.Load(buildings: { [string]: { number } }, guards: { Guard }?, kits: Kit.Kits?): State
 	local states: { BuildingState } = {}
 	for buildingId, record in buildings do
 		local building =
@@ -348,7 +375,7 @@ function Simulation.Load(buildings: { [string]: { number } }, guards: { Guard }?
 			table.insert(states, building)
 		end
 	end
-	return Simulation.NewState(states, guards)
+	return Simulation.NewState(states, guards, kits)
 end
 
 -- เวทมนตร์วางตรงไหนก็ได้ในสนาม
@@ -376,16 +403,94 @@ function Simulation.DeployUnit(state: State, unitEnum: number, unitLevel: number
 				Damage = data.Damage or 0,
 				Heal = data.Heal or 0,
 				Boost = data.Boost or 0,
+				Shield = false,
+				Freeze = false,
 			})
 		end
 		return nil
 	end
 
-	local unit = Simulation.RegisterUnit(`Unit_{#state.Units + 1}`, unitEnum, unitLevel, position)
+	local kit = state.Kits[GameEnum:GetUnitTypeById(unitEnum)]
+	local bonus = if kit then kit.Bonus else nil
+	local unit = Simulation.RegisterUnit(`Unit_{#state.Units + 1}`, unitEnum, unitLevel, position, bonus)
 	if unit then
 		table.insert(state.Units, unit)
 	end
 	return unit
+end
+
+-- ฮีโร่ที่ลงสนามแล้วและยังไม่ล้ม
+local function findCaster(state: State, unitType: string?): UnitState?
+	for _, unit in state.Units do
+		if unit.Hp > 0 and GameEnum:GetUnitTypeById(unit.UnitEnum) == unitType then
+			return unit
+		end
+	end
+	return nil
+end
+
+-- สกิลใช้ได้ครั้งเดียวต่อ raid ตอนที่เจ้าของยังยืนอยู่ในสนาม
+function Simulation.CanUseSkill(state: State, name: string): boolean
+	for _, spell in state.Spells do
+		if spell.Skill == name then
+			return false
+		end
+	end
+	return findCaster(state, SkillConfig.CasterOf(name)) ~= nil
+end
+
+-- ช่องรอบตัวเรียงตายตัว: ทหารที่เรียกมาลงช่องที่ว่างวนไป ไม่มีที่ว่างเลย = ช่องเดียวกับคนเรียก
+local AROUND = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } }
+local function summon(state: State, caster: UnitState, unitType: string, unitLevel: number, count: number)
+	local free: { GridPosition } = {}
+	for _, step in AROUND do
+		local cell = { GridX = caster.Position.GridX + step[1], GridZ = caster.Position.GridZ + step[2] }
+		local isInside = cell.GridX >= BOUNDS.MinX
+			and cell.GridX <= BOUNDS.MaxX
+			and cell.GridZ >= BOUNDS.MinZ
+			and cell.GridZ <= BOUNDS.MaxZ
+		if isInside and not state.Occupied[Pathfinding.key(cell.GridX, cell.GridZ)] then
+			table.insert(free, cell)
+		end
+	end
+	for index = 1, count do
+		local cell = free[(index - 1) % math.max(#free, 1) + 1] or caster.Position
+		Simulation.DeployUnit(state, GameEnum:GetUnitTypeIdByName(unitType), unitLevel, cell)
+	end
+end
+
+-- false = ใช้ไม่ได้ตอนนี้ (ไม่มีสกิลนี้ในชุด ใช้ไปแล้ว หรือเจ้าของล้มไปแล้ว)
+function Simulation.UseSkill(state: State, name: string): boolean
+	local casterType = SkillConfig.CasterOf(name) or ""
+	local caster = findCaster(state, casterType)
+	local kit = state.Kits[casterType]
+	local skill: any = SkillConfig.Get(name)
+	if not caster or not kit or not Simulation.CanUseSkill(state, name) then
+		return false
+	end
+	for _, carried in kit.Skills do
+		local data = if carried.Name == name then SkillConfig.LevelData(name, carried.Level) else nil
+		if data then
+			table.insert(state.Spells, {
+				SpellId = `Spell_{#state.Spells + 1}`,
+				UnitEnum = caster.UnitEnum,
+				Skill = name,
+				Duration = data.Duration,
+				Position = caster.Position,
+				Radius = skill.Radius,
+				Damage = data.Damage or 0,
+				Heal = data.Heal or 0,
+				Boost = data.Boost or 0,
+				Shield = skill.Shield == true,
+				Freeze = skill.Freeze == true,
+			})
+			if skill.Summon then
+				summon(state, caster, skill.Summon, carried.Level, data.Count or 1)
+			end
+			return true
+		end
+	end
+	return false
 end
 
 -- จุดบน footprint ของตึกที่ใกล้ pos ที่สุด (integer ล้วน → deterministic)
@@ -474,6 +579,12 @@ local function nearestUnitInRange(building: BuildingState, units: { UnitState })
 	return best
 end
 
+local function hurt(unit: UnitState, damage: number)
+	if not unit.IsShielded then
+		unit.Hp = math.max(0, unit.Hp - damage)
+	end
+end
+
 -- ผลักออกจากป้อมไปทางที่ยืนอยู่ แต่ไม่พ้นขอบสนาม
 local function push(building: BuildingState, unit: UnitState)
 	local dx = unit.Position.GridX - building.Position.GridX - (building.Dimensions.Width - 1) / 2
@@ -490,7 +601,7 @@ end
 -- Hp ที่หมดตรงนี้จะกลายเป็น Unit_Died ตอนต้น tick ถัดไป (ที่เดียวกับดาเมจทุกแหล่ง)
 local function stepDefenses(state: State, stateEvents: { SimEvent })
 	for _, building in state.Buildings do
-		if building.Hp <= 0 or building.Damage + building.Push <= 0 then
+		if building.Hp <= 0 or building.IsFrozen or building.Damage + building.Push <= 0 then
 			continue
 		end
 		building.CooldownLeft = math.max(0, building.CooldownLeft - 1)
@@ -514,7 +625,7 @@ local function stepDefenses(state: State, stateEvents: { SimEvent })
 						and canAim(building, unit)
 						and distanceSq(unit.Position, center) <= splash * splash
 				then
-					unit.Hp = math.max(0, unit.Hp - damage)
+					hurt(unit, damage)
 					if building.Push > 0 then
 						push(building, unit)
 					end
@@ -589,7 +700,10 @@ end
 -- เวทมนตร์ทำงานก่อนทหารขยับ
 local function stepSpells(state: State, stateEvents: { SimEvent })
 	for _, unit in state.Units do
-		unit.Boost = 0
+		unit.Boost, unit.IsShielded = 0, false
+	end
+	for _, building in state.Buildings do
+		building.IsFrozen = false
 	end
 	for _, spell in state.Spells do
 		if spell.Duration <= 0 then
@@ -597,9 +711,10 @@ local function stepSpells(state: State, stateEvents: { SimEvent })
 		end
 		spell.Duration -= 1
 		local reach = spell.Radius * spell.Radius
-		if spell.Damage > 0 then
+		if spell.Damage > 0 or spell.Freeze then
 			for _, building in state.Buildings do
 				if distanceSqToBuilding(spell.Position, building) <= reach then
+					building.IsFrozen = building.IsFrozen or spell.Freeze
 					damageBuilding(state, building, spell.Damage, stateEvents)
 				end
 			end
@@ -607,6 +722,7 @@ local function stepSpells(state: State, stateEvents: { SimEvent })
 		for _, unit in state.Units do
 			if unit.Hp > 0 and distanceSq(unit.Position, spell.Position) <= reach then
 				unit.Boost = math.max(unit.Boost, spell.Boost)
+				unit.IsShielded = unit.IsShielded or spell.Shield
 				if spell.Duration % Simulation.TICKS_PER_SECOND == 0 then
 					unit.Hp = math.min(unit.MaxHp, unit.Hp + spell.Heal)
 				end
@@ -656,7 +772,7 @@ end
 local function fight(unit: UnitState, foe: UnitState, stateEvents: { SimEvent })
 	unit.TargetId = foe.UnitId
 	if strikes(unit, foe.UnitId, stateEvents) then
-		foe.Hp = math.max(0, foe.Hp - unit.Damage * (100 + unit.Boost) // 100)
+		hurt(foe, unit.Damage * (100 + unit.Boost) // 100)
 	end
 end
 
@@ -708,9 +824,9 @@ local function stepGuards(state: State, stateEvents: { SimEvent })
 			continue
 		end
 		guard.state = Simulation.UNIT_STATE.MOVING
-		guard.MoveProgress += guard.WalkSpeed
-		if guard.MoveProgress >= 10 then
-			guard.MoveProgress -= 10
+		guard.MoveProgress += Simulation.Pace(guard)
+		if guard.MoveProgress >= Simulation.STEP then
+			guard.MoveProgress -= Simulation.STEP
 			-- เป้าขยับตลอด จึงคิดทางใหม่ทุกก้าว แต่คิดแค่บริเวณที่เฝ้าอยู่
 			local flow = Pathfinding.buildFlowField({ goal }, {
 				MinX = math.max(BOUNDS.MinX, post.GridX - GUARD_RADIUS),
@@ -758,15 +874,15 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 		end
 
 		unit.state = Simulation.UNIT_STATE.MOVING
-		local speed = math.ceil(unit.WalkSpeed * (100 + unit.Boost) / 100)
-		unit.MoveProgress += speed
-		if unit.MoveProgress >= 10 then
+		local pace = Simulation.Pace(unit)
+		unit.MoveProgress += pace
+		if unit.MoveProgress >= Simulation.STEP then
 			local nxt, blocker = nextCell(state, unit, target)
 			if blocker then
-				unit.MoveProgress -= speed -- ยังไม่ได้ก้าว ของที่ขวางพังเมื่อไหร่ก้าวได้ทันที
+				unit.MoveProgress -= pace -- ยังไม่ได้ก้าว ของที่ขวางพังเมื่อไหร่ก้าวได้ทันที
 				attack(state, unit, blocker, stateEvents)
 			else
-				unit.MoveProgress -= 10
+				unit.MoveProgress -= Simulation.STEP
 				unit.Position = nxt or unit.Position
 			end
 		end
@@ -853,6 +969,10 @@ function Simulation.runMathc(
 		while nextDeploy <= #deployments and deployments[nextDeploy].Tick <= state.Tick do
 			local deploy = deployments[nextDeploy]
 			nextDeploy += 1
+			if deploy.Skill then
+				Simulation.UseSkill(state, deploy.Skill)
+				continue
+			end
 			-- วางผิดช่อง = เสียทหารตัวนั้นไปเฉยๆ ไม่ล้มทั้งแมตช์
 			if Simulation.CanDeploy(state, deploy.Position.GridX, deploy.Position.GridZ, deploy.UnitEnum) then
 				Simulation.DeployUnit(state, deploy.UnitEnum, deploy.UnitLevel, deploy.Position)

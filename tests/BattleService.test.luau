@@ -36,6 +36,12 @@ local function setup(): any
 		return true
 	end
 	service._TrophyService = { Submit = function() end }
+	service.rewards = {}
+	service._KitService = {
+		Reward = function(_, _, reward)
+			table.insert(service.rewards, reward)
+		end,
+	}
 	service._ResourceService = {
 		Add = function(_, _, resource: string, amount: number): number
 			service.paid[resource] += amount
