@@ -209,14 +209,34 @@ function BattleService:_begin(player: Player, target: RaidConfig.Target)
 end
 
 -- เล่นซ้ำทั้งแมตช์ โดยแบ่งทำหลายเฟรม server จะได้ไม่ค้าง
-local function replay(match: MatchData, endTick: number): Simulation.Result
+-- คนตีออกจากเกมก่อนเสร็จ: คิดที่เหลือให้จบเดี๋ยวนั้น รางวัลจะได้ทันลงเซฟก่อนมันปิด
+local function replay(player: Player, match: MatchData, endTick: number): Simulation.Result
+	local thread = coroutine.running()
+	local isPaused, isLeaving = false, false
+	local function wake()
+		if isPaused then
+			isPaused = false
+			task.spawn(thread)
+		end
+	end
+	local closing = EventBus:On(Events.LOCAL_SAVE_CLOSING, function(who: Player)
+		if who == player then
+			isLeaving = true
+			wake()
+		end
+	end)
+
 	local frameStart = os.clock()
-	return Simulation.runMathc(match.State, match.Deployments, endTick, function()
-		if os.clock() - frameStart >= CONFIG.REPLAY_BUDGET then
-			task.wait()
+	local result = Simulation.runMathc(match.State, match.Deployments, endTick, function()
+		if not isLeaving and os.clock() - frameStart >= CONFIG.REPLAY_BUDGET then
+			isPaused = true
+			task.delay(0, wake)
+			coroutine.yield()
 			frameStart = os.clock()
 		end
 	end)
+	closing:Disconnect()
+	return result
 end
 
 function BattleService:EndRaid(player: Player, tick: number)
@@ -235,7 +255,7 @@ function BattleService:EndRaid(player: Player, tick: number)
 	self._PlayerDataService:Increment(player, "Raids", 1)
 	self._raidFreeAt[player] = startTime(match) + endTick / Simulation.TICKS_PER_SECOND
 
-	local result = replay(match, endTick)
+	local result = replay(player, match, endTick)
 	match.Result = result
 	print(
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
@@ -259,7 +279,7 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 		self._PlayerDataService:Increment(player, "Trophies", target.Lose + reward.Trophies)
 	end
 	local trophies: number? = self._PlayerDataService:Get(player, "Trophies")
-	if trophies then -- nil = ออกจากเกมไประหว่างคิดผล
+	if trophies then -- nil = เซฟปิดไประหว่างคิดผล
 		self._TrophyService:Submit(player.UserId, trophies)
 	end
 

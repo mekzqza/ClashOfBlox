@@ -145,7 +145,7 @@ function World:_taskLibrary()
 	end
 	function task.delay(seconds, fn, ...)
 		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
-		world:_push(task, world.now + (seconds or 0), thread, ...)
+		world:_push(task, world.now + math.max(seconds or 0, world:frameTime()), thread, ...)
 		return thread
 	end
 	function task.wait(seconds)

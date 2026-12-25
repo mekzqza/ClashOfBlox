@@ -403,20 +403,38 @@ test("a slow server spreads the replay over many frames and agrees anyway", func
 	agree(me, money)
 end)
 
-test("leaving in the middle of a replay", function()
-	local me, world, server = raider(TARGET)
-	me:search()
-	fight(me)
-	while #me.ended == 0 do
-		world:step(0.05)
+test("leaving while the server still works out the raid: the reward is in the save", function()
+	for _, isLast in { false, true } do -- คนสุดท้ายออก เซิร์ฟเวอร์ปิดตามทันที
+		local me, world, server = raider(TARGET)
+		local money = me:data().Crystals
+		me:search()
+		fight(me)
+		while #me.ended == 0 do
+			world:step(0.05)
+		end
+		world.clockCost = 0.001
+		world:step(0.15)
+		local match = me:match()
+		eq(match.Result, nil, "still working")
+		if isLast then
+			server:close()
+		else
+			server:leave(me)
+			world:step(10)
+		end
+		local target, result, save = match.Target, match.Result, world:saved(7)
+		eq(result.Stars, 3)
+		local loot = target.StarBonus * 3
+		for _, id in result.Destroyed do
+			loot += if target.Loot[id] then target.Loot[id].Crystals else 0
+		end
+		eq(save.Crystals - money, loot, "loot")
+		eq(save.Trophies, target.Win, "trophies")
+		eq(save.Orbs, 3, "orbs")
+		ok(save.Items[target.Item], "item")
+		eq(save.Experience, 30, "experience")
+		world:check()
 	end
-	world.clockCost = 0.001
-	world:step(0.15)
-	local match = me:match()
-	server:leave(me)
-	world:step(10)
-	ok(match.Result, "the replay finished")
-	world:check()
 end)
 
 -- ── กันโกง ──────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ local names = {
 	"S2C_PLAYER_DATA_FIRST_LOAD",
 	"S2C_PLAYER_DATA_UPDATE",
 	"LOCAL_DATA_CHANGED",
+	"LOCAL_SAVE_CLOSING", -- (server) ผู้เล่นคนนี้ออกแล้ว เซฟกำลังจะปิด: ใครมีอะไรต้องเขียนลงไป เขียนเดี๋ยวนี้
 
 	-- ฐานและตึก
 	"S2C_ASSING_ZONE_OWNER",

@@ -560,6 +560,7 @@ function PlayerDataService:Start()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
+		EventBus:Emit(Events.LOCAL_SAVE_CLOSING, player)
 		self:_releasePlayerProfile(player)
 	end)
 end
