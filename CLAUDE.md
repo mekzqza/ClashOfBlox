@@ -144,10 +144,11 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 ### Effects and sound
 
 - Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own.
-- `ReplicatedStorage/Utils/Effects.luau` draws parts that disappear by themselves. They are only for looking at and may never change a battle.
+- `Effects.attack` (`ReplicatedStorage/Utils/Effects.luau`) draws every attack and plays its sound. The field `Look` in `BuildingConfig` and `UnitConfig` picks the picture: `Arrow`, `Cannon`, `Mortar`, `Magic`, `Zap`, `Beam`, `Slash`, `Bomb` or `Gust`. Without `Look` it is a punch.
+- The pictures are in `ReplicatedStorage/Utils/CombatEffects.luau` (client only, two models in `Assets.VFX`), together with spells, flying loot, level up and fireworks. They are only for looking at and may never change a battle: the damage is already done when they start. `CombatEffects.clear()` removes all of them at once.
 - `ReplicatedStorage/Utils/Motion.luau` moves the parts of a building. Every `Motor6D` in a building model moves by its own attributes: `Spin` (radians per second), and `Bob` (studs), `Turn`, `Sway` (radians) as a wave with `Speed` and `Phase`. A waving flag needs no code.
 - In a tower, the joint `Aim` turns its -Z side to the target. `Kick` (studs) is the recoil, and `Muzzle` (Vector3, seen from the joint) is where the shot leaves. Only the parts that stand still are anchored; the rest hangs on them by joints and welds.
-- A troop without an animation for a state hops and lunges in code (`UnitController:Motion`). Put the id in `AnimationId` in `UnitConfig.luau` and the code version stops for that state.
+- A troop without an animation for a state hops and lunges in code (`UnitController:Motion`). Put the id in `AnimationId` in `UnitConfig.luau` and the code version stops for that state. A unit model stands on its `HumanoidRootPart`, or on its `PrimaryPart` when it has none (the Golem).
 
 ### Grid & Building Systems
 
@@ -159,6 +160,10 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - Write only level 1 of a building or a troop: `LevelGrowth.luau` computes levels 2 to 5 from the level before (`GROWTH` in `BuildingConfig` and `UnitConfig`). To set a value yourself, add `[3] = { UpgradeCost = 4000 }`.
 - Timers are saved as the time they end, never counted down. `Army.LevelOf` and `Army.CountReady` compare that time with now, so things also finish while the owner is offline.
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
+- A new building needs three things: a number in `GameEnum`, an entry in `BuildingConfig` and a line in `TownHallConfig`. The shop, the panel and the computer's bases then have it by themselves.
+- The category `Decoration` is for things that are only for looking at, and `Obstacle` for trees and stones that grow. Neither is part of a raid.
+- Some buildings change a number that is written elsewhere: the Spell Forge (space for spells), the Rune Lab (time of a troop upgrade) and the Alliance Hall (space for clan troops). So ask `Army.Space`, `Army.FreeSpace`, `Army.LevelData` and `ClanConfig.GiftSpace`, on both sides.
+- The Reward Chest is a mine that makes Gems. Gems have no storage, and nobody can steal them.
 - Every building and troop has two models in `Assets`, named after the level they start at: `1` and `4`. A level without its own model uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
 - The Nexus, the hero camp and the turret got new models. The ones from before are kept in `ServerStorage.OldModels`.
 
@@ -169,6 +174,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - What a troop likes to attack, its splash damage and its army space are fields in `UnitConfig.luau`.
 - A spell is an entry in `UnitConfig` with a `Spell` field: trained, stored and deployed like a troop, but it can land anywhere and leaves no unit behind.
 - A trap is a defence with the category `Trap`: attackers cannot see it, it fires once, and it is not part of the no-drop zone (that would give it away).
+- `HeatUp` makes a tower stronger with every shot at the same target (`Simulation.MAX_HEAT` is the limit). `Push` throws a troop back, and is only for towers with `Targets = "Air"`: a troop on the ground could land inside a wall.
 - Everything that stands in the way costs 12 extra steps. A troop walks around it, or breaks it when the way around is longer. Walls, traps and obstacles give no stars.
 - Troops cannot be dropped within 2 cells of a building or wall.
 - A hero (`UnitConfig.IsHero`) is not trained and takes no army space. After a raid it rests for `RecoverTime` seconds (`HeroReadyAt` in the save).

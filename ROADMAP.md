@@ -117,7 +117,9 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | New players | Safe until they've finished 3 raids, and until then they raid the computer. It counts raids and not hours, because a shield for one day would end with their first raid on a player. Clan wars ignore it | `BEGINNER_RAIDS` in `RaidConfig.luau` |
 | First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
-| Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops | `ClanConfig.luau` |
+| Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops (up to 25 with an Alliance Hall) | `ClanConfig.luau` |
+| New buildings take nothing away | Spells still work without a Spell Forge, upgrades without a Rune Lab, and gifts without an Alliance Hall. The buildings only add to that | `BuildingConfig.luau` |
+| Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
 | Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
@@ -128,9 +130,9 @@ If you change a number of a troop or a defence, also add one to `Simulation.VERS
 
 | Feature | Status | Notes |
 |---|---|---|
-| Building, upgrading, Town Hall limits, builders | Works | 14 kinds of buildings, 5 levels |
+| Building, upgrading, Town Hall limits, builders | Works | 25 kinds of buildings with up to 5 levels, and 6 decorations |
 | Resources, storage, finishing with Gems | Works | |
-| Troops, spells, hero | Works | 7 troops, 3 spells, 1 hero |
+| Troops, spells, heroes | Works | 11 troops, 3 spells, 2 heroes |
 | Raids, loot, trophies, leagues, shields, replays, revenge | Works | |
 | Clans, donations, clan wars | Works | War attacks hit the enemy's normal base. There is no separate war base |
 | Clan chat | Partly | Ready-made phrases only |
@@ -162,7 +164,7 @@ From easy to hard. Make a branch for each one, and run the tests before you merg
 
 1. **A new sound or phrase.** Change one line in `Sounds.luau` or in `PHRASES` in `ClanConfig.luau`.
 2. **A new tutorial step.** Add an entry to `STEPS` in `TutorialVisualize.luau`, for example "Join a clan". `IsDone` gets the player's save and returns `true` or `false`.
-3. **An air trap.** Give it a number in `GameEnum.luau`. Copy `BombTrap` in `BuildingConfig.luau` and set `Targets = "Air"`. Then copy its line in `TownHallConfig.luau`. I tried these three edits: it shows up in the shop, and only flying troops set it off.
+3. **A wind trap.** Give it a number in `GameEnum.luau`. Copy `SkyMine` in `BuildingConfig.luau`, take out `Damage`, and add `Push = 5` and `Look = "Gust"`. Then copy its line in `TownHallConfig.luau`. I tried these three edits: it shows up in the shop, and it throws flying troops back once.
 4. **A new troop.** Compare `Archer` and `Bomber` in `UnitConfig.luau`, then invent one of your own. Add a test to `tests/Simulation.test.luau` for what makes it special.
 5. **End a raid when only spells are left.** Look at `GetEndReason` in `Simulation.luau`. This changes a rule, so `VERSION` goes up by one. What should happen while a Healing spell is still working?
 
