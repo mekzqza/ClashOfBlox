@@ -21,6 +21,7 @@ local WINDOWS = {
 	{ "Clan", "Menu", "Clan" },
 	{ "Clan", "Menu", "Clan" },
 	{ "BuildingShop", "Menu", "Shop" },
+	{ "Bag", "Menu", "Your Bag" },
 	{ "BuyGems", "Money", "Gems" },
 }
 

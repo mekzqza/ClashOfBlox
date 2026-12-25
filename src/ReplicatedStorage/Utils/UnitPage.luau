@@ -41,6 +41,15 @@ for _, name in SkillConfig.ALL do
 	end
 end
 
+-- ทุกชนิด: แม่ทัพก่อน แล้วฮีโร่ แล้วทหารกับเวทมนตร์
+UnitPage.UNITS = table.clone(UnitConfig.ALL)
+local function rank(unitEnum: number): number
+	return unitEnum + (if unitEnum == COMMANDER then 0 elseif UnitConfig.IsHero(unitEnum) then 1000 else 2000)
+end
+table.sort(UnitPage.UNITS, function(a, b)
+	return rank(a) < rank(b)
+end)
+
 local open: number? = nil -- UnitEnum ที่เปิดอยู่; nil = ไม่ได้เปิดหน้านี้
 local openTab = ""
 local pickedSkill = COMMANDER_SKILLS[1]

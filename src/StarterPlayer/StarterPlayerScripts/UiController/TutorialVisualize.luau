@@ -11,6 +11,7 @@ local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
@@ -69,7 +70,7 @@ local STEPS: { Step } = {
 	},
 	{
 		Text = `Open Army and train {ARMY_SIZE} Goblins.`,
-		Targets = { "Army" },
+		Targets = { "Army", "Train", "Goblin" },
 		IsDone = function(save)
 			return #save.Troops >= ARMY_SIZE or save.Raids > 0
 		end,
@@ -81,6 +82,18 @@ local STEPS: { Step } = {
 			return save.Raids > 0
 		end,
 		IsRaid = true,
+	},
+	{
+		Text = "You found an item in that raid. Open your Bag and tap who gets it: it makes them stronger.",
+		Targets = { "Bag", "Give Goblin" },
+		IsDone = function(save)
+			for _, item in save.Items do
+				if item.On then
+					return true
+				end
+			end
+			return next(save.Items) == nil
+		end,
 	},
 	{
 		Text = `After {RaidConfig.BEGINNER_RAIDS} raids, other players can raid you too. Build an Arcane Turret to protect your base.`,
@@ -97,6 +110,19 @@ local STEPS: { Step } = {
 		Building = whenAffordable("HeroCamp", 2),
 		IsDone = hasLevel("HeroCamp", 2),
 	},
+	{
+		-- มาเมื่อแม่ทัพมาแล้วและมี Orbs พอเท่านั้น ก่อนหน้านั้นถือว่าผ่าน
+		Text = `You fight in raids yourself now, as the Commander! Roll a skill: it costs {SkillConfig.ROLL_PRICE} Orbs.`,
+		Targets = { "Army", "My army", "Big Commander", "Skills", "Roll" },
+		IsDone = function(save)
+			for name in save.Skills do
+				if SkillConfig.CasterOf(name) == "Commander" then
+					return true
+				end
+			end
+			return save.Orbs < SkillConfig.ROLL_PRICE or not hasLevel("HeroCamp", 3)(save)
+		end,
+	},
 }
 
 local TutorialVisualize = {}
@@ -106,7 +132,7 @@ function TutorialVisualize.new()
 	self._PlayerDataController = nil
 	self._BattleController = nil
 	self._BuildingStore = nil
-	self._isHidden = false -- ผู้เล่นปิดเอง หรือเรียนจบแล้ว
+	self._isHidden = false -- ผู้เล่นปิดเอง
 	self._wasShown = false
 	self._target = nil :: Instance? -- ปุ่ม หรือโมเดลของตึก
 	self._hint = {} :: { Instance }
@@ -235,8 +261,8 @@ function TutorialVisualize:_step(): (Step?, number)
 		end
 	end
 
-	self._isHidden = true
 	if self._wasShown then
+		self._wasShown = false -- ขั้นที่มาทีหลัง (แม่ทัพ) ยังโผล่ได้อีก
 		Ui.toast("Well done, you know the basics now!")
 		Sounds.play("Win")
 	end

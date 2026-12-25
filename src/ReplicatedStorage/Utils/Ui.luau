@@ -1540,6 +1540,7 @@ local MENU: { [string]: Place } = {
 	["Raid log"] = { Icon = "Raid log", Color = COLORS.Body, X = 14, Y = -124, Size = SMALL, TextSize = 14 },
 	Clan = { Icon = "Clan", Color = COLORS.Body, X = 98, Y = -124, Size = SMALL, TextSize = 14 },
 	BuildingShop = { Icon = "Shop", Color = COLORS.Green, X = -14, Y = -14, Size = BIG, TextSize = 24 },
+	Bag = { Icon = "Items", Color = COLORS.Body, X = -14, Y = -124, Size = SMALL, TextSize = 14 },
 }
 Ui.menu = Ui.screen("Menu", 5)
 Ui.setShown(Ui.menu, false) -- MainDisplayController เปิดเมื่อเซฟมาแล้วและอยู่บ้าน

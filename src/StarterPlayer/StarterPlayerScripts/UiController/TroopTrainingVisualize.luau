@@ -181,10 +181,9 @@ end
 function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 	local save, buildings = self:_save(), self:_buildings()
 	local heroes: { Ui.Card } = {}
-	for _, unitEnum in UnitConfig.ALL do
+	for _, unitEnum in UnitPage.UNITS do
 		if UnitConfig.IsHero(unitEnum) then
-			local isPlayer = (UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum)) :: any).IsPlayer
-			table.insert(heroes, if isPlayer then 1 else #heroes + 1, UnitPage.HeroCard(save, unitEnum))
+			table.insert(heroes, UnitPage.HeroCard(save, unitEnum))
 		end
 	end
 	local raid: Ui.Button = {
