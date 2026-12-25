@@ -61,7 +61,9 @@ return function(item: Item, save: { Get: (any, string) -> any? }): Ui.Row
 
 	local title = `{item.Name}, level {item.Level}`
 	if not item.Next then
-		return { Picture = item.Picture, Text = `{title} (highest level)\n{item.Now and item.Now.Description or ""}` }
+		-- มี level เดียว (กระท่อม ของตกแต่ง): ไม่ต้องพูดถึง level
+		title = if item.Level == 1 then item.Name else `{title} (highest level)`
+		return { Picture = item.Picture, Text = `{title}\n{item.Now and item.Now.Description or ""}` }
 	end
 	return {
 		Picture = item.Picture,

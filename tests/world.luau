@@ -503,6 +503,10 @@ local function makePlayerGui(shopCards: { string })
 	make("TextLabel", "Cuurent_Category", top, { Text = "Cuurent Category" })
 	local page = make("Frame", "MainFrame2", shop)
 	local tabs = make("Frame", "Category Frame", page)
+	make("UIGridLayout", "UIGridLayout", tabs, {
+		CellSize = roblox.UDim2.fromScale(0.2, 0.8),
+		CellPadding = roblox.UDim2.fromScale(0.03, 0),
+	})
 	for _, name in { "Army", "Resources", "Defrens", "Trap" } do
 		local tab = make("TextButton", name, tabs, { Text = name, TextSize = 24 })
 		make("TextLabel", "TextLabel", make("Frame", "Frame", tab), { Text = "5" })

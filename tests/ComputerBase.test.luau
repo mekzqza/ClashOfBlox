@@ -12,6 +12,7 @@ local h = Harness.new()
 local newComputerBase = h:require("ServerScriptService.Services.GamePlay.Match.ComputerBase")
 local Army = h:require("ReplicatedStorage.Shared.Army")
 local BaseStats = h:require("ReplicatedStorage.Shared.BaseStats")
+local BuildingConfig = h:require("ReplicatedStorage.Shared.BuildingConfig")
 local GameEnum = h:require("ReplicatedStorage.Shared.GameEnum")
 local RaidConfig = h:require("ReplicatedStorage.Shared.RaidConfig")
 local Simulation = h:require("ReplicatedStorage.Shared.Simulation")
@@ -53,7 +54,10 @@ testkit.test(
 
 				for buildingEnum = 1, GameEnum.BUILDINGS do
 					local kind = GameEnum:GetBuildingTypeById(buildingEnum)
-					if kind ~= "Wall" then -- ล้อมครบก่อนกำแพงหมดได้
+					local category = BuildingConfig:GetCategoryByEnum(buildingEnum)
+					if category == "Decoration" then
+						testkit.isNil(counts[kind], kind)
+					elseif category ~= "Wall" then -- ล้อมครบก่อนกำแพงหมดได้
 						testkit.eq(counts[kind] or 0, TownHallConfig.MaxCount(kind, nexusLevel), kind)
 					end
 				end

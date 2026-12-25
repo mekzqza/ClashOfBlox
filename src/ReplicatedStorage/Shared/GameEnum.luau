@@ -32,6 +32,12 @@ local BuildingTypeById: { [number]: string } = {
 	[29] = "StoneMedium",
 	[30] = "StoneLarge",
 	[31] = "StoneSuperLarge",
+	[32] = "ChristmasGlobe",
+	[33] = "NewYearClock",
+	[34] = "LunarDragon",
+	[35] = "SongkranElephant",
+	[36] = "HalloweenPumpkin",
+	[37] = "KrathongPond",
 }
 
 local UnitTypeById: { [number]: string } = {

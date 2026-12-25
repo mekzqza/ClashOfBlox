@@ -13,6 +13,7 @@ local Events = require(ReplicatedStorage.Shared.Events)
 
 local CONFIG = {
 	START_LEVEL = 1,
+	TABS_WIDTH = 0.95, -- ของความกว้างแถบหมวด ที่เหลือคือขอบซ้าย
 	DISPLAY_ORDER = 10, -- เหนือเมนูและแถบบนจอ ใต้หน้าต่างและข้อความแจ้ง
 	GEM_IMAGE = "rbxassetid://86215391828671",
 	CANNOT_AFFORD_COLOR = Color3.fromRGB(255, 80, 80),
@@ -25,6 +26,7 @@ local TABS: { [string]: { Text: string, Categories: { string } } } = {
 	Resources = { Text = "Resources", Categories = { "Resources" } },
 	Defrens = { Text = "Defence", Categories = { "Defence", "Wall" } },
 	Trap = { Text = "Traps", Categories = { "Trap" } },
+	Decoration = { Text = "Decorations", Categories = { "Decoration" } },
 }
 
 local ShopVisualize = {}
@@ -236,6 +238,23 @@ function ShopVisualize:_addMissingCards()
 	end
 end
 
+-- หมวดที่ยังไม่มีปุ่มใน Studio ได้ปุ่มที่ถอดแบบจากปุ่มแรก แล้วทุกปุ่มแคบลงให้อยู่แถวเดียวกัน
+function ShopVisualize:_addMissingTabs()
+	local count = 0
+	for name in TABS do
+		count += 1
+		if not self._tabs:FindFirstChild(name) then
+			local tab = self._tabs:FindFirstChildWhichIsA("TextButton"):Clone()
+			tab.Name = name
+			tab.Parent = self._tabs
+		end
+	end
+	local grid: UIGridLayout? = self._tabs:FindFirstChildOfClass("UIGridLayout")
+	if grid then
+		grid.CellSize = UDim2.fromScale(CONFIG.TABS_WIDTH / count - grid.CellPadding.X.Scale, grid.CellSize.Y.Scale)
+	end
+end
+
 function ShopVisualize:Start()
 	self._ShopGui.DisplayOrder = CONFIG.DISPLAY_ORDER
 	-- เส้นขอบของการ์ดอยู่นอกการ์ด: ไม่เผื่อที่ไว้ แถวแรกจะโดนตัด
@@ -257,6 +276,7 @@ function ShopVisualize:Start()
 		end
 	end
 
+	self:_addMissingTabs()
 	for name, tab in TABS do
 		local button: TextButton = self._tabs[name]
 		button.Text = tab.Text

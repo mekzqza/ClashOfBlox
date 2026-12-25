@@ -160,11 +160,12 @@ function BaseStats.Finish(record: Record, now: number): Record?
 	return finished
 end
 
--- ฐานแบบที่คนบุกเจอ: ไม่มีต้นไม้กับหิน และงานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
+-- ฐานแบบที่คนบุกเจอ: ไม่มีต้นไม้ หิน กับของตกแต่ง และงานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
 function BaseStats.AsRaided(buildings: Buildings, now: number): Buildings
 	local raided: Buildings = {}
 	for buildingId, record in buildings do
-		if BuildingConfig:GetCategoryByEnum(record[ENUM]) ~= "Obstacle" then
+		local category = BuildingConfig:GetCategoryByEnum(record[ENUM])
+		if category ~= "Obstacle" and category ~= "Decoration" then
 			raided[buildingId] = BaseStats.Finish(record, now) or record
 		end
 	end

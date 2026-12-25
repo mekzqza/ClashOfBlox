@@ -705,7 +705,40 @@ test("shop: a tab shows only its buildings, and nothing that is not for sale is 
 	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
 	me:press("Defrens", "Category Frame")
 	eq(shown(), all, "pressing it again shows everything")
+
+	-- หมวดที่ไม่มีปุ่มใน Studio: ห้าปุ่มต้องอยู่แถวเดียวกัน
+	eq(tabs.Decoration.Text, "Decorations")
+	local grid = tabs.UIGridLayout
+	ok(5 * grid.CellSize.X.Scale + 4 * grid.CellPadding.X.Scale <= 0.95, "five tabs fit in one row")
+	me:press("Decoration", "Category Frame")
+	eq(shown(), "ChristmasGlobe HalloweenPumpkin KrathongPond LunarDragon NewYearClock SongkranElephant")
 	me.world:check()
+end)
+
+test("a decoration: bought at once without a builder, can be moved, and raiders never meet it", function()
+	local me, world = World.solo({ Crystals = 1000 })
+	me:place("LunarDragon", 5, 5)
+	world:step(1)
+	local dragon = "n5" -- ฐานตั้งต้นมีสี่หลัง
+	eq(me:data().Crystals, 500)
+	eq(me:data().PlayerBuildings[dragon][4], 1, "ready at once")
+	me:clickBuilding(dragon)
+	ok(me:sees("Brings luck in the Lunar New Year"))
+	eq(me:sees("highest level"), nil, "it has no levels")
+	eq(me:sees("Level: 1"), nil)
+	me:move(dragon, 35, 35)
+	world:step(1)
+	eq(me:data().PlayerBuildings[dragon][1], 35)
+
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = dragon, Action = "Clear" })
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = dragon, Action = "Upgrade" })
+	eq(me:data().PlayerBuildings[dragon][4], 1)
+	eq(me:data().Crystals, 500)
+
+	local stats = me.side.h:require("ReplicatedStorage.Shared.BaseStats")
+	local raided = stats.AsRaided(me:data().PlayerBuildings, world:time())
+	ok(raided.n1 and not raided[dragon])
+	inSync(me)
 end)
 
 test("the sample numbers from Studio stay hidden until the save is loaded", function()

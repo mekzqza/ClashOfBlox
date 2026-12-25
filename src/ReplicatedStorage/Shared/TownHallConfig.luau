@@ -2,6 +2,8 @@
 -- Nexus แต่ละ level ให้สร้างอะไรได้กี่หลัง และอัปเกรดได้ถึง level ไหน ไม่มีในตาราง = สร้างไม่ได้
 local TownHallConfig = {}
 
+local DECORATION = { { 2, 1 }, { 2, 1 }, { 2, 1 }, { 2, 1 }, { 2, 1 } }
+
 -- { จำนวนสูงสุด, level สูงสุด } เมื่อ Nexus อยู่ที่ level       1         2         3         4         5
 local LIMITS: { [string]: { { number } } } = {
 	Nexus = { { 1, 5 }, { 1, 5 }, { 1, 5 }, { 1, 5 }, { 1, 5 } },
@@ -23,6 +25,13 @@ local LIMITS: { [string]: { { number } } } = {
 	MageTower = { { 0, 0 }, { 0, 0 }, { 1, 2 }, { 2, 3 }, { 3, 5 } },
 	StormSpire = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 3 }, { 2, 5 } },
 	EagleArtillery = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 5 } },
+
+	ChristmasGlobe = DECORATION,
+	NewYearClock = DECORATION,
+	LunarDragon = DECORATION,
+	SongkranElephant = DECORATION,
+	HalloweenPumpkin = DECORATION,
+	KrathongPond = DECORATION,
 }
 
 -- Nexus level ต่ำสุดที่มีตึกชนิดนี้ได้ count หลัง และไปถึง level นี้ได้; nil = ไม่มีทางได้

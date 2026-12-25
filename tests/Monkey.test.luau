@@ -35,7 +35,7 @@ local function forgery(int, one): (string, any)
 	local spot = { Gridx = int(0, 60), Gridz = int(0, 60) }
 	local messages = {
 		C2S_CLIENT_READY = {},
-		C2S_PLAYER_REQUEST_PLACE = { Gridx = spot.Gridx, Gridz = spot.Gridz, BuildingEnum = int(0, 25) },
+		C2S_PLAYER_REQUEST_PLACE = { Gridx = spot.Gridx, Gridz = spot.Gridz, BuildingEnum = int(0, 60) },
 		C2S_UPDATE_BUILDING_POSITION = {
 			BuildingId = `n{int(1, 12)}`,
 			Gridx = spot.Gridx,
@@ -237,7 +237,7 @@ local function play(seed: number)
 		end,
 		function(me)
 			if isHome(me) then
-				local kind = GameEnum:GetBuildingTypeById(int(1, 21))
+				local kind = GameEnum:GetBuildingTypeById(int(1, GameEnum.BUILDINGS))
 				local x, z = int(0, 47), int(0, 47)
 				note(`P{me.id} places {kind} at {x},{z}`)
 				me:place(kind, x, z)

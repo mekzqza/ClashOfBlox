@@ -31,10 +31,11 @@ local CONFIG = {
 }
 
 local function levelText(building: { BuildingEnum: number, BuildingLevel: number }): string
-	if BuildingConfig:GetCategoryByEnum(building.BuildingEnum) == "Obstacle" then
-		return "" -- ต้นไม้กับหินไม่มี level
+	if building.BuildingLevel == 0 then
+		return "Under construction"
 	end
-	return if building.BuildingLevel == 0 then "Under construction" else `Level: {building.BuildingLevel}`
+	local hasLevels = BuildingConfig:GetBuildingDataByEnum(building.BuildingEnum, 2) ~= nil
+	return if hasLevels then `Level: {building.BuildingLevel}` else "" -- ต้นไม้ หิน ของตกแต่ง
 end
 
 local BuildingVisualize = {}

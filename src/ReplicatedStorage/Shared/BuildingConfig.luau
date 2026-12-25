@@ -14,9 +14,10 @@ local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 ]]
 
 local BuildingConfig = {}
--- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Trap, Obstacle)
+-- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Trap, Obstacle, Decoration)
 -- Trap = ป้อมที่คนบุกมองไม่เห็น ยิงได้ครั้งเดียวต่อการบุก
-export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle"
+-- Obstacle (งอกเอง) กับ Decoration (ซื้อมาแต่งฐาน) ไม่ได้อยู่ในฐานที่คนบุกเจอ
+export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle" | "Decoration"
 export type ResourceType = "Crystals" | "Aethers"
 export type Dimensions = { Width: number, Length: number }
 
@@ -454,6 +455,24 @@ for kind, resourceType in GROWS_FOR do
 	end
 end
 
+local DECORATIONS: { [string]: string } = {
+	ChristmasGlobe = "A snow globe for Christmas.",
+	NewYearClock = "Counts down to the new year.",
+	LunarDragon = "Brings luck in the Lunar New Year.",
+	SongkranElephant = "Ready for the water fights of Songkran.",
+	HalloweenPumpkin = "It watches you at Halloween.",
+	KrathongPond = "Little lights on the water for Loy Krathong.",
+}
+for name, description in DECORATIONS do
+	Buildings[name] = {
+		Category = "Decoration",
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		Width = 2,
+		Length = 2,
+		[1] = { UpgradeCost = 500, UpgradeTime = 0, MaxHp = 100, Description = description .. " Only for looking at." },
+	}
+end
+
 local MAX_LEVEL = 5
 local GROWTH: { [string]: number } = {
 	UpgradeCost = 2.5,
@@ -466,7 +485,7 @@ local GROWTH: { [string]: number } = {
 }
 
 for _, building: any in Buildings do
-	if building.Category ~= "Obstacle" then
+	if building.Category ~= "Obstacle" and building.Category ~= "Decoration" then
 		local growth = table.clone(GROWTH)
 		for key, factor in building.Growth or {} do
 			growth[key] = factor

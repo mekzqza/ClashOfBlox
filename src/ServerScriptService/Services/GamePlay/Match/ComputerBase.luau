@@ -114,7 +114,7 @@ return function(nexusLevel: number): ComputerBase
 		local data: any = BuildingConfig:GetBuildingData(buildingType, 1)
 		local isStorage = data.Capacity and not data.ProductionRate
 		local group = if category == "Trap" then traps elseif category == "Defence" or isStorage then core else others
-		if buildingType ~= "Nexus" and category ~= "Wall" then
+		if buildingType ~= "Nexus" and category ~= "Wall" and category ~= "Decoration" then
 			for _ = 1, TownHallConfig.MaxCount(buildingType, nexusLevel) do
 				table.insert(group, math.random(#group + 1), buildingType) -- แทรกแบบสุ่ม = สับลำดับไปในตัว
 			end

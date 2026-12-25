@@ -408,9 +408,9 @@ local function findBuilding(buildings: { BuildingState }, id: string): BuildingS
 	return nil
 end
 
--- ต้นไม้ หิน กำแพง กับดัก: ไม่มีใครเดินไปหา (ยกเว้นตัวที่ชอบ) และไม่นับเป็นคะแนน
+-- ที่เหลือ (กำแพง กับดัก ต้นไม้): ไม่มีใครเดินไปหา ยกเว้นตัวที่ชอบ และไม่นับเป็นคะแนน
 local function isTarget(building: BuildingState): boolean
-	return building.Category ~= "Obstacle" and building.Category ~= "Wall" and building.Category ~= "Trap"
+	return building.Category == "Army" or building.Category == "Resources" or building.Category == "Defence"
 end
 
 -- หมวดที่ชอบก่อน แล้วค่อยใกล้สุด
