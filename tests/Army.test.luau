@@ -271,7 +271,7 @@ test("the buttons on the Hero Camp and the Summon Altar open the army window", f
 	me:clickBuilding("altar")
 	me:press("Train", "BuildingPanel")
 	eq(me:window().Name, "Your Army")
-	ok(me:sees("Army space: 5/42"))
+	ok(me:sees("Army space: 5/77"))
 	world:check()
 end)
 
