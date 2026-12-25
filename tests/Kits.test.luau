@@ -402,7 +402,7 @@ test("skills: the camp and the Commander's level are the limits", function()
 		world:step(0.5)
 	end
 	act("Carry", "FirstAid")
-	ok(me:sees("Take off another skill first"))
+	ok(me:sees("Unequip another skill first"))
 	eq(me:data().Skills.FirstAid.IsOn, nil)
 	me:give("TroopLevels", { Commander = { Level = 3, DoneAt = 0 } })
 	act("Carry", "FirstAid")
@@ -434,6 +434,51 @@ test("skills: the camp and the Commander's level are the limits", function()
 end)
 
 -- ── raid จริงทั้งสองฝั่ง ──────────────────────────────────────────
+test("upgrading and equipping skills with the buttons", function()
+	local me, world = player(3, {
+		Aethers = 5000,
+		TroopLevels = { Commander = { Level = 3, DoneAt = 0 } },
+		Skills = { Meteor = { Level = 1, IsOn = true }, FirstAid = { Level = 5 }, WarDrums = { Level = 3 } },
+	})
+	local function press(row: string, button: string)
+		me:pressRow(row, button)
+		world:step(0.5)
+	end
+	me:press("Army", "Menu")
+	me:press("Troops", "Your Army")
+	press("Commander", "Skills")
+
+	me:press("Meteor")
+	ok(me:sees("Upgrade 750 Aethers"))
+	press("Meteor, level 1", "Upgrade")
+	eq(me:data().Skills.Meteor.Level, 2)
+	eq(me:data().Skills.Meteor.IsOn, true, "still in the hand")
+	eq(me:data().Aethers, 4250)
+	press("Meteor, level 2", "Unequip")
+	eq(me:data().Skills.Meteor.IsOn, nil)
+	press("Meteor, level 2", "Equip")
+	eq(me:data().Skills.Meteor.IsOn, true)
+
+	me:press("FirstAid")
+	ok(me:sees("First Aid, level 5 (highest)"))
+	eq(me:sees("Upgrade"), nil, "nothing left to buy")
+	press("First Aid", "Equip")
+	eq(me:data().Skills.FirstAid.IsOn, true)
+	me:press("WarDrums")
+	press("War Drums", "Equip")
+	ok(me:sees("Unequip another skill first"))
+	press("War Drums", "Upgrade")
+	ok(me:sees("You need Hero Camp level 4 first"))
+	eq(me:data().Skills.WarDrums.Level, 3)
+
+	me:press("Back")
+	press("Knight", "Skills")
+	press("Call To Arms, level 1", "Upgrade")
+	eq(me:data().Skills.CallToArms.Level, 2, "hero skills go up the same way")
+	ok(me:sees("Call To Arms, level 2", `5 > {SkillConfig.LevelData("CallToArms", 3).Count} called`))
+	world:check()
+end)
+
 test("the Commander walks at home from camp level 3, and never guards a computer's base", function()
 	local me, world = player(2)
 	local heroes = me:controller("HomeHeroController")._heroes

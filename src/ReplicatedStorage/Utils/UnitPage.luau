@@ -97,23 +97,24 @@ local function skillRow(save: any, name: string): Ui.Row
 		Next = numbers(name, level + 1),
 		DoneAt = 0,
 		Resource = Army.RESOURCE,
-		OnUpgrade = function() end,
+		Needs = missing(save, GameEnum:GetUnitTypeIdByName(SkillConfig.CasterOf(name) :: string), level + 1),
+		OnUpgrade = askSkill("Upgrade", name),
 		OnFinishNow = function() end, -- สกิลเสร็จทันที ไม่มีอะไรให้เร่ง
 	})
-	row.Buttons = nil
 	if level == 0 then
 		row.Title = `{SkillConfig.Display(name)}, not found yet`
+		row.Buttons = nil
 	elseif skill.Rarity then
 		local isOn = owned[name].IsOn
 		local free = SkillConfig.Slots(levelOf(save, COMMANDER)) - SkillConfig.CountOn(owned)
-		row.Buttons = {
-			{
-				Text = if isOn then "Unequip" else "Equip",
-				Color = if isOn then Ui.COLORS.Red else Ui.COLORS.Blue,
-				WhyNot = if isOn or free > 0 then nil else "Unequip another skill first",
-				OnClick = askSkill("Carry", name),
-			},
-		}
+		local buttons: { Ui.Button } = row.Buttons or {} -- ไม่มี = level สูงสุดแล้ว
+		table.insert(buttons, 1, {
+			Text = if isOn then "Unequip" else "Equip",
+			Color = if isOn then Ui.COLORS.Red else Ui.COLORS.Blue,
+			WhyNot = if isOn or free > 0 then nil else "Unequip another skill first",
+			OnClick = askSkill("Carry", name),
+		})
+		row.Buttons = buttons
 	end
 	return row
 end

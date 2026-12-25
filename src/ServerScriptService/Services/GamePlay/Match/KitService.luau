@@ -140,7 +140,7 @@ function KitService:Carry(player: Player, name: string)
 	if not skill or SkillConfig.CasterOf(name) ~= "Commander" then
 		return -- สกิลของฮีโร่ติดตัวมันเสมอ
 	elseif not skill.IsOn and self:_freeSlots(player) <= 0 then
-		self:_refuse(player, "Take off another skill first")
+		self:_refuse(player, "Unequip another skill first")
 		return
 	end
 	self:_putSkill(player, name, skill.Level, not skill.IsOn)

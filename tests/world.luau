@@ -1395,7 +1395,7 @@ function Client:pressRow(rowText: string, button: string?)
 			return
 		end
 		for _, element in row:GetChildren() do
-			local isCard = element:FindFirstChild("Strip", true) ~= nil
+			local isCard = element:IsA("GuiButton") and element:FindFirstChild("Strip", true) ~= nil
 			if isCard and element.Visible and read(element):find(rowText, 1, true) then
 				found = if button then nil else element
 				for _, inside in element:FindFirstChild("Face"):GetChildren() do
