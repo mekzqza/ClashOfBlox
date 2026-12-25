@@ -461,6 +461,9 @@ local function itemSlots(save: any, unitEnum: number): { Ui.Slot }
 	local unitType = GameEnum:GetUnitTypeById(unitEnum)
 	local worn = ItemConfig.WornBy(save.Items or {}, unitType)
 	local slots: { Ui.Slot } = {}
+	if missing(save, unitEnum, 1) then
+		return slots
+	end
 	for _, slot in ItemConfig.Slots(unitType) do
 		table.insert(slots, {
 			Name = `{unitType} {slot}`,
@@ -563,6 +566,7 @@ end
 -- การ์ดของฮีโร่ในหน้ากองทัพ: แตะแล้วเปิดหน้าของมัน; ยังไม่พร้อม = เปิดตรงที่บอกว่าต้องทำอะไร
 function UnitPage.HeroCard(save: any, unitEnum: number): Ui.Card
 	local card = bigCard(save, unitEnum)
+	card.Slots = itemSlots(save, unitEnum)
 	card.OnClick = function()
 		local isReady = restOf(save, unitEnum) == 0 and not missing(save, unitEnum, 1)
 		UnitPage.Open(unitEnum, if isReady then nil else TAB.INFO)

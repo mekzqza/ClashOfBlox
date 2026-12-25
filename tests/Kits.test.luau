@@ -423,6 +423,52 @@ test("the Commander's items: compare the numbers, equip, swap and take off", fun
 	world:check()
 end)
 
+test("a hero's items: the slots on the card open them, and only a weapon and an armor fit", function()
+	local me, world = player(4, {
+		Items = {
+			IronSword = { Level = 1, On = "Knight" },
+			FireStaff = { Level = 1 },
+			IronShield = { Level = 2, On = "Commander" },
+			LeatherBoots = { Level = 1 },
+		},
+	})
+	me:press("Army", "Menu")
+	me:press("My army", "Your Army")
+	eq(me:read(me.gui:FindFirstChild("Knight Weapon", true)), "IronSword")
+	eq(me:read(me.gui:FindFirstChild("CrystalWarden Weapon", true)), "+")
+	eq(me.gui:FindFirstChild("Knight Boots", true), nil)
+
+	me:press("Knight Weapon")
+	ok(me:sees("Iron Sword, level 1 Weapon. Your Knight uses it."))
+	ok(me:sees("Damage 66 Damage"), "60, and 10% from the sword")
+	eq(me.gui:FindFirstChild("LeatherBoots", true), nil, "no boots for a hero")
+	me:press("Back")
+	me:press("CrystalWarden Weapon")
+	ok(me:sees("Fire Staff, level 1"), "the first one that nobody uses")
+	me:press("Equip")
+	world:step(0.5)
+	eq(me:data().Items.FireStaff.On, "CrystalWarden")
+	me:press("CrystalWarden Armor")
+	ok(me:sees("Iron Shield, level 2 Armor. Your Commander uses it."))
+	me:press("Equip")
+	world:step(0.5)
+	eq(me:data().Items.IronShield.On, "CrystalWarden")
+	me:press("Back")
+	eq(me:read(me.gui:FindFirstChild("CrystalWarden Armor", true)), "IronShield")
+	eq(me:read(me.gui:FindFirstChild("Commander Armor", true)), "+")
+
+	me:give("PlayerBuildings", { n1 = { 18, 24, 7, 2, 0, 0 } })
+	eq(me.gui:FindFirstChild("Commander Armor", true).Visible, false, "locked again: nothing to fill")
+	me:press("Big Commander")
+	me:press("Items", "Your Army")
+	me:press("IronShield")
+	me:press("Equip")
+	ok(me:sees("You need Hero Camp level 3 first"))
+	world:step(0.5)
+	eq(me:data().Items.IronShield.On, "CrystalWarden")
+	world:check()
+end)
+
 test("the slots on the Commander's card: what goes on the raid, what is empty, what comes later", function()
 	local me, world = player(3, {
 		TroopLevels = { Commander = { Level = 3, DoneAt = 0 } },
