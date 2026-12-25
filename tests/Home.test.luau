@@ -74,8 +74,10 @@ test("new player gets the starting base, money, and some trees to clear", functi
 
 	me:give("Experience", 48)
 	me:clickBuilding(ids[1])
+	eq(me:sees("Clear it for XP"), nil, "only the buttons, until you ask for more")
+	me:press("Info", "BuildingPanel")
 	ok(me:sees("Clear it for XP"))
-	me:pressRow("Clear it for XP", "Clear")
+	me:press("Clear", "BuildingPanel")
 	world:step(1)
 	eq(#obstacles(me), #ids - 1)
 	eq(me:sees("Clear it for XP"), nil, "the panel closes")
@@ -109,7 +111,7 @@ test("the name label follows the selected building: built, upgraded, cleared", f
 
 	me:clickBuilding("tree")
 	eq(me:read(me.gui.BuildingLabel), "Tree", "a tree has no level")
-	me:pressRow("Clear it for XP", "Clear")
+	me:press("Clear", "BuildingPanel")
 	world:step(1)
 	eq(me.gui:FindFirstChild("BuildingLabel"), nil)
 	world:check()
@@ -243,6 +245,7 @@ test("Reward Chest: ten Gems a day, a part of a Gem is not lost, and raiders get
 	chest(quarter)
 	local loot = me:watch("loot")
 	me:clickBuilding("chest")
+	me:press("Info", "BuildingPanel")
 	ok(me:sees("Makes 10 Gems a day"))
 	world:step(1)
 	eq(me:data().Gems, 7)
@@ -269,7 +272,14 @@ test("upgrade a mine from the panel, then finish the next one with gems", functi
 	local me, world = World.solo(RICH)
 	me:clickBuilding("n4")
 	ok(me:sees("Crystal Mine, level 1"))
+	eq(me:sees("1 > 2 per second"), nil)
+	me:press("Info", "BuildingPanel")
 	ok(me:sees("1 > 2 per second"))
+	me:clickBuilding("n1")
+	ok(me:sees("army space"), "the card stays open for the next building")
+	me:clickBuilding("n4")
+	me:press("Info", "BuildingPanel")
+	eq(me:sees("1 > 2 per second"), nil)
 	me:pressRow("Crystal Mine, level 1", "Upgrade 380 Aethers 40s")
 	world:step(1)
 	eq(me:data().Aethers, 620)
@@ -363,12 +373,13 @@ test("walls: upgrade one, or all of the same level as far as the money goes", fu
 	local me = world:server():join({ UserId = 7, Name = "Me" })
 	world:step(1)
 	me:clickBuilding("w1")
-	eq(me:read(me:pressRow("Wall, level 1", "Upgrade")), "Upgrade 30 Crystals", "no build time")
+	ok(me:sees("Upgrade 3 90 Crystals"), "105 Crystals pay for three of the five")
+	eq(me:read(me:pressRow("Wall, level 1", "Upgrade")), "Upgrade 30 Crystals Upgrade", "no build time")
 	world:step(1)
 	eq(me:data().PlayerBuildings.w1[4], 2)
 	eq(me:data().Crystals, 75)
 	me:clickBuilding("w2")
-	me:pressRow("Wall, level 1", "Upgrade all")
+	me:pressRow("Wall, level 1", "Upgrade 2")
 	world:step(1)
 	local levels = {}
 	for id, record in me:data().PlayerBuildings do
@@ -381,9 +392,23 @@ test("walls: upgrade one, or all of the same level as far as the money goes", fu
 	eq(levels[3], nil)
 	eq(me:data().Crystals, 15)
 	eq(me:sees("Not enough"), nil)
-	me:forge("C2S_BUILDING_ACTION", { BuildingId = "n4", Action = "UpgradeAll" })
+
+	-- รายชื่อปลอม: กติกาเดิมทุกหลัง และจบที่หลังแรกที่ไม่ได้
+	me:give("Crystals", 45)
+	local walls = {}
+	for id, record in me:data().PlayerBuildings do
+		if record[3] == 17 and record[4] == 1 then
+			table.insert(walls, id)
+		end
+	end
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = walls[1], Action = "Upgrade", Others = { "nothing", walls[2] } })
 	world:step(1)
-	eq(me:data().PlayerBuildings.n4[5], 0, "only for things that finish at once")
+	eq(me:data().PlayerBuildings[walls[1]][4], 2)
+	eq(me:data().PlayerBuildings[walls[2]][4], 1)
+	eq(me:data().Crystals, 15)
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = walls[2], Action = "Upgrade", Others = { "w1", "w9" } })
+	world:step(1)
+	eq(me:data().Crystals, 15)
 	inSync(me)
 end)
 
@@ -431,10 +456,12 @@ test("walls: a whole row moves at once, or not at all", function()
 	end
 
 	me:clickBuilding("apart")
-	eq(me:sees("Move row"), nil, "it stands alone")
+	eq(me:sees("Select row"), nil, "it stands alone")
 	me:clickBuilding("w3")
-	me:pressRow("Wall, level 1", "Move row")
+	me:pressRow("Wall, level 1", "Select row")
 	ok(me:sees("Hold the row"))
+	world:step(0.1)
+	ok(me:sees("Row of 5 walls", "Turn", "Upgrade 5 150 Crystals"))
 	eq(frames(), 5, "the longer of the two rows through this wall")
 
 	me:clickBuilding("w5")
@@ -467,11 +494,8 @@ test("walls: a whole row moves at once, or not at all", function()
 	me:forge("C2S_BUILDING_ACTION", { BuildingId = "w4", Action = "Upgrade" })
 	world:step(1)
 	eq(controller._session, nil)
-	eq(frames(), 0)
+	eq(frames(), 5, "the new model has its frame too")
 	eq(row(), "7,40 8,40 9,40 10,40 11,40")
-
-	me:clickBuilding("w1")
-	me:pressRow("Wall, level 1", "Move row")
 	me:clickBuilding("short")
 	eq(frames(), 0, "another building: the row is let go")
 	me:move("w1", 7, 30)
@@ -481,6 +505,162 @@ test("walls: a whole row moves at once, or not at all", function()
 	forgeMove(me, "nothing", 30, 30, { "w1" })
 	world:step(1)
 	eq(row(), "7,30 8,40 9,40 10,40 11,40")
+end)
+
+-- เซฟที่มีกำแพงแถวนอน w1 ถึง w5 ที่ 6..10, 40
+local function wallRow(more: any?): (any, any)
+	local base = { n2 = NEXUS_5.n2, mine = { 20, 5, 10, 1, 0, 0 } }
+	for index = 1, 5 do
+		base[`w{index}`] = { 5 + index, 40, 17, 1, 0, 0 }
+	end
+	for id, record in more or {} do
+		base[id] = record
+	end
+	local world = World.new()
+	world:save(7, { Crystals = 1000, PlayerBuildings = base })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	return me, world
+end
+local function wallsAt(me): string
+	local places = {}
+	for index = 1, 5 do
+		local record = me:data().PlayerBuildings[`w{index}`]
+		table.insert(places, `{record[1]},{record[2]}`)
+	end
+	return table.concat(places, " ")
+end
+
+test("walls: a selected row turns around the wall you tapped, and is upgraded at once", function()
+	local me, world = wallRow({ tree = { 30, 40, 4, 1, 0, 0 }, blocked = { 7, 44, 17, 1, 0, 0 } })
+	local controller = me:controller("BuildingController")
+	local function arrows(): string
+		local at = me:controller("GridController")
+			:GetFootPrintStart(controller._moveIndicator:GetPivot().Position, 0, 0)
+		return `{controller._moveIndicator.Parent.Name} {at}`
+	end
+	me:clickBuilding("w2")
+	eq(arrows(), "w2 7", "the arrows stand around the wall you tapped")
+	me:pressRow("Wall, level 1", "Select row")
+	eq(arrows(), "w2 8", "and around the middle of the row")
+	world:step(0.1)
+
+	me:press("Turn", "BuildingPanel")
+	world:step(1)
+	eq(wallsAt(me), "7,39 7,40 7,41 7,42 7,43")
+	ok(me:sees("Row of 5 walls"), "still selected")
+	eq(arrows(), "w2 7")
+	inSync(me)
+	me:press("Turn", "BuildingPanel")
+	world:step(1)
+	eq(wallsAt(me), "8,40 7,40 6,40 5,40 4,40", "a second turn: the same line, the other way round")
+	inSync(me)
+
+	-- ไม่มีที่ให้หมุน: ไม่ส่งอะไรไป
+	me:move("w2", 7, 46)
+	world:step(1)
+	eq(wallsAt(me), "8,46 7,46 6,46 5,46 4,46")
+	local sent = me:record("C2S_UPDATE_BUILDING_POSITION")
+	me:press("Turn", "BuildingPanel")
+	ok(me:sees("There is no room to turn it here"), "the wall at 7,44 is in the way, and so is the edge")
+	eq(#sent, 0)
+	eq(controller._session, nil)
+
+	me:press("Upgrade 5", "BuildingPanel")
+	world:step(1)
+	eq(me:data().Crystals, 850)
+	eq(me:data().PlayerBuildings.w5[4], 2)
+	eq(me:data().PlayerBuildings.blocked[4], 1, "only the row")
+	ok(me:sees("Row of 5 walls", "Upgrade 5"), "ready for the next level")
+	eq(arrows(), "w2 6", "with new arrows")
+	inSync(me)
+
+	-- ข้อความปลอม: หมุนได้เฉพาะกำแพง
+	me:forge("C2S_UPDATE_BUILDING_POSITION", {
+		BuildingId = "w2",
+		Gridx = 20,
+		Gridz = 30,
+		Others = { "mine" },
+		IsTurned = true,
+	})
+	world:step(1)
+	ok(me:sees("You can't move it there"))
+	eq(me:data().PlayerBuildings.mine[1], 20)
+	eq(me:data().PlayerBuildings.w2[2], 46)
+	inSync(me)
+end)
+
+test("walls: tap the grass and the new row goes there, as far as the money goes", function()
+	local me, world = wallRow({ mine = nil, tower = { 30, 20, 3, 1, 0, 0 } })
+	local controller = me:controller("BuildingController")
+	local function newWalls(): string
+		world:step(0.1) -- ปุ่มและแถบวาดใหม่ท้ายเฟรม
+		local cells = {}
+		for _, part in controller._session.Parts do
+			table.insert(cells, `{controller._session.Gridx + part.X},{controller._session.Gridz + part.Z}`)
+		end
+		return table.concat(cells, " ")
+	end
+	local function wallCount(): number
+		local total = 0
+		for _, record in me:data().PlayerBuildings do
+			total += if record[3] == 17 then 1 else 0
+		end
+		return total
+	end
+	me:give("Crystals", 75)
+	me:press("BuildingShop")
+	me:press("Defence", "Shop")
+	me:press("Wall", "Shop")
+	controller:_moveTo(10, 20)
+	eq(newWalls(), "10,20")
+	ok(me:sees("New wall", "Tap the grass where the row should end.", "10 Crystals"))
+	me:tap(13, 21)
+	eq(newWalls(), "10,20 11,20 12,20 13,20", "straight, along the longer way")
+	ok(me:sees("4 new walls", "40 Crystals"))
+	me:tap(9, 17)
+	eq(newWalls(), "10,20 10,19 10,18 10,17")
+	me:tap(10, 40)
+	eq(newWalls(), "10,20 10,21 10,22 10,23 10,24 10,25 10,26", "75 Crystals pay for seven")
+	ok(me:sees("You can build 7 more now"))
+	me:tap(10, 20)
+	eq(newWalls(), "10,20")
+
+	-- ลากทั้งแถวไปทับของอื่น: วางไม่ได้
+	me:tap(12, 20)
+	controller:_moveTo(29, 20)
+	eq(newWalls(), "29,20 30,20 31,20")
+	eq(controller._session.CanPlace, false)
+	me:press("ConfirmBnt")
+	ok(me:sees("You can't build there"))
+	eq(wallCount(), 5)
+	controller:_moveTo(10, 20)
+	me:press("ConfirmBnt")
+	world:step(1)
+	eq(wallCount(), 8)
+	eq(me:data().Crystals, 45)
+	eq(newWalls(), "13,20", "and the next one is ready where the row ended")
+	me:tap(16, 20)
+	me:press("CancelBnt")
+	world:step(0.1)
+	eq(controller._session, nil)
+	eq(me:sees("new walls"), nil)
+	eq(#me:controller("BuildingController")._BuildingFolder:GetChildren(), count(me:data().PlayerBuildings))
+	inSync(me)
+
+	-- ข้อความปลอม: เฉียงไม่ได้ และจบที่ชิ้นแรกที่วางไม่ได้
+	local function forge(x: number, z: number, toX: number, toZ: number)
+		me:forge("C2S_PLAYER_REQUEST_PLACE", { Gridx = x, Gridz = z, BuildingEnum = 17, ToX = toX, ToZ = toZ })
+		world:step(1)
+	end
+	forge(20, 20, 24, 24)
+	eq(wallCount(), 8)
+	forge(28, 20, 65535, 20)
+	eq(wallCount(), 10, "two, then the tower")
+	forge(2, 1, 2, 0)
+	eq(wallCount(), 12)
+	eq(me:data().Crystals, 5)
+	inSync(me)
 end)
 
 test("a second hut brings a third builder", function()
@@ -753,6 +933,7 @@ test("a decoration: bought at once without a builder, can be moved, and raiders 
 	eq(me:data().Crystals, 500)
 	eq(me:data().PlayerBuildings[dragon][4], 1, "ready at once")
 	me:clickBuilding(dragon)
+	me:press("Info", "BuildingPanel")
 	ok(me:sees("Brings luck in the Lunar New Year"))
 	eq(me:sees("highest level"), nil, "it has no levels")
 	eq(me:sees("Level: 1"), nil)

@@ -1394,6 +1394,11 @@ function Client:pressRow(rowText: string, button: string?)
 		if found or not row.Name:match("^Row%d") or not read(row):find(rowText, 1, true) then
 			return
 		end
+		local exact = if button then row:FindFirstChild(button) else nil
+		if exact and exact:IsA("GuiButton") and exact.Visible then
+			found = exact -- "Upgrade" ไม่ใช่ "Upgrade 5"
+			return
+		end
 		for _, element in row:GetChildren() do
 			local isCard = element:IsA("GuiButton") and element:FindFirstChild("Strip", true) ~= nil
 			if isCard and element.Visible and read(element):find(rowText, 1, true) then

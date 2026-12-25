@@ -35,18 +35,27 @@ end
 -- ข้อความที่ผ่าน Zap ได้ แต่เนื้อหามั่ว; items, skills = ชื่อที่มีจริงทั้งหมด บวก "junk"
 local function forgery(int, one, items, skills): (string, any)
 	local spot = { Gridx = int(0, 60), Gridz = int(0, 60) }
+	local ids = one({ {}, { `n{int(1, 12)}` }, { `n{int(1, 12)}`, `n{int(1, 12)}`, "junk" } })
 	local messages = {
 		C2S_CLIENT_READY = {},
-		C2S_PLAYER_REQUEST_PLACE = { Gridx = spot.Gridx, Gridz = spot.Gridz, BuildingEnum = int(0, 60) },
+		C2S_PLAYER_REQUEST_PLACE = {
+			Gridx = spot.Gridx,
+			Gridz = spot.Gridz,
+			BuildingEnum = one({ 17, int(0, 60) }),
+			ToX = one({ spot.Gridx, int(0, 60) }),
+			ToZ = one({ spot.Gridz, int(0, 60) }),
+		},
 		C2S_UPDATE_BUILDING_POSITION = {
 			BuildingId = `n{int(1, 12)}`,
 			Gridx = spot.Gridx,
 			Gridz = spot.Gridz,
-			Others = one({ {}, { `n{int(1, 12)}` }, { `n{int(1, 12)}`, `n{int(1, 12)}`, "junk" } }),
+			Others = ids,
+			IsTurned = int(1, 2) == 1,
 		},
 		C2S_BUILDING_ACTION = {
 			BuildingId = `n{int(1, 12)}`,
-			Action = one({ "Upgrade", "UpgradeAll", "FinishNow", "Clear" }),
+			Action = one({ "Upgrade", "FinishNow", "Clear" }),
+			Others = ids,
 		},
 		C2S_PLAYER_CLICK_COLLECTOR = {
 			CollectorType = one({ "CrystalCollector", "AetherCollector", "GemCollector", "Nothing" }),

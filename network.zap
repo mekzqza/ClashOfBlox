@@ -20,6 +20,9 @@ event C2S_PLAYER_REQUEST_PLACE = {
         Gridx: u16,
         Gridz: u16,
         BuildingEnum: u8,
+        -- กำแพงทั้งแถว: ช่องสุดท้ายของแถว
+        ToX: u16?,
+        ToZ: u16?,
     }
 }
 
@@ -32,6 +35,7 @@ event C2S_UPDATE_BUILDING_POSITION = {
         Gridx: u16,
         Gridz: u16,
         Others: string.utf8(..40)[..49]?,
+        IsTurned: boolean?,
     }
 }
 
@@ -41,7 +45,8 @@ event C2S_BUILDING_ACTION = {
     call: SingleAsync,
     data: struct {
         BuildingId: string.utf8,
-        Action: enum { Upgrade, UpgradeAll, FinishNow, Clear },
+        Action: enum { Upgrade, FinishNow, Clear },
+        Others: string.utf8(..40)[..124]?,
     }
 }
 

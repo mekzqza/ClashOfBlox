@@ -114,20 +114,42 @@ function BuildingService:_startWork(player: Player, buildingEnum: number, count:
 	return os.time() + data.UpgradeTime
 end
 
-function BuildingService:Place(player: Player, gridx: number, gridz: number, buildingEnum: number)
+-- คืน true ถ้าวางแล้ว
+function BuildingService:Place(player: Player, gridx: number, gridz: number, buildingEnum: number): boolean
 	self:FinishDue(player)
 	if not self:_canOccupy(player, gridx, gridz, buildingEnum) then
 		self:_tell(player, "You can't build there")
-		return
+		return false
 	end
 	local count = BaseStats.Count(self:_buildings(player), GameEnum:GetBuildingTypeById(buildingEnum))
 	local endTime = self:_startWork(player, buildingEnum, count + 1, 1)
 	if not endTime then
-		return
+		return false
 	end
 
 	local record = { gridx, gridz, buildingEnum, 0, endTime, 0 }
 	self:_add(player, BaseStats.Finish(record, os.time()) or record)
+	return true
+end
+
+-- กำแพงทั้งแถว: วางทีละชิ้นจากช่องแรกไปถึงช่องสุดท้าย ชิ้นไหนวางไม่ได้ก็จบที่ตรงนั้น
+function BuildingService:PlaceRow(
+	player: Player,
+	gridx: number,
+	gridz: number,
+	toX: number,
+	toZ: number,
+	buildingEnum: number
+)
+	local stepX, stepZ = math.sign(toX - gridx), math.sign(toZ - gridz)
+	if stepX ~= 0 and stepZ ~= 0 then
+		return -- ไม่ใช่เส้นตรง
+	end
+	for index = 0, math.abs(toX - gridx) + math.abs(toZ - gridz) do
+		if not self:Place(player, gridx + index * stepX, gridz + index * stepZ, buildingEnum) then
+			return
+		end
+	end
 end
 
 function BuildingService:_add(player: Player, record: BaseStats.Record)
@@ -137,16 +159,16 @@ function BuildingService:_add(player: Player, record: BaseStats.Record)
 	self:_save(player, `n{number}`, record)
 end
 
--- ระหว่างอัปเกรดตึกยังเป็น level เดิม แต่ป้อมไม่ยิงและเหมืองไม่ผลิต
-function BuildingService:Upgrade(player: Player, buildingId: string)
+-- ระหว่างอัปเกรดตึกยังเป็น level เดิม แต่ป้อมไม่ยิงและเหมืองไม่ผลิต; คืน true ถ้าเริ่มแล้ว
+function BuildingService:Upgrade(player: Player, buildingId: string): boolean
 	self:FinishDue(player)
 	local record: BaseStats.Record? = self:_buildings(player)[buildingId]
 	if not record or record[FIELD.EndTime] ~= 0 then
-		return
+		return false
 	end
 	local endTime = self:_startWork(player, record[FIELD.BuildingEnum], 1, record[FIELD.BuildingLevel] + 1)
 	if not endTime then
-		return
+		return false
 	end
 
 	local mine = BaseStats.Mine(record, os.time())
@@ -156,30 +178,7 @@ function BuildingService:Upgrade(player: Player, buildingId: string)
 	local upgrading: BaseStats.Record = table.clone(self:_buildings(player)[buildingId] :: any)
 	upgrading[FIELD.EndTime] = endTime
 	self:_save(player, buildingId, BaseStats.Finish(upgrading, os.time()) or upgrading)
-end
-
--- ตึกที่เสร็จทันที (กำแพง): อัปเกรดทุกหลังที่ level เท่ากับหลังนี้ เท่าที่เงินพอ
-function BuildingService:UpgradeAll(player: Player, buildingId: string)
-	local record: BaseStats.Record? = self:_buildings(player)[buildingId]
-	if not record then
-		return
-	end
-	local buildingEnum, level = record[FIELD.BuildingEnum], record[FIELD.BuildingLevel]
-	local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1)
-	local cost = BuildingConfig:GetUpgradeCost(buildingEnum, level + 1)
-	if not data or not cost or data.UpgradeTime > 0 then
-		return
-	end
-	local affordable = (self._PlayerDataService:Get(player, cost.Resource) :: number) // cost.Amount
-	for id, other in table.clone(self:_buildings(player)) :: { [string]: BaseStats.Record } do
-		if affordable <= 0 then
-			break
-		end
-		if other[FIELD.BuildingEnum] == buildingEnum and other[FIELD.BuildingLevel] == level then
-			affordable -= 1
-			self:Upgrade(player, id)
-		end
-	end
+	return true
 end
 
 function BuildingService:FinishNow(player: Player, buildingId: string)
@@ -250,8 +249,15 @@ function BuildingService:GrowObstacles(player: Player)
 	end
 end
 
--- others: ตึกอื่นที่ขยับไปเท่ากันพร้อมกัน (กำแพงทั้งแถว) ไปได้ทุกหลังหรือไม่ไปเลย
-function BuildingService:Move(player: Player, buildingId: string, gridx: number, gridz: number, others: { string }?)
+-- others: ตึกอื่นที่ไปด้วยกัน (กำแพงทั้งแถว) ไปได้ทุกหลังหรือไม่ไปเลย; isTurned = ทั้งแถวหมุน 90 องศารอบหลังแรก
+function BuildingService:Move(
+	player: Player,
+	buildingId: string,
+	gridx: number,
+	gridz: number,
+	others: { string }?,
+	isTurned: boolean?
+)
 	local buildings = self:_buildings(player)
 	local record = buildings[buildingId]
 	if not record then
@@ -264,23 +270,28 @@ function BuildingService:Move(player: Player, buildingId: string, gridx: number,
 		end
 	end
 
-	local stepX, stepZ = gridx - record[FIELD.Gridx], gridz - record[FIELD.Gridz]
 	local canMove = true
+	local moved: { [string]: BaseStats.Record } = {}
 	for id in moving do
-		local old = buildings[id]
-		local x, z = old[FIELD.Gridx] + stepX, old[FIELD.Gridz] + stepZ
-		canMove = canMove and not isObstacle(old) and self:_canOccupy(player, x, z, old[FIELD.BuildingEnum], moving)
+		local old: BaseStats.Record = buildings[id]
+		local x, z = old[FIELD.Gridx] - record[FIELD.Gridx], old[FIELD.Gridz] - record[FIELD.Gridz]
+		if isTurned then
+			x, z = -z, x
+			-- ตึกใหญ่กว่าหนึ่งช่องหมุนแล้วอาจทับพวกเดียวกันเอง
+			canMove = canMove and BuildingConfig:GetCategoryByEnum(old[FIELD.BuildingEnum]) == "Wall"
+		end
+		moved[id] = table.clone(old)
+		moved[id][FIELD.Gridx], moved[id][FIELD.Gridz] = gridx + x, gridz + z
+		canMove = canMove
+			and not isObstacle(old)
+			and self:_canOccupy(player, gridx + x, gridz + z, old[FIELD.BuildingEnum], moving)
 	end
 	if not canMove then
 		self:_tell(player, "You can't move it there")
-		stepX, stepZ = 0, 0
 	end
 	-- เซฟแม้ไม่ได้ย้าย: client ได้ตำแหน่งจริงกลับไป ตึกที่ลากไปแล้วจะเด้งกลับ
 	for id in moving do
-		local moved = table.clone(buildings[id])
-		moved[FIELD.Gridx] += stepX
-		moved[FIELD.Gridz] += stepZ
-		self:_save(player, id, moved)
+		self:_save(player, id, if canMove then moved[id] else table.clone(buildings[id]))
 	end
 end
 
@@ -318,18 +329,21 @@ function BuildingService:Start()
 	end
 
 	EventBus:On(Events.C2S_PLAYER_REQUEST_PLACE, function(data)
-		self:Place(data.Player, data.Gridx, data.Gridz, data.BuildingEnum)
+		local toX, toZ = data.ToX or data.Gridx, data.ToZ or data.Gridz
+		self:PlaceRow(data.Player, data.Gridx, data.Gridz, toX, toZ, data.BuildingEnum)
 	end)
 
 	EventBus:On(Events.C2S_UPDATE_BUILDING_POSITION, function(data)
-		self:Move(data.Player, data.BuildingId, data.Gridx, data.Gridz, data.Others)
+		self:Move(data.Player, data.BuildingId, data.Gridx, data.Gridz, data.Others, data.IsTurned)
 	end)
 
 	EventBus:On(Events.C2S_BUILDING_ACTION, function(data)
 		if data.Action == "Upgrade" then
-			self:Upgrade(data.Player, data.BuildingId)
-		elseif data.Action == "UpgradeAll" then
-			self:UpgradeAll(data.Player, data.BuildingId)
+			-- Others = กำแพงหลายชิ้นในครั้งเดียว จบที่ชิ้นแรกที่อัปไม่ได้: ผู้เล่นเห็นเหตุผลครั้งเดียว
+			local isDone = self:Upgrade(data.Player, data.BuildingId)
+			for _, id in (data.Others or {}) :: { string } do
+				isDone = isDone and self:Upgrade(data.Player, id)
+			end
 		elseif data.Action == "FinishNow" then
 			self:FinishNow(data.Player, data.BuildingId)
 		elseif data.Action == "Clear" then

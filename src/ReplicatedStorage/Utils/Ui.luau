@@ -31,6 +31,7 @@ local Sounds = require(ReplicatedStorage.Utils.Sounds)
 export type Amount = { Icon: string?, Text: string, Color: Color3? }
 export type Button = {
 	Text: string?,
+	Icon: string?, -- รูปใหญ่ ใช้ใน Ui.actionBar เท่านั้น
 	Amounts: { Amount }?, -- ราคากับเวลา อยู่ใต้ Text
 	Color: Color3?, -- ไม่ใส่ = เขียว
 	WhyNot: string?, -- ยังกดไม่ได้: ปุ่มเป็นสีเทา กดแล้วบอกเหตุผลนี้
@@ -1528,6 +1529,94 @@ function Ui.panel(name: string, width: number, getRow: () -> Row?): Frame
 		end
 	end)
 	return view.Frame
+end
+
+-- ปุ่มสี่เหลี่ยมใหญ่: ราคาอยู่มุมขวาบน รูปกับเวลาที่ต้องรออยู่กลาง คำอยู่ล่าง
+local TILE, TILE_GAP, TILE_ICON = Vector2.new(92, 88), 8, 42
+type TileView = { View: ButtonView, Wait: TextLabel, Icon: TextLabel }
+local function createTile(parent: Instance): TileView
+	local view = Ui.createButton(parent, { Size = UDim2.fromOffset(TILE.X, TILE.Y) })
+	local face = view.Button:FindFirstChild("Face") :: Frame
+	view.Label.AnchorPoint = Vector2.new(0, 1)
+	view.Label.Position = UDim2.new(0, 0, 1, -5)
+	view.Label.Size = UDim2.new(1, 0, 0, 16)
+	view.Line.Frame.AnchorPoint = Vector2.new(1, 0)
+	view.Line.Frame.Position = UDim2.new(1, -6, 0, 5)
+	return {
+		View = view,
+		Wait = Ui.label(face, { Name = "Wait", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left }, 1.5),
+		Icon = Ui.icon(face, "", TILE_ICON),
+	}
+end
+
+local function drawTile(tile: TileView, data: Button)
+	local view, amounts = tile.View, data.Amounts or {}
+	local text, wait = data.Text or "", if amounts[2] then amounts[2].Text else ""
+	view.Data = data
+	view.Button.Visible = true
+	view.Button.Name = text
+	Ui.paint(view.Button, if data.WhyNot then COLORS.Off else data.Color or COLORS.Body)
+	view.Label.Text = text
+	view.Label.TextSize = Ui.fittingSize(text, 16, TILE.X - 10)
+	Ui.drawLine(view.Line, { amounts[1] }, 14, COLORS.White)
+
+	local waitWidth = if amounts[2] then Ui.measure(wait, 14).X + 3 else 0
+	local left = (TILE.X - TILE_ICON - waitWidth) / 2
+	Ui.setIcon(tile.Icon, data.Icon or "")
+	tile.Icon.Position = UDim2.fromOffset(left, 21)
+	tile.Wait.Text = wait
+	tile.Wait.Position = UDim2.fromOffset(left + TILE_ICON + 1, 21)
+	tile.Wait.Size = UDim2.fromOffset(waitWidth, TILE_ICON)
+end
+
+-- แถบของสิ่งที่เลือกอยู่ ล่างกลางของจอ: ชื่อกับปุ่มสี่เหลี่ยมใหญ่ ส่วนอื่นของแถวเป็นการ์ดเหนือชื่อ
+-- (ไม่มีปุ่ม = การ์ดอยู่ใต้ชื่อ); getRow คืน nil = ซ่อน
+function Ui.actionBar(name: string, width: number, getRow: () -> Row?)
+	local canvas = Ui.screen(name, 6)
+	local frame = Ui.new("Frame", canvas, {
+		Name = "Row1",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		BackgroundTransparency = 1,
+	})
+	local title = Ui.label(frame, { Name = "Title", Size = UDim2.new(1, 0, 0, 24), TextSize = 24 }, 2.5)
+	local card = createRow(frame, 1)
+	card.Edge.Color, card.Edge.Thickness = COLORS.Ink, 2.5
+	card.Frame.AnchorPoint = Vector2.new(0.5, 0)
+	card.Frame.Active = true
+	local tiles: { TileView } = {}
+	Ui.setShown(canvas, false)
+	Ui.onRefresh(function()
+		local row = getRow()
+		Ui.setShown(canvas, row ~= nil)
+		if not row then
+			return
+		end
+		local buttons: { Button } = row.Buttons or {}
+		local info = table.clone(row)
+		info.Title, info.Buttons = nil, nil
+		local cardHeight = 0
+		card.Frame.Visible = info.Text ~= nil or info.Amounts ~= nil or info.Bar ~= nil
+		if card.Frame.Visible then
+			cardHeight = drawRow(card, info, if info.Text then width else width * 0.6, 0) + 8
+		end
+		local isCardFirst = #buttons > 0
+		title.Text = row.Title or ""
+		title.Position = UDim2.fromOffset(0, if isCardFirst then cardHeight else 0)
+		card.Frame.Position = UDim2.new(0.5, 0, 0, if isCardFirst then 0 else 30)
+
+		local y = cardHeight + 30
+		local left = (width + TILE_GAP - #buttons * (TILE.X + TILE_GAP)) / 2
+		for index, data in buttons do
+			tiles[index] = tiles[index] or createTile(frame)
+			drawTile(tiles[index], data)
+			tiles[index].View.Button.Position = UDim2.fromOffset(left + (index - 1) * (TILE.X + TILE_GAP), y)
+		end
+		for index = #buttons + 1, #tiles do
+			tiles[index].View.Button.Visible = false
+		end
+		frame.Size = UDim2.fromOffset(width, if isCardFirst then y + TILE.Y else y - 8)
+	end)
 end
 
 -- ── ปุ่มบนจอตอนอยู่บ้าน ──────────────────────────────────────────
