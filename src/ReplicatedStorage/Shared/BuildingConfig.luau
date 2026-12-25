@@ -188,6 +188,25 @@ local Buildings: BuildingData = {
 		},
 	},
 
+	["EagleArtillery"] = {
+		Category = "Defence",
+		Width = 4,
+		Length = 4,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 5000,
+			UpgradeTime = 240,
+			MaxHp = 800,
+
+			FireRange = 50, -- ทั้งสนาม
+			MinRange = 6,
+			SplashRadius = 2,
+			Damage = 100,
+			AttackCooldown = 80,
+			Description = "Hits groups anywhere, on the ground and in the air. Cannot hit troops close to it.",
+		},
+	},
+
 	["Wall"] = {
 		Category = "Wall",
 		Width = 1,
@@ -420,6 +439,20 @@ local Buildings: BuildingData = {
 
 
 }
+
+-- ต้นไม้กับหินสี่ขนาด: กว้าง 1 ถึง 4 ช่อง ยิ่งใหญ่ยิ่งแพง
+local GROWS_FOR: { [string]: number } = { Tree = UpgradeResourceType.Aethers, Stone = UpgradeResourceType.Crystals }
+for kind, resourceType in GROWS_FOR do
+	for cells, size in { "Small", "Medium", "Large", "SuperLarge" } do
+		Buildings[kind .. size] = {
+			Category = "Obstacle",
+			UpgradeResourceType = resourceType,
+			Width = cells,
+			Length = cells,
+			[1] = { UpgradeCost = ({ 25, 75, 150, 300 })[cells], UpgradeTime = 0, MaxHp = 100 },
+		}
+	end
+end
 
 local MAX_LEVEL = 5
 local GROWTH: { [string]: number } = {

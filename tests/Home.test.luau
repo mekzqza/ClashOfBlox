@@ -49,11 +49,12 @@ local function count(list): number
 	return total
 end
 
--- ตึกที่เป็นต้นไม้หรือหิน (enum 4, 12-16)
+-- ตึกที่เป็นต้นไม้หรือหิน
 local function obstacles(me): { string }
+	local config = me.side.h:require("ReplicatedStorage.Shared.BuildingConfig")
 	local ids = {}
 	for id, record in me:data().PlayerBuildings do
-		if record[3] == 4 or (record[3] >= 12 and record[3] <= 16) then
+		if config:GetCategoryByEnum(record[3]) == "Obstacle" then
 			table.insert(ids, id)
 		end
 	end
@@ -700,7 +701,7 @@ test("shop: a tab shows only its buildings, and nothing that is not for sale is 
 	eq(shown(), "BombTrap")
 	eq(tabs.Trap.Frame.Visible, false, "traps need a level 2 Nexus")
 	me:press("Defrens", "Category Frame")
-	eq(shown(), "ArcaneTurret ArcherTower MageTower Mortar SkyBallista StormSpire Wall")
+	eq(shown(), "ArcaneTurret ArcherTower EagleArtillery MageTower Mortar SkyBallista StormSpire Wall")
 	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
 	me:press("Defrens", "Category Frame")
 	eq(shown(), all, "pressing it again shows everything")

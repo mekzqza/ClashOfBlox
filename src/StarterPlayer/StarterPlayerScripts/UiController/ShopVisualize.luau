@@ -225,8 +225,7 @@ end
 -- ตึกที่ซื้อได้แต่ยังไม่มีการ์ดใน Studio ได้การ์ดที่ถอดแบบจากใบแรก
 function ShopVisualize:_addMissingCards()
 	local template = self._BuildingContrainer:FindFirstChildWhichIsA("Frame")
-	local buildingEnum = 1
-	while template and GameEnum:GetBuildingTypeById(buildingEnum) ~= "Unknown" do
+	for buildingEnum = 1, if template then GameEnum.BUILDINGS else 0 do
 		local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
 		if isForSale(buildingType) and not self._BuildingContrainer:FindFirstChild(buildingType) then
 			local card = template:Clone()
@@ -234,7 +233,6 @@ function ShopVisualize:_addMissingCards()
 			card.LayoutOrder = 100 + buildingEnum
 			card.Parent = self._BuildingContrainer
 		end
-		buildingEnum += 1
 	end
 end
 

@@ -23,10 +23,17 @@ local FIELD = BaseStats.FIELD
 local CONFIG = {
 	OBSTACLE_SECONDS = 1800, -- งอกใหม่หนึ่งอย่างทุกกี่วินาที แม้เจ้าของออฟไลน์
 	MAX_OBSTACLES = 10,
-	OBSTACLES = { "Tree", "Stump", "RockStone", "Mushroom", "Log", "Crystal" },
 	MAX_OBSTACLE_GEMS = 3, -- เก็บกวาดแล้วได้ 0 ถึงเท่านี้
 	ZONE_CELLS = 50, -- สุ่มที่งอกในช่องเท่านี้
 }
+
+-- สิ่งที่งอกเองได้: ทุกอย่างในหมวด Obstacle
+local OBSTACLES: { number } = {}
+for buildingEnum = 1, GameEnum.BUILDINGS do
+	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
+		table.insert(OBSTACLES, buildingEnum)
+	end
+end
 
 local BuildingService = {}
 BuildingService.__index = BuildingService
@@ -234,7 +241,7 @@ function BuildingService:GrowObstacles(player: Player)
 		count += if isObstacle(record) then 1 else 0
 	end
 	for _ = 1, math.min(due, CONFIG.MAX_OBSTACLES - count) do
-		local buildingEnum = GameEnum:GetBuildingTypeIdByName(CONFIG.OBSTACLES[math.random(#CONFIG.OBSTACLES)])
+		local buildingEnum = OBSTACLES[math.random(#OBSTACLES)]
 		local gridx, gridz = math.random(0, CONFIG.ZONE_CELLS - 1), math.random(0, CONFIG.ZONE_CELLS - 1)
 		-- ที่ไม่ว่างก็ไม่งอก รอบหน้าค่อยว่ากัน
 		if self:_canOccupy(player, gridx, gridz, buildingEnum) then

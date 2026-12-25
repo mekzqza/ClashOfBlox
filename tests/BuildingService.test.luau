@@ -167,7 +167,7 @@ testkit.test(
 testkit.test(
 	"ต้นไม้งอกตามเวลาที่ผ่านไป แต่ไม่เกินเพดาน",
 	function()
-		local service, data = setup(1000, 1000)
+		local service, data = setup(9000, 9000)
 		local function obstacles(): number
 			local total = 0
 			for id, record in data.PlayerBuildings do
@@ -199,7 +199,7 @@ testkit.test(
 		end
 		testkit.ok(data.Gems > 0 and data.Gems <= 30)
 		testkit.eq(data.xp, 50)
-		testkit.ok(data.Crystals + data.Aethers < 2000, "เก็บกวาดต้องจ่าย")
+		testkit.ok(data.Crystals + data.Aethers < 18000, "เก็บกวาดต้องจ่าย")
 		service:Clear(PLAYER, "nexus")
 		testkit.ok(data.PlayerBuildings.nexus, "ตึกจริงเก็บกวาดไม่ได้")
 	end

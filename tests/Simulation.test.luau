@@ -9,12 +9,13 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
-local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP, STORM_SPIRE, MAGE_TOWER = 3, 18, 19, 20, 21, 22
+local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP, STORM_SPIRE, MAGE_TOWER, EAGLE = 3, 18, 19, 20, 21, 22, 23
 local GOBLIN, BARBARIAN, ZOMBIE, BOMBER, ARCHER, WIZARD, GARGOYLE = 1, 2, 3, 4, 5, 6, 7 -- Goblin: Hp 100
 local LIGHTNING, HEALING, RAGE, KNIGHT, OGRE, AIRSHIP, WYVERN = 8, 9, 10, 11, 12, 13, 14
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
+local GameEnum = Harness.new():require("ReplicatedStorage.Shared.GameEnum")
 local UnitConfig = Harness.new():require("ReplicatedStorage.Shared.UnitConfig")
 local EVENT = Simulation.EVENT
 local FULL_TIME = Simulation.MATCH_TICKS
@@ -892,20 +893,34 @@ testkit.test(
 	end
 )
 
+testkit.test(
+	"Eagle Artillery ยิงถึงมุมสนาม ทั้งพื้นและฟ้า แต่ไม่โดนตัวที่เข้ามาใกล้",
+	function()
+		local close, far, beside = goblin("close", 18, 11), goblin("far", 49, 49), goblin("beside", 48, 48)
+		local above = Simulation.RegisterUnit("above", GARGOYLE, 1, { GridX = 49, GridZ = 48 })
+		above.WalkSpeed = 0
+		run(newState({ building("e", EAGLE, 10, 10) }, { close, far, beside, above }), 1)
+		testkit.eq(close.Hp, 100)
+		testkit.eq(far.Hp, 0)
+		testkit.eq(beside.Hp, 0)
+		testkit.eq(above.Hp, 50)
+	end
+)
+
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v7: tick 338, AllDestroyed, 100%, 869138"
+	local GOLDEN = "v8: tick 310, AllDestroyed, 100%, 893594"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}
-	for enum = 1, 60 do
+	for enum = 1, GameEnum.BUILDINGS do
 		for _, level in { 1, 5 } do
 			local index = #buildings
 			local found = BuildingConfig:GetBuildingDataByEnum(enum, level)
 				and Simulation.RegisterBuilding(
 					`{enum}_{level}`,
-					5 + index % 7 * 6,
-					5 + index // 7 * 6,
+					2 + index % 9 * 5,
+					5 + index // 9 * 5,
 					enum,
 					level,
 					0,

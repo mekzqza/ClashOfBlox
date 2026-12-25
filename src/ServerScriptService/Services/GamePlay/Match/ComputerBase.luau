@@ -108,8 +108,7 @@ return function(nexusLevel: number): ComputerBase
 
 	-- ลงป้อมกับคลังก่อน แล้วล้อมกำแพง ที่เหลือลงตรงไหนที่ยังว่างก็ได้
 	local core: { string }, others: { string }, traps: { string } = {}, {}, {}
-	local buildingEnum = 1
-	while GameEnum:GetBuildingTypeById(buildingEnum) ~= "Unknown" do
+	for buildingEnum = 1, GameEnum.BUILDINGS do
 		local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
 		local category = BuildingConfig:GetCategoryByEnum(buildingEnum)
 		local data: any = BuildingConfig:GetBuildingData(buildingType, 1)
@@ -120,7 +119,6 @@ return function(nexusLevel: number): ComputerBase
 				table.insert(group, math.random(#group + 1), buildingType) -- แทรกแบบสุ่ม = สับลำดับไปในตัว
 			end
 		end
-		buildingEnum += 1
 	end
 
 	add("Nexus", 1, 1)

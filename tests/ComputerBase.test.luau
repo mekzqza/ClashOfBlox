@@ -51,13 +51,11 @@ testkit.test(
 					end
 				end
 
-				local buildingEnum = 1
-				while GameEnum:GetBuildingTypeById(buildingEnum) ~= "Unknown" do
+				for buildingEnum = 1, GameEnum.BUILDINGS do
 					local kind = GameEnum:GetBuildingTypeById(buildingEnum)
 					if kind ~= "Wall" then -- ล้อมครบก่อนกำแพงหมดได้
 						testkit.eq(counts[kind] or 0, TownHallConfig.MaxCount(kind, nexusLevel), kind)
 					end
-					buildingEnum += 1
 				end
 				testkit.eq(BaseStats.LevelOf(base.PlayerBuildings, "Nexus"), nexusLevel)
 				local guards = Army.Guards(base.PlayerBuildings, base.TroopLevels, 0)
