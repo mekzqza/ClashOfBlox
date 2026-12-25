@@ -507,7 +507,7 @@ test("the bag: what is found, who can use it, and what they give back for it", f
 	})
 	eq(me:read(me.gui:FindFirstChild("Bag", true)), "Bag Items 2", "two that nobody uses")
 	me:press("Bag", "Menu")
-	ok(me:sees("Found 3/12 Items"))
+	ok(me:sees(`Found 3/{#ItemConfig.ALL} Items`))
 	ok(me:sees("Fire Staff, level 2 Weapon. Nobody uses it."), "starts with one that nobody uses")
 	eq(me:read(me.gui:FindFirstChild("Give Goblin", true)):find("IronSword") ~= nil, true, "what it uses now")
 	eq(me.gui:FindFirstChild("Give CrystalWarden", true), nil, "not here yet")
