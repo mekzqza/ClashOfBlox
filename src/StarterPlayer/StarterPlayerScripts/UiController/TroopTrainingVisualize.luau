@@ -9,6 +9,7 @@ local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
+local UnitPage = require(ReplicatedStorage.Utils.UnitPage)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local TAB = { TRAIN = "Train", TROOPS = "Troops", LEVELS = "Levels" }
@@ -150,19 +151,27 @@ function TroopTrainingVisualize:_heroRow(unitEnum: number): Ui.Row
 	local left: number = readyAt - workspace:GetServerTimeNow()
 	local missing, needed = self:_missing(unitEnum, 1)
 	local status: Ui.Amount = { Icon = "Raid", Text = "ready" }
-	local button: Ui.Button? = nil
+	local buttons: { Ui.Button } = {}
 	if missing then
 		status = { Icon = "Lock", Text = `Needs {missing} level {needed}` }
 	elseif left > 0 then
 		status = { Icon = "Time", Text = `rests for {Ui.time(left)}` }
-		button = Ui.buy("Ready now", "Gems", BaseStats.FinishPrice(left), ask(unitEnum, "Recover"))
+		table.insert(buttons, Ui.buy("Ready now", "Gems", BaseStats.FinishPrice(left), ask(unitEnum, "Recover")))
+	end
+	if (UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum)) :: any).IsPlayer then
+		table.insert(buttons, {
+			Text = "Skills",
+			OnClick = function()
+				UnitPage.Open(unitEnum)
+			end,
+		})
 	end
 	return {
 		Picture = self:_picture(unitEnum),
 		Title = nameOf(unitEnum),
 		Text = describe(unitEnum),
 		Amounts = { status },
-		Buttons = if button then { button } else nil,
+		Buttons = buttons,
 	}
 end
 
@@ -256,18 +265,25 @@ end
 function TroopTrainingVisualize:Start()
 	-- ชื่อต้องไม่ซ้ำกับปุ่ม "Army" ข้างล่าง: บทเรียน (TutorialVisualize) หาปุ่มจากชื่อ
 	local window = Ui.window("Your Army", function()
-		return self:_rows()
-	end)
+		return UnitPage.Rows(self._PlayerDataController:GetAll()) or self:_rows()
+	end, function()
+		return UnitPage.Title() or "Your Army"
+	end, UnitPage.WIDTH)
 	Ui.menuButton("Army", function()
 		local buildings = self:_buildings()
 		-- ที่ว่างใน Spell Forge ไม่นับ: ทหารเข้าไปอยู่ไม่ได้
-		return `Army {self:_readySpace()}/{BaseStats.ArmySpace(buildings) + Army.Space(self:_troops(), buildings).Spells}`
-	end, window.Toggle)
+		local space = BaseStats.ArmySpace(buildings) + Army.Space(self:_troops(), buildings).Spells
+		return `Army {self:_readySpace()}/{space}`, UnitPage.Rolls(self._PlayerDataController:GetAll())
+	end, function()
+		UnitPage.Close()
+		window.Toggle()
+	end)
 
 	-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าฝึกแทน
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
 		if targetWindow == "Test_Raid" and self:_readySpace() == 0 then
 			self._tab = TAB.TRAIN
+			UnitPage.Close()
 			window.Open()
 		end
 	end)

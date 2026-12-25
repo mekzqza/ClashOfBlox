@@ -1274,11 +1274,12 @@ Client.read = function(_, element): string
 	return read(element)
 end
 
--- แถวของการ์ดไม่นับเป็นหนึ่งแถว ไม่งั้นคำจากการ์ดคนละใบจะดูเหมือนอยู่ด้วยกัน
+-- แถวของการ์ดหรือของคอลัมน์ไม่นับเป็นหนึ่งแถว ไม่งั้นคำจากการ์ดคนละใบจะดูเหมือนอยู่ด้วยกัน
 -- (แถวถูกใช้ซ้ำ: การ์ดของแท็บก่อนอาจยังซ่อนอยู่ข้างใน)
-local function hasCards(row): boolean
+local function hasParts(row): boolean
 	for _, child in row:GetChildren() do
-		if child:IsA("GuiButton") and child.Visible and child:FindFirstChild("Strip", true) then
+		local isCard = child:IsA("GuiButton") and child:FindFirstChild("Strip", true)
+		if (isCard or child:IsA("ScrollingFrame")) and child.Visible then
 			return true
 		end
 	end
@@ -1289,7 +1290,7 @@ end
 function Client:texts(): { string }
 	local list = {}
 	eachShown(self.gui, function(element)
-		local isRow = element.Name:match("^Row%d") and not hasCards(element)
+		local isRow = element.Name:match("^Row%d") and not hasParts(element)
 		if element:IsA("TextLabel") or element:IsA("GuiButton") or isRow then
 			local text = read(element)
 			if text ~= "" then

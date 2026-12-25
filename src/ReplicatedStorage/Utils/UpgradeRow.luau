@@ -10,6 +10,8 @@ local STATS: { { Key: string, Name: string, Icon: string? } } = {
 	{ Key = "Push", Name = "cells back" },
 	{ Key = "Heal", Name = "healing per second", Icon = "Heal" },
 	{ Key = "Boost", Name = "% stronger" },
+	{ Key = "Count", Name = "called", Icon = "Army" },
+	{ Key = "Seconds", Name = "seconds", Icon = "Time" },
 	{ Key = "ProductionRate", Name = "per second", Icon = "Income" },
 	{ Key = "Capacity", Name = "storage", Icon = "Storage" },
 	{ Key = "ArmySpace", Name = "army space", Icon = "Space" },
@@ -25,7 +27,7 @@ export type Item = {
 	Picture: Ui.Picture,
 	Text: string?, -- อธิบายว่าคืออะไร
 	Level: number,
-	Now: any, -- ตัวเลขของ level นี้; nil = ยังสร้างไม่เสร็จ
+	Now: any, -- ตัวเลขของ level นี้; nil = ยังไม่มี: โชว์ตัวเลขของ Next เฉยๆ
 	Next: any, -- ตัวเลขของ level ถัดไป; nil = สูงสุดแล้ว
 	DoneAt: number, -- เวลาที่งานซึ่งทำอยู่จะเสร็จ; 0 = ว่าง
 	Resource: string,
@@ -34,13 +36,17 @@ export type Item = {
 	OnFinishNow: () -> (),
 }
 
+local function show(value: number): string
+	return if value % 1 == 0 then Ui.number(value) else string.format("%.1f", value)
+end
+
 -- เช่น "400 > 500 HP" กับ "50 > 60 damage"
 local function changes(now: any, nextLevel: any): { Ui.Amount }
 	local amounts: { Ui.Amount } = {}
 	for _, stat in STATS do
-		local before, after = now[stat.Key], nextLevel[stat.Key]
+		local before, after = (now or {})[stat.Key], nextLevel[stat.Key]
 		if after and before ~= after then
-			local text = `{Ui.number(before or 0)} > {Ui.number(after)} {stat.Name}`
+			local text = if now then `{show(before or 0)} > {show(after)} {stat.Name}` else `{show(after)} {stat.Name}`
 			table.insert(amounts, { Icon = stat.Icon, Text = text })
 		end
 	end

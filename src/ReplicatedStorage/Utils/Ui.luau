@@ -56,6 +56,7 @@ export type Card = {
 	Button: Button?, -- ปุ่มเล็กข้างแถบล่าง
 	Slots: { Slot }?,
 	IsOff: boolean?, -- ยังใช้ไม่ได้: สีเทา
+	IsPicked: boolean?, -- ขอบทอง: ใบที่กำลังดูอยู่
 	WhyNot: string?, -- กดการ์ดแล้วบอกเหตุผลนี้ ไม่เรียก OnClick
 	OnClick: () -> (),
 }
@@ -126,8 +127,8 @@ local GAP = 10
 local SCROLL_BAR = 8
 local CARD_SIZES: { [string]: Vector2 } = {
 	Normal = Vector2.new(115, 150),
-	Small = Vector2.new(76, 80),
-	Tall = Vector2.new(128, 286),
+	Small = Vector2.new(72, 76),
+	Tall = Vector2.new(128, 272), -- กับปุ่มหนึ่งแถวข้างใต้ = เต็มหน้าต่างพอดี
 }
 local SLOT = 44
 local PICTURE_SIZE, SMALL_PICTURE = 60, 40
@@ -562,7 +563,11 @@ function Ui.setPhoto(photo: Photo, picture: Picture)
 end
 
 -- ดาว level; ฟังก์ชันที่คืนมาเปลี่ยนตัวเลข (nil = ซ่อน)
-function Ui.levelStar(parent: Instance, size: number, properties: { [string]: any }): (level: number?) -> ()
+function Ui.levelStar(
+	parent: Instance,
+	size: number,
+	properties: { [string]: any }
+): ((level: number?) -> (), TextLabel)
 	local star = Ui.icon(parent, "Level", size, properties)
 	local number = Ui.label(
 		star,
@@ -572,7 +577,7 @@ function Ui.levelStar(parent: Instance, size: number, properties: { [string]: an
 	return function(level: number?)
 		star.Visible = level ~= nil
 		number.Text = tostring(level or "")
-	end
+	end, star
 end
 
 -- ── ปุ่ม ─────────────────────────────────────────────────────────
@@ -702,6 +707,7 @@ type CardView = {
 	Photo: Photo,
 	Count: TextLabel,
 	SetLevel: (level: number?) -> (),
+	Star: TextLabel,
 	Badge: TextLabel,
 	Info: TextButton,
 	Title: TextLabel,
@@ -740,11 +746,7 @@ local function createCard(parent: Instance): CardView
 		TextSize = 18,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 2)
-	local setLevel = Ui.levelStar(photo.Frame, 28, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 1, 1, 0),
-		ZIndex = 2,
-	})
+	local setLevel, star = Ui.levelStar(photo.Frame, 28, { ZIndex = 2 })
 	local badge = Ui.label(photo.Frame, {
 		Name = "Badge",
 		AnchorPoint = Vector2.new(1, 1),
@@ -781,6 +783,7 @@ local function createCard(parent: Instance): CardView
 		Photo = photo,
 		Count = count,
 		SetLevel = setLevel,
+		Star = star,
 		Badge = badge,
 		Info = info,
 		Title = title,
@@ -834,6 +837,9 @@ local function drawCard(view: CardView, card: Card)
 	view.Button.Name = card.Name
 	view.Button.Size = UDim2.fromOffset(size.X, size.Y)
 	Ui.paint(view.Button, color)
+	local outline = view.Button:FindFirstChild("Outline") :: UIStroke
+	outline.Color = if card.IsPicked then COLORS.Gold else COLORS.Ink
+	outline.Thickness = if card.IsPicked then 4 else 2
 
 	-- จากล่างขึ้นบน: ช่องใส่ของ แถบราคา ชื่อ แล้วรูปได้ที่ที่เหลือ (Tall กับ Small: รูปอยู่ข้างหลังทุกอย่าง)
 	local bottom = size.Y - LIP - 6
@@ -850,6 +856,8 @@ local function drawCard(view: CardView, card: Card)
 	view.Photo.View.ImageColor3 = if card.IsOff then COLORS.Off else COLORS.White
 	view.Count.Text = card.Count or ""
 	view.SetLevel(card.Level)
+	view.Star.AnchorPoint = Vector2.new(0, if isTall then 0 else 1) -- ใบสูงมีชื่ออยู่ที่มุมล่าง
+	view.Star.Position = if isTall then UDim2.fromOffset(2, 2) else UDim2.new(0, 1, 1, 0)
 	view.Badge.Visible = card.Badge ~= nil
 	view.Badge.Text = card.Badge or ""
 	view.Badge.Size = UDim2.fromOffset(Ui.measure(view.Badge.Text, 14).X + 12, 20)
@@ -1436,7 +1444,7 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 		local header = HEADER + (if #tabs > 0 then TAB_HEIGHT else 0)
 		local top = PAD + drawRows(fixedViews, fixed, kept, rowWidth, 0)
 		local room = windowSize.Y - header - FRAME - top
-		local content = drawRows(views, list, scrolled, rowWidth, room - 6)
+		local content = drawRows(views, list, scrolled, rowWidth, room - GAP - 3) -- Columns เต็มพอดี ไม่ต้องเลื่อน
 		local height = placeList(list, PAD, top, rowWidth, content, room)
 		fixed.Size = UDim2.fromOffset(rowWidth, top)
 		body.Position = UDim2.fromOffset(FRAME, header)

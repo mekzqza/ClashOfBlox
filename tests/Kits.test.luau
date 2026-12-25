@@ -328,6 +328,51 @@ test("rolling: paid in Orbs, a new skill comes along when there is room, the sam
 	world:check()
 end)
 
+test("rolling on the screen: the chances, the winner, and why it does not work", function()
+	local me, world = player(3, { Orbs = 4, Skills = { Meteor = { Level = 1, IsOn = true } } })
+	local function openPage()
+		me:press("Army", "Menu")
+		me:press("Troops", "Your Army")
+		me:pressRow("Commander", "Skills")
+		world:step(0.5)
+	end
+	eq(me:read(me.gui:FindFirstChild("Army", true)):match("%d+$"), "1", "the red dot: one roll")
+	openPage()
+	ok(me:sees("4 Orbs"))
+	ok(me:sees("Equipped: 1 of 1"))
+	for name, chance in { WarDrums = "17%", FrostRing = "15%", SkyStrike = "7.5%", Meteor = "2.5%" } do
+		ok(me:read(me.gui:FindFirstChild(name, true)):find(chance, 1, true), name)
+	end
+	me:press("Meteor")
+	ok(me:sees("Meteor, level 1", "500 > 630 damage"))
+	me:press("DragonCall")
+	ok(me:sees("Dragon Call, not found yet", "1 called"))
+
+	local answers = me:record("S2C_SKILL_ROLLED")
+	me:press("Roll")
+	world:step(3)
+	local won = answers[1]
+	eq(me:data().Orbs, 1)
+	ok(me:sees(if won.Level == 1 then `New skill: {SkillConfig.Display(won.Skill)}!` else "Meteor is now level 2!"))
+	ok(me:sees(`{SkillConfig.Display(won.Skill)}, level {won.Level}`), "the winner stays open")
+	me:press("Roll")
+	world:step(1)
+	eq(#answers, 1, "one Orb is not enough")
+	ok(me:sees("Not enough Orbs"))
+
+	me:press("Back")
+	ok(me:sees("You need troops to raid"), "the army again")
+	me:press("Close", "Your Army")
+	me:give("PlayerBuildings", { n1 = { 18, 24, 7, 2, 0, 0 } })
+	me:give("Orbs", 9)
+	openPage()
+	me:press("Roll")
+	world:step(1)
+	ok(me:sees("You need Hero Camp level 3 first"))
+	eq(me:data().Orbs, 9)
+	world:check()
+end)
+
 test("skills: the camp and the Commander's level are the limits", function()
 	local me, world = player(3, {
 		Aethers = 5000,
