@@ -698,10 +698,13 @@ test("shop: a tab shows only its buildings, and nothing that is not for sale is 
 	ok(me.gui.Shop.DisplayOrder > me.gui.Menu.DisplayOrder, "the menu must not cover the shop")
 	local tabs = me.gui:FindFirstChild("Category Frame", true)
 	me:press("Trap", "Category Frame")
-	eq(shown(), "BombTrap")
+	eq(shown(), "BombTrap SkyMine SpringTrap")
 	eq(tabs.Trap.Frame.Visible, false, "traps need a level 2 Nexus")
 	me:press("Defrens", "Category Frame")
-	eq(shown(), "ArcaneTurret ArcherTower EagleArtillery MageTower Mortar SkyBallista StormSpire Wall")
+	eq(
+		shown(),
+		"ArcaneTurret ArcherTower EagleArtillery EmberSpire MageTower Mortar SkyBallista StormSpire Wall WindHorn"
+	)
 	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
 	me:press("Defrens", "Category Frame")
 	eq(shown(), all, "pressing it again shows everything")

@@ -700,9 +700,19 @@ local BALLS: { [string]: Ball } = {
 	Magic = { speed = 52, arc = 0.05, high = 0.5, size = 2.1, tail = 8, fixed = false },
 }
 
+type Finder = () -> Vector3? -- where the target is now; nil = it is gone
+
 --[[ returns a function that gives the place of a target now; when the target is gone, its last place ]]
-local function follow(target: Target, offset: Vector3?, fixed: boolean?): () -> (Vector3, boolean)
+local function follow(target: Target | Finder, offset: Vector3?, fixed: boolean?): () -> (Vector3, boolean)
 	local add = offset or Vector3.zero
+	if typeof(target) == "function" then
+		local seen = target() or Vector3.zero
+		return function()
+			local now = target()
+			seen = now or seen
+			return seen + add, now ~= nil
+		end
+	end
 	local last = (if typeof(target) == "Vector3" then target else target:GetPivot().Position) + add
 	if typeof(target) == "Vector3" or fixed then
 		return function()
@@ -961,7 +971,7 @@ end
 --[[ ================ fire beam ================ ]]
 
 --[[ starts thin and yellow and gets thick and red. Returns a function that stops it. It also stops when the target is gone ]]
-function CombatEffects.beam(from: Vector3, target: Target, options: BeamOptions?): () -> ()
+function CombatEffects.beam(from: Vector3, target: Target | Finder, options: BeamOptions?): () -> ()
 	local o: BeamOptions = options or {}
 	local place = follow(target, o.offset)
 	local heatTime = o.heatTime or 3

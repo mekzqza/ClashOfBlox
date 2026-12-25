@@ -7,6 +7,7 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local STATS = {
 	{ Key = "MaxHp", Name = "HP" },
 	{ Key = "Damage", Name = "damage" },
+	{ Key = "Push", Name = "cells back" },
 	{ Key = "Heal", Name = "healing per second" },
 	{ Key = "Boost", Name = "% stronger" },
 	{ Key = "ProductionRate", Name = "per second" },

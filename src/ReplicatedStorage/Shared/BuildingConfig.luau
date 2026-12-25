@@ -19,7 +19,7 @@ local BuildingConfig = {}
 -- Obstacle (งอกเอง) กับ Decoration (ซื้อมาแต่งฐาน) ไม่ได้อยู่ในฐานที่คนบุกเจอ
 export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle" | "Decoration"
 -- หน้าตาของการโจมตี ไม่มีผลกับการรบ (Effects.attack)
-export type Look = "Arrow" | "Cannon" | "Mortar" | "Magic" | "Zap" | "Beam" | "Slash" | "Bomb"
+export type Look = "Arrow" | "Cannon" | "Mortar" | "Magic" | "Zap" | "Beam" | "Slash" | "Bomb" | "Gust"
 export type ResourceType = "Crystals" | "Aethers"
 export type Dimensions = { Width: number, Length: number }
 
@@ -32,6 +32,8 @@ export type BuildingLevelData = {
 	FireRange: number?, -- ระยะยิง (ช่อง) นับจากขอบตึก
 	MinRange: number?, -- ใกล้กว่านี้ยิงไม่ได้
 	SplashRadius: number?, -- โดนทุกตัวในระยะนี้ (ช่อง) รอบเป้า
+	HeatUp: number?, -- ยิงตัวเดิมซ้ำ แรงขึ้นนัดละกี่ % (ถึง Simulation.MAX_HEAT)
+	Push: number?, -- ผลักตัวที่โดนถอยไปกี่ช่อง (ใช้กับ Targets = "Air" เท่านั้น: ตัวเดินจะไปตกกลางกำแพง)
 	Targets: ("Ground" | "Air")?, -- ไม่ใส่ = ยิงได้ทั้งพื้นและอากาศ
 	Damage: number?,
 	Look: Look?,
@@ -218,6 +220,47 @@ local Buildings: BuildingData = {
 		},
 	},
 
+	["EmberSpire"] = {
+		Category = "Defence",
+		Width = 2,
+		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 2000,
+			UpgradeTime = 150,
+			MaxHp = 450,
+
+			FireRange = 6,
+			Damage = 8,
+			HeatUp = 4,
+			AttackCooldown = 2,
+			Look = "Beam",
+			Description = "Burns one enemy on the ground or in the air. The longer it burns, the more it hurts.",
+		},
+	},
+
+	["WindHorn"] = {
+		Category = "Defence",
+		Width = 2,
+		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 900,
+			UpgradeTime = 80,
+			MaxHp = 450,
+
+			FireRange = 9,
+			SplashRadius = 2,
+			Push = 3,
+			AttackCooldown = 50,
+			Look = "Gust",
+			Targets = "Air",
+			Description = "Blows flying troops back. It does no damage, but it gives your towers time.",
+		},
+		[3] = { Push = 4 } :: any,
+		[5] = { Push = 5 } :: any,
+	},
+
 	["Wall"] = {
 		Category = "Wall",
 		Width = 1,
@@ -250,6 +293,45 @@ local Buildings: BuildingData = {
 			Look = "Bomb",
 			Targets = "Ground",
 			Description = "Attackers can't see it. Explodes under troops, and is ready again for the next raid.",
+		},
+	},
+
+	["SkyMine"] = {
+		Category = "Trap",
+		Width = 1,
+		Length = 1,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 120,
+			UpgradeTime = 10,
+			MaxHp = 100,
+
+			FireRange = 1,
+			SplashRadius = 2,
+			Damage = 100,
+			AttackCooldown = 10,
+			Look = "Bomb",
+			Targets = "Air",
+			Description = "Attackers can't see it. Explodes between flying troops, once in every raid.",
+		},
+	},
+
+	["SpringTrap"] = {
+		Category = "Trap",
+		Width = 1,
+		Length = 1,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 200,
+			UpgradeTime = 10,
+			MaxHp = 100,
+
+			FireRange = 1,
+			Damage = 500,
+			AttackCooldown = 10,
+			Look = "Gust",
+			Targets = "Ground",
+			Description = "Attackers can't see it. Throws one enemy high into the air, once in every raid.",
 		},
 	},
 

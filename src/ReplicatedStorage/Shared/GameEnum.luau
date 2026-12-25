@@ -38,6 +38,10 @@ local BuildingTypeById: { [number]: string } = {
 	[35] = "SongkranElephant",
 	[36] = "HalloweenPumpkin",
 	[37] = "KrathongPond",
+	[38] = "SkyMine",
+	[39] = "SpringTrap",
+	[40] = "EmberSpire",
+	[41] = "WindHorn",
 }
 
 local UnitTypeById: { [number]: string } = {

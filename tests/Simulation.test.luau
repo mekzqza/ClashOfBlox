@@ -12,6 +12,7 @@ local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
 local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP, STORM_SPIRE, MAGE_TOWER, EAGLE = 3, 18, 19, 20, 21, 22, 23
 local GOBLIN, BARBARIAN, ZOMBIE, BOMBER, ARCHER, WIZARD, GARGOYLE = 1, 2, 3, 4, 5, 6, 7 -- Goblin: Hp 100
 local LIGHTNING, HEALING, RAGE, KNIGHT, OGRE, AIRSHIP, WYVERN = 8, 9, 10, 11, 12, 13, 14
+local SKY_MINE, SPRING_TRAP, EMBER_SPIRE, WIND_HORN = 38, 39, 40, 41
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
@@ -907,9 +908,98 @@ testkit.test(
 	end
 )
 
+testkit.test(
+	"กับดักสปริงดีดตัวเดินตัวเดียว ทุ่นลอยฟ้าโดนทั้งฝูงที่บิน อย่างละครั้ง",
+	function()
+		local spring, mine = building("spring", SPRING_TRAP, 10, 10), building("sky", SKY_MINE, 10, 10)
+		local walkers, flyers = {}, {}
+		local units = {}
+		for index = 1, 2 do
+			walkers[index] = Simulation.RegisterUnit(`w{index}`, OGRE, 1, { GridX = 10, GridZ = 10 })
+			flyers[index] = Simulation.RegisterUnit(`f{index}`, GARGOYLE, 1, { GridX = 10, GridZ = 10 })
+			walkers[index].WalkSpeed, flyers[index].WalkSpeed = 0, 0
+			table.insert(units, walkers[index])
+			table.insert(units, flyers[index])
+		end
+		local events = run(newState({ spring, mine, building("m", MINE, 40, 40) }, units), 30)
+		testkit.eq(events[EVENT.Building_Attack], 2)
+		testkit.eq(walkers[1].Hp, 1500 - 500)
+		testkit.eq(walkers[2].Hp, 1500)
+		testkit.eq(flyers[1].Hp, 50)
+		testkit.eq(flyers[2].Hp, 50)
+	end
+)
+
+testkit.test(
+	"Ember Spire แรงขึ้นเรื่อยๆ ใส่ตัวเดิม ถึงเพดาน แล้วเริ่มใหม่เมื่อเปลี่ยนเป้า",
+	function()
+		local spire = building("s", EMBER_SPIRE, 10, 10)
+		local first, second = goblin("first", 13, 10), goblin("second", 14, 10)
+		first.Hp, second.Hp = 1e6, 1e6
+		local state = newState({ spire, building("m", MINE, 40, 40) }, { first, second })
+		local function hits(unit: any, count: number): { number }
+			local damages = {}
+			while #damages < count do
+				local before = unit.Hp
+				Simulation.stepTick(state)
+				if unit.Hp < before then
+					table.insert(damages, before - unit.Hp)
+				end
+			end
+			return damages
+		end
+		local damages = hits(first, 60)
+		testkit.eq(damages[1], 8)
+		testkit.eq(damages[26], 16, "สองเท่าหลังยิงไป 25 นัด")
+		testkit.eq(damages[60], 24, "ไม่เกินสามเท่า")
+		testkit.eq(second.Hp, 1e6, "ทีละตัว")
+		first.Hp = 0
+		testkit.eq(hits(second, 1)[1], 8, "เป้าใหม่เริ่มเย็น")
+	end
+)
+
+testkit.test(
+	"Wind Horn ผลักทั้งฝูงที่บินถอยไปทางที่มา ไม่เจ็บ ไม่พ้นสนาม และไม่โดนตัวบนพื้น",
+	function()
+		local horn = building("h", WIND_HORN, 10, 10)
+		local state = newState({ horn, building("m", MINE, 40, 40) }, {})
+		local units = {}
+		for name, at in
+			{
+				target = { 14, 10 },
+				beside = { 15, 11 },
+				alone = { 14, 17 },
+				walker = { 14, 10 },
+			}
+		do
+			local unit = Simulation.RegisterUnit(
+				name,
+				if name == "walker" then OGRE else GARGOYLE,
+				1,
+				{ GridX = at[1], GridZ = at[2] }
+			)
+			unit.WalkSpeed = 0
+			units[name] = unit
+		end
+		state.Units = { units.target, units.beside, units.alone, units.walker }
+		testkit.eq(run(state, 49)[EVENT.Building_Attack], 1)
+		testkit.eq(at(units.target), "17,10")
+		testkit.eq(at(units.beside), "18,11")
+		testkit.eq(at(units.alone), "14,17", "ไกลจากเป้าเกินไป")
+		testkit.eq(at(units.walker), "14,10")
+		testkit.eq(units.target.Hp, units.target.MaxHp)
+
+		local corner = building("h", WIND_HORN, 1, 1)
+		local flyer = Simulation.RegisterUnit("f", GARGOYLE, 1, { GridX = 0, GridZ = 3 })
+		flyer.WalkSpeed = 0
+		run(newState({ corner, building("m", MINE, 40, 40) }, { flyer }), 1)
+		testkit.eq(at(flyer), "0,6")
+	end
+)
+
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v9: tick 308, AllDestroyed, 100%, 37990"
+	local GOLDEN = "v10: tick 355, AllDestroyed, 100%, 63522"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}

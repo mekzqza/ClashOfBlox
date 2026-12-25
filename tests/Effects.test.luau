@@ -15,6 +15,7 @@ local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, KNIGHT, GOLEM = 1, 2, 3, 7, 11, 15
 local LIGHTNING, HEALING, RAGE = 8, 9, 10
 local TURRET, MINE = 2, 10
 local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP, STORM_SPIRE, MAGE_TOWER = 3, 4, 7, 17, 18, 20, 21, 22
+local EMBER_SPIRE, WIND_HORN = 40, 41
 local CELL = 4
 
 -- ออกไปเจอฐานนี้พร้อมกองทัพนี้
@@ -217,7 +218,7 @@ test(
 		local BuildingConfig = h:require("ReplicatedStorage.Shared.BuildingConfig")
 		local GameEnum = h:require("ReplicatedStorage.Shared.GameEnum")
 		local all = {}
-		for _, name in { "shootArrow", "shootBall", "zap", "beam", "slash", "hit", "explode" } do
+		for _, name in { "shootArrow", "shootBall", "zap", "beam", "slash", "hit", "explode", "gust" } do
 			all[name] = me:watch(name)
 		end
 		local function drawn(look: string?, blast: number): { [string]: number }
@@ -240,7 +241,7 @@ test(
 		end
 
 		local shoots = { Arrow = "shootArrow", Cannon = "shootBall", Mortar = "shootBall", Magic = "shootBall" }
-		shoots.Zap, shoots.Beam = "zap", "beam"
+		shoots.Zap, shoots.Beam, shoots.Gust = "zap", "beam", "gust"
 		for _, unitEnum in UnitConfig.ALL do
 			local unitType = GameEnum:GetUnitTypeById(unitEnum)
 			local unit = UnitConfig:GetUnitData(unitType)
@@ -254,15 +255,19 @@ test(
 		end
 		for buildingEnum = 1, GameEnum.BUILDINGS do
 			local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, 1)
-			if data.Damage then
+			if data.AttackCooldown then
 				local name = GameEnum:GetBuildingTypeById(buildingEnum)
 				local counts = drawn(data.Look, data.SplashRadius or 0)
 				if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Trap" then
-					ok(counts.explode, name)
+					ok(counts.explode or counts.gust, name)
 				else
 					ok(counts[shoots[data.Look]], name)
 				end
 			end
+		end
+		for _, to in { Vector3.new(20, 0, 0), Vector3.new(0, 20, 0) } do -- สปริงดีดขึ้นตรงๆ ได้
+			Effects.attack(me.map, { Look = "Gust", Level = 1, From = CFrame.new(), To = to, Blast = 0 })
+			near(all.gust[#all.gust][1].LookVector:Dot(to), 20, "the wind blows at the target")
 		end
 		world:check()
 	end
@@ -327,6 +332,60 @@ test(
 			eq(options.radius, 18)
 			eq(options.units()[1], me.battle._unitModels.Unit_1)
 		end
+		world:check()
+	end
+)
+
+test(
+	"Ember Spire: ลำแสงเส้นเดียวต่อหนึ่งเป้า ตามเป้าไป และดับเมื่อเป้าตาย",
+	function()
+		local me, world = raider({ a = { 20, 20, EMBER_SPIRE, 1, 0, 0 } }, World.army(0, 2))
+		local beams = me:watch("beam")
+		me:deploy(BARBARIAN, 13, 20)
+		waitUntil(world, function()
+			return #beams == 1
+		end)
+		local unit = me.battle._state.Units[1]
+		local where = beams[1][2]
+		eq(where(), me.battle._unitModels.Unit_1:GetPivot().Position + Vector3.new(0, 3, 0))
+		near(beams[1][3].heatTime, 10, "as red as it is strong")
+		world:step(1)
+		eq(#beams, 1)
+		ok(unit.Hp < unit.MaxHp - 40, "it did shoot many times")
+		me:deploy(BARBARIAN, 13, 22)
+		waitUntil(world, function()
+			return unit.Hp <= 0
+		end)
+		world:step(0.2)
+		eq(where(), nil, "nobody there any more")
+		waitUntil(world, function()
+			return #beams == 2
+		end)
+		me:press("Btn", "GiveUpframe")
+		eq(next(me.battle._beams), nil)
+		world:check()
+	end
+)
+
+test(
+	"Wind Horn: เป่าไปหาตัวที่บินอยู่ ตัวที่โดนปลิวถอยหลังโดยยังหันหน้าเข้าหาป้อม",
+	function()
+		local troops = { { UnitEnum = GARGOYLE, DoneAt = 0 } }
+		local me, world = raider({ a = { 20, 20, WIND_HORN, 1, 0, 0 } }, troops)
+		local gusts = me:watch("gust")
+		me:deploy(GARGOYLE, 8, 20)
+		local model = me.battle._unitModels.Unit_1
+		local closest, farthest = 0, 0
+		waitUntil(world, function()
+			closest = math.max(closest, model:GetPivot().Position.X)
+			return #gusts == 1
+		end)
+		for _ = 1, 10 do
+			world:step(0.05)
+			farthest = math.max(farthest, closest - model:GetPivot().Position.X)
+			ok(model:GetPivot().LookVector.X > 0.9, "still looks at the tower")
+		end
+		ok(farthest > 1.5 * CELL, `{farthest} studs back`)
 		world:check()
 	end
 )

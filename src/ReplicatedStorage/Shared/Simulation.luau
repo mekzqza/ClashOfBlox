@@ -43,6 +43,9 @@ export type BuildingState = {
 	AttackCooldown: number,
 	CooldownLeft: number,
 	TargetId: string?,
+	HeatUp: number,
+	Heat: number, -- % ที่แรงขึ้นแล้วจากการยิงเป้านี้ซ้ำ
+	Push: number,
 }
 
 export type UnitState = {
@@ -147,7 +150,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 9
+Simulation.VERSION = 10
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -155,6 +158,8 @@ Simulation.MATCH_TICKS = 1200 -- 2 นาที
 -- ขอบสนามที่ unit เดินได้ (ช่อง)
 local BOUNDS: Pathfinding.Bounds = { MinX = 0, MaxX = 50, MinZ = 0, MaxZ = 50 }
 Simulation.BOUNDS = BOUNDS
+
+Simulation.MAX_HEAT = 200 -- % ที่ป้อมซึ่งยิงตัวเดิมซ้ำแรงขึ้นได้มากสุด
 
 local DEPLOY_MARGIN = 2 -- วางทหารใกล้ตึกหรือกำแพงที่ยังไม่พังไม่ได้ (ช่อง) กำแพงล้อมฐานจึงมีความหมาย
 local BREAK_STEPS = 12 -- ยอมเดินอ้อมของที่ขวางทางได้ไม่เกินกี่ก้าว
@@ -205,6 +210,9 @@ function Simulation.RegisterBuilding(
 		},
 
 		Damage = if (endTime or 0) == 0 then buildingData.Damage or 0 else 0,
+		Push = if (endTime or 0) == 0 then buildingData.Push or 0 else 0,
+		HeatUp = buildingData.HeatUp or 0,
+		Heat = 0,
 		Range = buildingData.FireRange or 0,
 		MinRange = buildingData.MinRange or 0,
 		SplashRadius = buildingData.SplashRadius or 0,
@@ -466,11 +474,23 @@ local function nearestUnitInRange(building: BuildingState, units: { UnitState })
 	return best
 end
 
+-- ผลักออกจากป้อมไปทางที่ยืนอยู่ แต่ไม่พ้นขอบสนาม
+local function push(building: BuildingState, unit: UnitState)
+	local dx = unit.Position.GridX - building.Position.GridX - (building.Dimensions.Width - 1) / 2
+	local dz = unit.Position.GridZ - building.Position.GridZ - (building.Dimensions.Length - 1) / 2
+	local scale = building.Push / math.max(math.abs(dx), math.abs(dz), 1)
+	unit.Position = {
+		GridX = math.clamp(unit.Position.GridX + math.round(dx * scale), BOUNDS.MinX, BOUNDS.MaxX),
+		GridZ = math.clamp(unit.Position.GridZ + math.round(dz * scale), BOUNDS.MinZ, BOUNDS.MaxZ),
+	}
+	unit.MoveProgress = 0
+end
+
 -- ป้อมยิงหลังทหารขยับเสร็จ ล็อกเป้าเดิมจนตายหรือหลุดระยะ
 -- Hp ที่หมดตรงนี้จะกลายเป็น Unit_Died ตอนต้น tick ถัดไป (ที่เดียวกับดาเมจทุกแหล่ง)
 local function stepDefenses(state: State, stateEvents: { SimEvent })
 	for _, building in state.Buildings do
-		if building.Hp <= 0 or building.Damage <= 0 then
+		if building.Hp <= 0 or building.Damage + building.Push <= 0 then
 			continue
 		end
 		building.CooldownLeft = math.max(0, building.CooldownLeft - 1)
@@ -479,18 +499,25 @@ local function stepDefenses(state: State, stateEvents: { SimEvent })
 		if not target or not canHit(building, target) then
 			target = nearestUnitInRange(building, state.Units)
 			building.TargetId = if target then target.UnitId else nil
+			building.Heat = 0
 		end
 
 		if target and building.CooldownLeft <= 0 then
 			local splash = building.SplashRadius
+			local damage = building.Damage * (100 + building.Heat) // 100
+			building.Heat = math.min(building.Heat + building.HeatUp, Simulation.MAX_HEAT)
+			local center = target.Position -- เป้าเองก็โดนผลัก
 			for _, unit in state.Units do
 				if
 					unit == target
 					or splash > 0
 						and canAim(building, unit)
-						and distanceSq(unit.Position, target.Position) <= splash * splash
+						and distanceSq(unit.Position, center) <= splash * splash
 				then
-					unit.Hp = math.max(0, unit.Hp - building.Damage)
+					unit.Hp = math.max(0, unit.Hp - damage)
+					if building.Push > 0 then
+						push(building, unit)
+					end
 				end
 			end
 			building.CooldownLeft = building.AttackCooldown
@@ -498,7 +525,7 @@ local function stepDefenses(state: State, stateEvents: { SimEvent })
 				Type = Simulation.EVENT.Building_Attack,
 				BuildingId = building.BuildingId,
 				UnitId = target.UnitId,
-				Damage = building.Damage,
+				Damage = damage,
 				SplashRadius = splash,
 			})
 			if building.Category == "Trap" then -- ใช้ได้ครั้งเดียว

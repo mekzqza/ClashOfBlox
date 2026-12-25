@@ -89,6 +89,7 @@ function BattleController.new()
 			IsMoving: boolean,
 		},
 	}
+	self._beams = {} :: { [string]: { UnitId: string, Stop: () -> () } } -- key = BuildingId ของป้อมที่ยิงค้างอยู่
 	self._dying = {} :: { [Model]: thread } -- ท่าตายยังเล่นไม่จบ; thread = งานที่รอเก็บตัวนั้น
 	-- ระยะเยื้องจากกลาง cell ตอนวาง unit ครั้งแรก (visual เท่านั้น — simulation อยู่บน grid ล้วน)
 	self._unitOffsets = {} :: { [string]: Vector3 }
@@ -314,6 +315,32 @@ EventHandler[Simulation.EVENT.Unit_Attack] = function(self, event: Simulation.Si
 	})
 end
 
+-- ลำแสงเส้นเดียวค้างที่เป้าเดิมและร้อนขึ้นเรื่อยๆ ไม่ใช่เส้นใหม่ทุกนัด
+function BattleController:_holdBeam(building: Simulation.BuildingState, unitId: string, from: Vector3)
+	local beam = self._beams[building.BuildingId]
+	if beam and beam.UnitId == unitId then
+		return
+	end
+	self:_stopBeam(building.BuildingId)
+	Sounds.play("Shot")
+	self._beams[building.BuildingId] = {
+		UnitId = unitId,
+		Stop = CombatEffects.beam(from, function(): Vector3?
+			return if self._unitModels[unitId] then self:_aimAt(unitId) else nil
+		end, {
+			heatTime = Simulation.MAX_HEAT / building.HeatUp * building.AttackCooldown * CONFIG.INTERVAL,
+		}),
+	}
+end
+
+function BattleController:_stopBeam(buildingId: string)
+	local beam = self._beams[buildingId]
+	if beam then
+		beam.Stop()
+		self._beams[buildingId] = nil
+	end
+end
+
 EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulation.SimEvent)
 	local center = if event.BuildingId then self:_buildingCenterWorld(event.BuildingId) else nil
 	local unitModel: Model? = if event.UnitId then self._unitModels[event.UnitId] else nil
@@ -329,9 +356,14 @@ EventHandler[Simulation.EVENT.Building_Attack] = function(self, event: Simulatio
 	local from: Vector3 = muzzle
 		or if top and top.Parent:IsA("BasePart")
 			then top.Parent.CFrame:PointToWorldSpace(top.Position)
+			elseif building.Category == "Trap" then center
 			else center + Vector3.new(0, CONFIG.SHOT_HEIGHT, 0)
 	local unitData: any = UnitConfig:GetUnitData(unitModel:GetAttribute("UnitType") :: string)
 	local buildingData: any = BuildingConfig:GetBuildingDataByEnum(building.BuildingEnum, building.BuildingLevel)
+	if buildingData.Look == "Beam" then
+		self:_holdBeam(building, event.UnitId, from)
+		return
+	end
 	local blast = event.SplashRadius or 0
 	Effects.attack(self._BattleFolder, {
 		Look = buildingData.Look,
@@ -491,6 +523,10 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 		if target then
 			Motion.aim(model, target)
 		end
+		local beam = self._beams[buildingId]
+		if beam and (building.Hp <= 0 or building.TargetId ~= beam.UnitId) then
+			self:_stopBeam(buildingId)
+		end
 	end
 
 	for _, unit in self._state.Units do
@@ -530,7 +566,8 @@ function BattleController:_drawUnit(unit: Simulation.UnitState)
 		self._unitVisuals[unitId] = {
 			Prev = prevWorld,
 			Current = currentWorld,
-			Dir = Vector3.new(delta.X, 0, delta.Z),
+			-- เดินได้ทีละช่อง (ทแยง = 1.4) ไกลกว่านั้น = โดนลมพัด: ปลิวถอยหลังโดยยังหันหน้าหาเป้า
+			Dir = if delta.Magnitude > CONFIG.CELL_SIZE * 1.5 then Vector3.zero else Vector3.new(delta.X, 0, delta.Z),
 			StartTime = os.clock(),
 			Duration = 10 / unit.WalkSpeed * CONFIG.INTERVAL,
 			IsMoving = false,
@@ -591,6 +628,7 @@ function BattleController:_clearBase()
 		self._UnitController:RecycleUnit(model)
 	end
 	self._dying = {}
+	self._beams = {}
 	-- ตึก ซาก หลอดเลือด และภาพที่ยังไม่หมดเวลา
 	CombatEffects.clear()
 	if self._BattleFolder then

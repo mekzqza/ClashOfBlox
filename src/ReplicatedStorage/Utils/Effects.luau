@@ -15,6 +15,7 @@ local CONFIG = {
 	SHOT_TIME = 0.3, -- วินาที ช้าสุด: เลือดลดไปแล้วตอนยิง กระสุนจึงต้องไปถึงแทบจะทันที
 	ARROWS = 4, -- ลูกธนูมีกี่หน้าตา
 	REACH = 3, --stud จากอกคนตีถึงจุดที่หมัดลง
+	THROW = 12, --stud ที่กับดักสปริงดีดขึ้นไป
 	BLAST_TIME = 0.25, -- วินาที
 	BLAST_COLOR = Color3.fromRGB(255, 160, 60),
 
@@ -94,7 +95,16 @@ function Effects.attack(parent: Instance?, attack: Attack)
 		return
 	end
 
-	if look == "Arrow" then
+	if look == "Gust" then
+		local way = to - from
+		local up = if way.X == 0 and way.Z == 0 then Vector3.xAxis else Vector3.yAxis -- เป่าขึ้นตรงๆ
+		CombatEffects.gust(CFrame.lookAt(from, to, up), {
+			length = way.Magnitude + (radius or CONFIG.THROW),
+			width = (radius or CONFIG.CELL_SIZE) * 2,
+		})
+		Sounds.play("Shot")
+		return
+	elseif look == "Arrow" then
 		CombatEffects.shootArrow(math.min(attack.Level, CONFIG.ARROWS), from, to, { time = time })
 	elseif look == "Zap" then
 		CombatEffects.zap(from, to)
