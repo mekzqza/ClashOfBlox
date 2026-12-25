@@ -46,6 +46,7 @@ Some things take hours. Make the number smaller while you test, and change it ba
 | The end of a clan war | `SECONDS` to 300 and `GRACE_SECONDS` to 10 in `WarConfig.luau`. The war then takes 5 minutes |
 | The end of a shield | `SHIELD_SECONDS` in `RaidConfig.luau` |
 | New trees and rocks | `OBSTACLE_SECONDS` in `BuildingService.luau` |
+| Gems in the Reward Chest | `ProductionRate` of `RewardChest` to 1 in `BuildingConfig.luau`. The chest then makes 1 Gem a second |
 
 ### The checklist
 
@@ -155,6 +156,21 @@ For 9.4, use your cheapest product first. Buying inside Studio is normally free,
 - [ ] **11.3 Quick rejoin.** Leave and join again at once. → You read "Still loading your save, this can take a minute" at worst, and then your base is there. Test this one with friends (way 4).
 - [ ] **11.4 Strangers have no commands.** Start 3 players. As Player3, who isn't an admin, press F2 and type `setdata me Gems 100`. → The command is refused, and Player3 still has 50 Gems.
 
+#### 12. New buildings, troops and effects (1 player)
+
+First get money (table above) and upgrade the Nexus to level 5. The computer's bases then have every new tower and trap.
+
+- [ ] **12.1 Shop.** Look at every tab. → Every building and all six decorations have a picture. A plain box with a name on it means that the model is missing.
+- [ ] **12.2 Towers.** Raid with Gargoyles, then with Barbarians. → The Mage Tower throws magic at groups. The Ember Spire holds one beam on one troop. The Wind Horn blows only the Gargoyles back. The Eagle Artillery hits troops far away, but not close to it.
+- [ ] **12.3 Traps.** Keep raiding. → You can't see a Spring Trap or a Sky Mine until a troop comes too close. It works once.
+- [ ] **12.4 Golem and Crystal Warden.** Train a Golem (Summon Altar level 5), and use the Crystal Warden (Hero Camp level 4). → They walk and attack with their own animations, and their feet are on the ground.
+- [ ] **12.5 Spells.** Drop Lightning, Healing and Rage in a raid. → Each one has its own picture, as wide as the circle it works in.
+- [ ] **12.6 Spell Forge.** Build one and train a Lightning. → The Army window says "spells: 5/5", and the army space stays the same.
+- [ ] **12.7 Rune Lab.** Open Army > Levels before and after you build one. → The time of the next upgrade is 10 % shorter.
+- [ ] **12.8 Alliance Hall.** 💾 Start a clan. Open Clan before and after you build one. → Your clan can give you 13 spaces of troops, not 10.
+- [ ] **12.9 Reward Chest.** Click it when an icon is above it. → You get the Gems, and green gems fly out.
+- [ ] **12.10 Phone.** Drop a full army with a few spells. → The game doesn't stutter.
+
 ## Way 2: automatic tests
 
 They run the real server and the real screens, only without Studio:
@@ -175,6 +191,7 @@ lune run tests/Home.test.luau       # one file
 | 9 Gems | `GemShop` |
 | 10 Phone | `Controls` |
 | 11 When things go wrong | `Raids`, `Saves`, `Monkey`, `Commands` |
+| 12 New buildings, troops and effects | `Army`, `Clans`, `CombatEffects`, `Effects`, `Home`, `Simulation` |
 | All of it in one go | `Studio` |
 
 **Cheating** can only be tested this way, because normal buttons can't cheat. In a test, `me:forge(...)` sends any message a cheater could send, like "place a turret for free".
