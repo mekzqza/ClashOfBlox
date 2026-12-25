@@ -22,6 +22,7 @@ local BuildingTypeById: { [number]: string } = {
 	[19] = "SkyBallista",
 	[20] = "BombTrap",
 	[21] = "StormSpire",
+	[22] = "MageTower",
 }
 
 local UnitTypeById: { [number]: string } = {

@@ -151,6 +151,24 @@ local Buildings: BuildingData = {
 		},
 	},
 
+	["MageTower"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 1200,
+			UpgradeTime = 90,
+			MaxHp = 450,
+
+			FireRange = 6,
+			SplashRadius = 1,
+			Damage = 22,
+			AttackCooldown = 13,
+			Description = "Magic that hits troops standing close together, on the ground and in the air.",
+		},
+	},
+
 	["StormSpire"] = {
 		Category = "Defence",
 		Width = 3,

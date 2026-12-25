@@ -9,7 +9,7 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
-local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP, STORM_SPIRE = 3, 18, 19, 20, 21
+local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP, STORM_SPIRE, MAGE_TOWER = 3, 18, 19, 20, 21, 22
 local GOBLIN, BARBARIAN, ZOMBIE, BOMBER, ARCHER, WIZARD, GARGOYLE = 1, 2, 3, 4, 5, 6, 7 -- Goblin: Hp 100
 local LIGHTNING, HEALING, RAGE, KNIGHT, OGRE, AIRSHIP, WYVERN = 8, 9, 10, 11, 12, 13, 14
 
@@ -874,9 +874,27 @@ testkit.test(
 	end
 )
 
+testkit.test(
+	"Mage Tower โดนทั้งกลุ่ม ทั้งบนพื้นและที่บินอยู่",
+	function()
+		local tower = building("t", MAGE_TOWER, 10, 10)
+		local state = newState({ tower, building("m", MINE, 40, 40) }, {})
+		local units = {}
+		-- สองตัวแรกอยู่ช่องติดกัน ตัวที่สามห่างจากเป้าสองช่อง
+		for index, enum in { OGRE, WYVERN, OGRE } do
+			units[index] = Simulation.DeployUnit(state, enum, 1, { GridX = 18, GridZ = 10 + index })
+			units[index].WalkSpeed = 0
+		end
+		run(state, 1)
+		testkit.eq(units[1].Hp, units[1].MaxHp - tower.Damage)
+		testkit.eq(units[2].Hp, units[2].MaxHp - tower.Damage)
+		testkit.eq(units[3].Hp, units[3].MaxHp)
+	end
+)
+
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v6: tick 320, AllDestroyed, 100%, 835609"
+	local GOLDEN = "v7: tick 338, AllDestroyed, 100%, 869138"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
 	local buildings, deployments = {}, {}
