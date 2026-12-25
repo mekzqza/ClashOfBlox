@@ -20,7 +20,7 @@ if not sourcemap.ok then
 end
 
 -- ไฟล์ที่ช้าแบ่งเป็นกี่ process: ไฟล์ที่ช้าที่สุดกำหนดว่าทั้งหมดใช้เวลาเท่าไหร่
-local PARTS: { [string]: number } = { Raids = 3, Studio = 3, Monkey = 4, Wars = 2, Clans = 2 }
+local PARTS: { [string]: number } = { Raids = 4, Studio = 3, Monkey = 4, Wars = 2, Clans = 2, Defence = 2 }
 
 type Run = { File: string, Part: string }
 local runs: { Run } = {}

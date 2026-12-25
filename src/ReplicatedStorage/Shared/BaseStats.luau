@@ -203,4 +203,16 @@ function BaseStats.Mine(record: Record, now: number): Mine?
 	}
 end
 
+-- ทรัพยากรที่มีอยู่ในตึกหลังนี้ ไม่ว่าจะเป็นเหมืองหรือคลัง
+function BaseStats.Holds(record: Record): { string }
+	local mine = BaseStats.Mine(record, 0)
+	local held = if mine then { mine.Resource } else {}
+	for resource in STORAGE_OF do
+		if BaseStats.Capacity(record, resource) > 0 then
+			table.insert(held, resource)
+		end
+	end
+	return held
+end
+
 return BaseStats

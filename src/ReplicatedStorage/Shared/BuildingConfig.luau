@@ -18,6 +18,8 @@ local BuildingConfig = {}
 -- Trap = ป้อมที่คนบุกมองไม่เห็น ยิงได้ครั้งเดียวต่อการบุก
 -- Obstacle (งอกเอง) กับ Decoration (ซื้อมาแต่งฐาน) ไม่ได้อยู่ในฐานที่คนบุกเจอ
 export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle" | "Decoration"
+-- หน้าตาของการโจมตี ไม่มีผลกับการรบ (Effects.attack)
+export type Look = "Arrow" | "Cannon" | "Mortar" | "Magic" | "Zap" | "Beam" | "Slash" | "Bomb"
 export type ResourceType = "Crystals" | "Aethers"
 export type Dimensions = { Width: number, Length: number }
 
@@ -32,6 +34,7 @@ export type BuildingLevelData = {
 	SplashRadius: number?, -- โดนทุกตัวในระยะนี้ (ช่อง) รอบเป้า
 	Targets: ("Ground" | "Air")?, -- ไม่ใส่ = ยิงได้ทั้งพื้นและอากาศ
 	Damage: number?,
+	Look: Look?,
 	AttackCooldown: number?, -- กี่ tick ต่อการยิง 1 ครั้ง (10 tick = 1 วินาที)
 	Description: string?,
 	ProductionRate: number?,
@@ -92,6 +95,7 @@ local Buildings: BuildingData = {
             FireRange = 5,
             Damage = 50,
             AttackCooldown = 10,
+            Look = "Cannon",
             Targets = "Ground",
             Description = "Shoots the nearest enemy on the ground.",
         }
@@ -110,6 +114,7 @@ local Buildings: BuildingData = {
 			FireRange = 8,
 			Damage = 25,
 			AttackCooldown = 8,
+			Look = "Arrow",
 			Description = "Shoots far, at troops on the ground and in the air.",
 		},
 	},
@@ -129,6 +134,7 @@ local Buildings: BuildingData = {
 			SplashRadius = 2,
 			Damage = 30,
 			AttackCooldown = 40,
+			Look = "Mortar",
 			Targets = "Ground",
 			Description = "Slow, but hits a whole group on the ground. Cannot hit troops right next to it.",
 		},
@@ -147,6 +153,7 @@ local Buildings: BuildingData = {
 			FireRange = 9,
 			Damage = 120,
 			AttackCooldown = 12,
+			Look = "Arrow",
 			Targets = "Air",
 			Description = "Hits one flying troop very hard. Cannot hit anything on the ground.",
 		},
@@ -166,6 +173,7 @@ local Buildings: BuildingData = {
 			SplashRadius = 1,
 			Damage = 22,
 			AttackCooldown = 13,
+			Look = "Magic",
 			Description = "Magic that hits troops standing close together, on the ground and in the air.",
 		},
 	},
@@ -184,6 +192,7 @@ local Buildings: BuildingData = {
 			SplashRadius = 2,
 			Damage = 35,
 			AttackCooldown = 15,
+			Look = "Zap",
 			Targets = "Air",
 			Description = "Lightning that hits a whole group of flying troops. Cannot hit anything on the ground.",
 		},
@@ -204,6 +213,7 @@ local Buildings: BuildingData = {
 			SplashRadius = 2,
 			Damage = 100,
 			AttackCooldown = 80,
+			Look = "Mortar",
 			Description = "Hits groups anywhere, on the ground and in the air. Cannot hit troops close to it.",
 		},
 	},
@@ -237,6 +247,7 @@ local Buildings: BuildingData = {
 			SplashRadius = 2,
 			Damage = 60,
 			AttackCooldown = 10,
+			Look = "Bomb",
 			Targets = "Ground",
 			Description = "Attackers can't see it. Explodes under troops, and is ready again for the next raid.",
 		},

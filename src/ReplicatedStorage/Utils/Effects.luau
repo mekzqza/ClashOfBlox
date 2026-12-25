@@ -4,18 +4,22 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local CombatEffects = require(ReplicatedStorage.Utils.CombatEffects)
+local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local CONFIG = {
 	CELL_SIZE = 4, --stud
 
-	SHOT_TIME = 0.1, -- วินาที
-	SHOT_THICKNESS = 0.3, --stud
-	SHOT_COLOR = Color3.fromRGB(120, 200, 255),
+	SHOT_SPEED = 90, --stud ต่อวินาที
+	SHOT_TIME = 0.3, -- วินาที ช้าสุด: เลือดลดไปแล้วตอนยิง กระสุนจึงต้องไปถึงแทบจะทันที
+	ARROWS = 4, -- ลูกธนูมีกี่หน้าตา
+	REACH = 3, --stud จากอกคนตีถึงจุดที่หมัดลง
+	BLAST_TIME = 0.25, -- วินาที
+	BLAST_COLOR = Color3.fromRGB(255, 160, 60),
 
 	CHUNKS = 7,
 	CHUNK_TIME = 1,
-	PUFF_TIME = 0.4,
 
 	RANGE = "Range",
 	RANGE_LINE = 0.7, --stud
@@ -27,6 +31,15 @@ local CONFIG = {
 }
 
 local Effects = {}
+
+export type Attack = {
+	Look: BuildingConfig.Look?, -- nil = ชกหรือฟาดธรรมดา
+	Level: number,
+	From: CFrame, -- ปากกระบอก หรืออกของคนตี หันไปหาเป้า
+	To: Vector3,
+	Blast: number, -- โดนรอบเป้ากี่ช่อง; 0 = โดนตัวเดียว
+	InAir: boolean?, -- เป้าบินอยู่
+}
 
 -- seconds = nil: อยู่จนกว่าผู้เรียกจะทำลายเอง
 -- goals = ค่าที่ค่อยๆ เปลี่ยนไปจนหมดเวลา เช่น { Transparency = 1 }
@@ -55,19 +68,60 @@ function Effects.part(
 	return part
 end
 
-function Effects.shot(parent: Instance?, from: Vector3, to: Vector3)
-	local length = (to - from).Magnitude
-	Effects.part(parent, {
-		Material = Enum.Material.Neon,
-		Color = CONFIG.SHOT_COLOR,
-		Size = Vector3.new(CONFIG.SHOT_THICKNESS, CONFIG.SHOT_THICKNESS, length),
-		CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -length / 2),
-	}, CONFIG.SHOT_TIME)
+-- รัศมีของวงบนพื้น (stud) ที่คลุมทุกช่องซึ่งห่างจากช่องกลางไม่เกิน cells
+function Effects.radius(cells: number): number
+	return (cells + 0.5) * CONFIG.CELL_SIZE
+end
+
+-- ภาพและเสียงของการโจมตีหนึ่งครั้ง
+function Effects.attack(parent: Instance?, attack: Attack)
+	local look, from, to = attack.Look, attack.From.Position, attack.To
+	local radius = if attack.Blast > 0 then Effects.radius(attack.Blast) else nil
+	local time = math.min((to - from).Magnitude / CONFIG.SHOT_SPEED, CONFIG.SHOT_TIME)
+
+	if look == "Cannon" or look == "Mortar" or look == "Magic" then
+		Sounds.play("Shot")
+		CombatEffects.shootBall(look, from, to, { -- ระเบิดเองเมื่อถึงเป้า
+			time = time,
+			radius = radius,
+			inAir = attack.InAir or not radius,
+			onHit = if radius
+				then function()
+					Sounds.play("Blast")
+				end
+				else nil,
+		})
+		return
+	end
+
+	if look == "Arrow" then
+		CombatEffects.shootArrow(math.min(attack.Level, CONFIG.ARROWS), from, to, { time = time })
+	elseif look == "Zap" then
+		CombatEffects.zap(from, to)
+	elseif look == "Beam" then
+		CombatEffects.beam(from, to, { time = CONFIG.SHOT_TIME, heatTime = CONFIG.SHOT_TIME })
+	elseif look == "Slash" then
+		CombatEffects.slash(attack.From, { tilt = math.random(-45, 45) })
+	elseif not look then
+		CombatEffects.hit(attack.From * Vector3.new(0, 0, -CONFIG.REACH))
+	end
+
+	local isMelee = look == "Slash" or not look
+	if not radius then
+		Sounds.play(if isMelee then "Hit" else "Shot")
+		return
+	end
+	Sounds.play("Blast")
+	if isMelee then
+		Effects.ring(parent, to, attack.Blast, CONFIG.BLAST_COLOR, CONFIG.BLAST_TIME)
+	else
+		CombatEffects.explode(to, { radius = radius, inAir = attack.InAir })
+	end
 end
 
 -- วงบนพื้น รัศมีนับเป็นช่องจากช่องกลาง; จางลงเรื่อยๆ จึงบอกเวลาที่เหลือไปในตัว
 function Effects.ring(parent: Instance?, center: Vector3, radius: number, color: Color3, seconds: number)
-	local size = (radius * 2 + 1) * CONFIG.CELL_SIZE
+	local size = Effects.radius(radius) * 2
 	Effects.part(parent, {
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Neon,
@@ -106,17 +160,6 @@ function Effects.range(model: Model, buildingEnum: number, level: number): Folde
 		disc(data.MinRange - 1, CONFIG.RANGE_LINE, CONFIG.TOO_CLOSE_COLOR, 0.1)
 	end
 	return folder
-end
-
--- ควันฟุ้งตรงที่ทหารหายไป
-function Effects.puff(parent: Instance?, position: Vector3)
-	Effects.part(parent, {
-		Shape = Enum.PartType.Ball,
-		Color = Color3.new(1, 1, 1),
-		Transparency = 0.3,
-		Size = Vector3.one * 2,
-		Position = position,
-	}, CONFIG.PUFF_TIME, { Size = Vector3.one * 6, Transparency = 1 })
 end
 
 -- เศษกระเด็นออกรอบตัว แล้วร่วงทะลุพื้นหายไป (width = ความกว้างของที่พัง หน่วย stud)

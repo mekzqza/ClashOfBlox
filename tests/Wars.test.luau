@@ -178,7 +178,9 @@ test(
 		dragon:give("ShieldUntil", world:time() + 9999)
 		local trophies, crystals = bear:data().Trophies, bear:data().Crystals
 		local lost = dragon:data().Crystals
+		local loot = bear:watch("loot")
 		attack(bear, "P2", 15)
+		eq(#loot, 0, "it does not look like stealing either")
 		ok(bear:sees("War attack: 3 stars for Bears"))
 		eq(bear:data().Trophies, trophies)
 		eq(bear:data().Crystals, crystals)

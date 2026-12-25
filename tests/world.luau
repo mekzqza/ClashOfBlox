@@ -318,8 +318,8 @@ local implemented = {
 		SetPrimaryPartCFrame = function(self, cframe)
 			self:SetAttribute("Pivot", cframe)
 		end,
-		GetBoundingBox = function()
-			return CFrame.new(), Vector3.one
+		GetBoundingBox = function(self)
+			return self:GetPivot(), Vector3.one
 		end,
 		GetExtentsSize = function()
 			return Vector3.one
@@ -333,6 +333,7 @@ local implemented = {
 		end,
 	},
 	ParticleEmitter = { Emit = function() end },
+	Trail = { Clear = function() end },
 	Sound = {
 		Play = function(self)
 			self:SetAttribute("Played", (self:GetAttribute("Played") or 0) + 1)
@@ -447,6 +448,18 @@ local function makeAssets(buildings: { string }, units: { string }, clips: any?)
 			end
 		end
 	end
+
+	-- ลูกธนูสี่หน้าตาและแสงดาบ ที่ CombatEffects ใช้
+	local vfx = make("Folder", "VFX", assets)
+	local arrows = make("Folder", "Arrow", vfx)
+	for level = 1, 4 do
+		local arrow = make("Model", tostring(level), arrows)
+		arrow.PrimaryPart = make("Part", "Root", arrow)
+		make("Trail", "Trail", arrow.PrimaryPart)
+	end
+	local slash = make("Model", "SwordSlash", vfx)
+	slash.PrimaryPart = make("Part", "Root", slash)
+	make("Part", "Blade", slash):SetAttribute("Order", 0.5)
 
 	local skin = make("Model", "Default", make("Folder", "MapSkin", assets))
 	skin.PrimaryPart = make("Part", "Ground", skin)
@@ -749,6 +762,7 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 		Heartbeat = heartbeat,
 		RenderStepped = heartbeat,
 		PreSimulation = heartbeat,
+		PreRender = heartbeat,
 		IsStudio = function()
 			return world.studio == true
 		end,
@@ -778,6 +792,11 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 	service("Workspace", {
 		GetServerTimeNow = function()
 			return world:_wallTime()
+		end,
+		BulkMoveTo = function(_, parts, places)
+			for index, part in parts do
+				part.CFrame = places[index]
+			end
 		end,
 	})
 
@@ -1205,6 +1224,17 @@ function Client:_boot(options)
 	self.bus = side.h:require("ReplicatedStorage.SystemsShared.EventBus")
 	self.events = side.h:require("ReplicatedStorage.Shared.Events")
 	self.zap = side.h:require("ReplicatedStorage.Shared.ZapClient")
+end
+
+-- จดทุกครั้งที่ภาพนี้ใน CombatEffects ถูกเรียกตั้งแต่ตอนนี้ (ยังวาดตามปกติ): { { ค่าที่ส่งมา... }, ... }
+function Client:watch(name: string)
+	local effects = self.side.h:require("ReplicatedStorage.Utils.CombatEffects")
+	local calls, draw = {}, effects[name] or error(`ไม่มีภาพชื่อ {name}`)
+	effects[name] = function(...)
+		table.insert(calls, { ... })
+		return draw(...)
+	end
+	return calls
 end
 
 function Client:controller(name: string)

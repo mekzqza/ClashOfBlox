@@ -125,7 +125,6 @@ export type SimEvent = {
 	TargetId: string?,
 	BuildingId: string?,
 	Damage: number?,
-	IsRanged: boolean?, -- ฝั่ง visual วาดกระสุน (หรือลูกระเบิดที่ทิ้งลงมา)
 	SplashRadius: number?, -- ฝั่ง visual วาดวงระเบิด
 }
 
@@ -602,7 +601,6 @@ local function strikes(unit: UnitState, targetId: string, stateEvents: { SimEven
 		UnitId = unit.UnitId,
 		TargetId = targetId,
 		Damage = unit.Damage,
-		IsRanged = unit.Range ~= 1,
 		SplashRadius = unit.SplashRadius,
 	})
 	return true

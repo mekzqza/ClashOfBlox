@@ -11,6 +11,7 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local CombatEffects = require(ReplicatedStorage.Utils.CombatEffects)
 local Effects = require(ReplicatedStorage.Utils.Effects)
 local Motion = require(ReplicatedStorage.Utils.Motion)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
@@ -40,8 +41,6 @@ local CONFIG = {
 	PREVIEW_ID = "fake_building_id_for_preview",
 	PREVIEW_LEVEL = 1,
 
-	DONE_COLOR = Color3.fromRGB(255, 214, 90),
-	DONE_TIME = 0.8, -- วินาที
 	CLEARED_COLOR = Color3.fromRGB(110, 90, 60),
 	ROW_COLOR = Color3.fromRGB(255, 200, 61), -- กรอบของกำแพงแถวที่เลือก
 }
@@ -280,7 +279,7 @@ function BuildingController:Apply(buildingId: string, record: BaseStats.Record?)
 end
 
 -- ตึกหลังหนึ่งเปลี่ยนไปต่อหน้าผู้เล่น: แสงและเสียงบอกว่าเกิดอะไรขึ้น (record = nil: เก็บกวาดไปแล้ว)
-function BuildingController:_announce(old: any, record: BaseStats.Record?)
+function BuildingController:_announce(buildingId: string, old: any, record: BaseStats.Record?)
 	if not self._BuildingFolder.Parent then
 		return -- ไม่อยู่บ้าน
 	end
@@ -291,17 +290,20 @@ function BuildingController:_announce(old: any, record: BaseStats.Record?)
 	if not size then
 		return
 	end
-	local center = self._GridController:GridCoordsToWorld(gridx, gridz, size.Length, size.Width)
 
 	if not record then
+		local center = self._GridController:GridCoordsToWorld(gridx, gridz, size.Length, size.Width)
 		Effects.burst(self._BuildingFolder, center, size.Length * CONFIG.CELL_SIZE, CONFIG.CLEARED_COLOR)
 		Sounds.play("Collapse")
 	elseif not old or old.Gridx ~= gridx or old.Gridz ~= gridz then
 		Sounds.play("Place")
 	elseif old.BuildingLevel < record[FIELD.BuildingLevel] then
-		Effects.ring(self._BuildingFolder, center, size.Length / 2, CONFIG.DONE_COLOR, CONFIG.DONE_TIME)
+		CombatEffects.levelUp(self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
 		Sounds.play("Done")
 	elseif old.LastCollectedTime ~= record[FIELD.LastCollectedTime] then
+		for _, resource in BaseStats.Holds(record) do
+			CombatEffects.loot(resource, self._BuildingStore:GetBuildingData(buildingId).BuildingModel)
+		end
 		Sounds.play("Collect")
 	end
 end
@@ -681,7 +683,7 @@ function BuildingController:Start()
 			local old = self._BuildingStore:GetBuildingData(buildingId)
 			self:Apply(buildingId, change.Value)
 			if old or change.Value then
-				self:_announce(old, change.Value)
+				self:_announce(buildingId, old, change.Value)
 			end
 		elseif change.Key == "PlayerBuildings" then
 			self:_applyAll()

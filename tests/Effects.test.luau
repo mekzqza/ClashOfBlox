@@ -11,9 +11,10 @@ local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 
-local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, HEALING, KNIGHT, GOLEM = 1, 2, 3, 7, 9, 11, 15
+local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, KNIGHT, GOLEM = 1, 2, 3, 7, 11, 15
+local LIGHTNING, HEALING, RAGE = 8, 9, 10
 local TURRET, MINE = 2, 10
-local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP, STORM_SPIRE = 3, 4, 7, 17, 18, 20, 21
+local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP, STORM_SPIRE, MAGE_TOWER = 3, 4, 7, 17, 18, 20, 21, 22
 local CELL = 4
 
 -- ออกไปเจอฐานนี้พร้อมกองทัพนี้
@@ -169,33 +170,164 @@ test(
 )
 
 test(
-	"ป้อมยิงจากยอด โดนที่ตัวทหาร; Storm Spire ระเบิดบนฟ้า ป้อมอื่นระเบิดที่พื้น",
+	"ป้อมยิงจากยอด โดนที่ตัวทหาร; ระเบิดกลางฝูงที่บินอยู่ หรือที่พื้นใต้ตัวที่เดิน",
 	function()
-		for buildingEnum, unitEnum in { [STORM_SPIRE] = GARGOYLE, [MORTAR] = ZOMBIE } do
+		for buildingEnum, unitEnum in { [STORM_SPIRE] = GARGOYLE, [MORTAR] = ZOMBIE, [MAGE_TOWER] = GARGOYLE } do
 			local troops = { { UnitEnum = unitEnum, DoneAt = 0 } }
-			local options = { buildingModels = { "StormSpire" } } -- ป้อมที่สองเป็นกล่องแทนโมเดล
+			local options = { buildingModels = { "StormSpire" } } -- ป้อมอื่นเป็นกล่องแทนโมเดล
 			local me, world = raider({ a = { 20, 20, buildingEnum, 1, 0, 0 } }, troops, options)
+			local zaps, balls, blasts = me:watch("zap"), me:watch("shootBall"), me:watch("explode")
 			me:deploy(unitEnum, 14, 20)
-			local shot, ring
 			waitUntil(world, function()
-				for _, child in me.battle._BattleFolder:GetChildren() do
-					if child:IsA("Part") and child.Shape == roblox.Enum.PartType.Cylinder then
-						ring = child
-					elseif child:IsA("Part") and math.abs(child.Size.X - 0.3) < 0.001 then
-						shot = child
-					end
-				end
-				return shot ~= nil
+				return #zaps + #balls > 0
 			end)
 			local unit = me.battle._unitModels.Unit_1:GetPivot().Position
-			local ground = me.battle:GridCoordsToWorld(0, 0, 1, 1).Y
-			local isFlying = unitEnum == GARGOYLE
-			near(ring.CFrame.Position.Y - ground, (if isFlying then 12 else 0) + 0.3, "the blast")
 			local tip = me.battle._buildingModels.a:FindFirstChildWhichIsA("Attachment", true)
-			local top = tip.Parent.CFrame:PointToWorldSpace(tip.Position)
-			near(shot.CFrame.Position.Y, (top.Y + unit.Y + 3) / 2, "the shot, half way")
+			local isFlying = unitEnum == GARGOYLE
+			local goal = if isFlying then unit + Vector3.new(0, 3, 0) else unit
+			local blast
+			if buildingEnum == STORM_SPIRE then
+				eq(zaps[1][2], goal)
+				eq(zaps[1][1], tip.Parent.CFrame:PointToWorldSpace(tip.Position))
+				blast = blasts[1][2]
+				eq(blasts[1][1], goal)
+			else
+				eq(balls[1][1], if buildingEnum == MORTAR then "Mortar" else "Magic")
+				eq(balls[1][2], tip.Parent.CFrame:PointToWorldSpace(tip.Position))
+				eq(balls[1][3], goal)
+				blast = balls[1][4]
+				ok(blast.time <= 0.3, "it has already hurt them")
+			end
+			eq(blast.inAir, isFlying)
+			near(blast.radius, if buildingEnum == MAGE_TOWER then 6 else 10, "every cell that is hit")
+			world:step(1)
+			ok(heard(me, "Blast") > 0)
 			world:check()
 		end
+	end
+)
+
+test(
+	"ทุกตัวที่ตีได้มีภาพของตัวเอง และตัวที่ตีจากไกลมีของลอยไปถึงเป้า",
+	function()
+		local me, world = World.solo()
+		local h = me.side.h
+		local Effects = h:require("ReplicatedStorage.Utils.Effects")
+		local UnitConfig = h:require("ReplicatedStorage.Shared.UnitConfig")
+		local BuildingConfig = h:require("ReplicatedStorage.Shared.BuildingConfig")
+		local GameEnum = h:require("ReplicatedStorage.Shared.GameEnum")
+		local all = {}
+		for _, name in { "shootArrow", "shootBall", "zap", "beam", "slash", "hit", "explode" } do
+			all[name] = me:watch(name)
+		end
+		local function drawn(look: string?, blast: number): { [string]: number }
+			local counts = {}
+			for name, calls in all do
+				table.clear(calls)
+			end
+			Effects.attack(me.map, {
+				Look = look,
+				Level = 5,
+				From = CFrame.new(0, 5, 0),
+				To = Vector3.new(20, 0, 0),
+				Blast = blast,
+			})
+			for name, calls in all do
+				counts[name] = if #calls > 0 then #calls else nil
+			end
+			world:step(0.5)
+			return counts
+		end
+
+		local shoots = { Arrow = "shootArrow", Cannon = "shootBall", Mortar = "shootBall", Magic = "shootBall" }
+		shoots.Zap, shoots.Beam = "zap", "beam"
+		for _, unitEnum in UnitConfig.ALL do
+			local unitType = GameEnum:GetUnitTypeById(unitEnum)
+			local unit = UnitConfig:GetUnitData(unitType)
+			if not unit.Spell then
+				local counts = drawn(unit.Look, unit.SplashRadius or 0)
+				ok(next(counts), unitType)
+				if unit[1].Range ~= 1 then
+					ok(counts[shoots[unit.Look]], `{unitType} attacks from far away`)
+				end
+			end
+		end
+		for buildingEnum = 1, GameEnum.BUILDINGS do
+			local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, 1)
+			if data.Damage then
+				local name = GameEnum:GetBuildingTypeById(buildingEnum)
+				local counts = drawn(data.Look, data.SplashRadius or 0)
+				if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Trap" then
+					ok(counts.explode, name)
+				else
+					ok(counts[shoots[data.Look]], name)
+				end
+			end
+		end
+		world:check()
+	end
+)
+
+test(
+	"ของกระเด็นออกจากตึกที่พังเฉพาะตึกที่มีของ และชนะเท่านั้นที่มีพลุ",
+	function()
+		for stars, base in
+			{
+				[0] = { mine = { 20, 20, MINE, 1, 0, 0 }, a = { 40, 40, MINE, 1, 0, 0 }, b = { 45, 45, MINE, 1, 0, 0 } },
+				[3] = { mine = { 20, 20, MINE, 1, 0, 0 }, turret = { 20, 24, TURRET, 1, 0, 0 } },
+			}
+		do
+			local me, world = raider(base, World.army(0, 12))
+			local falls, loot, fireworks = me:watch("collapse"), me:watch("loot"), me:watch("victory")
+			local arrivals, ghosts = me:watch("deploy"), me:watch("defeat")
+			local ended = me:record("LOCAL_RAID_ENDED")
+			for z = 18, 29 do
+				me:deploy(BARBARIAN, 15, z)
+			end
+			eq(#arrivals, 12)
+			waitUntil(world, function()
+				return #falls == (if stars == 3 then 2 else 1)
+			end)
+			eq(#loot, 1, "only the mine has something to steal")
+			eq(loot[1][1], "Crystals")
+			if stars == 0 then
+				me:press("Btn", "GiveUpframe")
+			end
+			world:step(2)
+			eq(#ended, 1)
+			eq(ended[1].Stars, stars)
+			eq(#fireworks, if stars > 0 then 1 else 0)
+			eq(#ghosts > 0, stars == 3, "the turret shot somebody")
+			world:check()
+		end
+	end
+)
+
+test(
+	"เวทมนตร์: วงกว้างเท่าที่ได้ผลจริง นานเท่าที่ได้ผลจริง และรู้ว่าใครอยู่ในสนาม",
+	function()
+		local troops = World.army(2)
+		for _, spell in { LIGHTNING, HEALING, RAGE } do
+			table.insert(troops, { UnitEnum = spell, DoneAt = 0 })
+		end
+		local me, world = raider({ mine = { 40, 40, MINE, 1, 0, 0 } }, troops)
+		local bolts, spells = me:watch("lightning"), me:watch("castSpell")
+		me:deploy(GOBLIN, 5, 5)
+		me:deploy(LIGHTNING, 40, 40)
+		me:deploy(HEALING, 5, 6)
+		me:deploy(RAGE, 5, 6)
+		world:step(0.5)
+		eq(#bolts, 1)
+		eq(bolts[1][1], me.battle:GridCoordsToWorld(40, 40, 1, 1))
+		eq(#spells, 2)
+		for index, expected in { { "Healing", 10 }, { "Rage", 8 } } do
+			local name, _, options = table.unpack(spells[index])
+			eq(name, expected[1])
+			ok(math.abs(options.time - expected[2]) < 0.2, `{name}: {options.time} seconds`)
+			eq(options.radius, 18)
+			eq(options.units()[1], me.battle._unitModels.Unit_1)
+		end
+		world:check()
 	end
 )
 
@@ -209,7 +341,16 @@ test(
 		me:deploy(HEALING, 20, 20)
 		world:step(1)
 		ok(#me.battle._BattleFolder:GetChildren() > 2)
+		local function shown(): number
+			local count = 0
+			for _, part in me.pool.CombatEffectsInUse:GetChildren() do
+				count += if part:IsA("BasePart") and part.Transparency < 1 then 1 else 0
+			end
+			return count
+		end
+		ok(shown() > 20, "the healing circle")
 		me:press("Btn", "GiveUpframe")
+		eq(shown(), 0)
 		eq(#me.battle._BattleFolder:GetChildren(), 0)
 		world:step(15)
 		eq(#me.battle._BattleFolder:GetChildren(), 0)
@@ -766,6 +907,7 @@ test(
 	"ฐานของเรา: โหลดเสร็จเงียบๆ วางตึก สร้างเสร็จ และเก็บของ มีเสียง",
 	function()
 		local me, world = World.solo({ Crystals = 1000 })
+		local lights, loot = me:watch("levelUp"), me:watch("loot")
 		for _, name in { "Place", "Done", "Collect", "Collapse" } do
 			eq(heard(me, name), 0, name)
 		end
@@ -779,11 +921,15 @@ test(
 		end)
 		world:step(1)
 		eq(heard(me, "Done"), 1)
+		eq(#lights, 1)
+		eq(lights[1][1], me:buildingModel("n5"), "around the finished building, not the building site")
 		world:step(120)
 		eq(heard(me, "Collect"), 0)
 		me:clickBuilding("n5")
 		world:step(1)
 		eq(heard(me, "Collect"), 1)
+		eq(#loot, 1)
+		eq(loot[1][1], "Aethers")
 		me:move("n5", 5, 9)
 		world:step(1)
 		eq(heard(me, "Place"), 2)
