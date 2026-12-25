@@ -111,7 +111,7 @@ function InraidController:RegisterUnitCard(unit: TroopCardField)
 			TextStrokeTransparency = 0,
 			ZIndex = 10,
 		})
-	name.Text = unitType
+	name.Text = GameEum.Display(unitType)
 
 	self._cardActivated[card] = {
 		conn = card.Btn.Activated:Connect(function()

@@ -77,11 +77,11 @@ local function loadTracks(model: Model, unitType: string): { [number]: Animation
 	return tracks
 end
 
--- ข้อต่อที่ขยับได้ และปล่อยให้ชิ้นส่วนขยับตามได้: ตรึงไว้แค่ HumanoidRootPart
+-- ข้อต่อที่ขยับได้ และปล่อยให้ชิ้นส่วนขยับตามได้: ตรึงไว้แค่ HumanoidRootPart (ไม่มีชื่อนี้ = PrimaryPart)
 -- ชิ้นที่ไม่ได้ต่อกับใครไม่ถูกแตะ ไม่งั้นมันร่วงหายไปจากแมพ
 local function freeJoints(model: Model): { Joint }
 	local joints: { Joint } = {}
-	local root = model:FindFirstChild("HumanoidRootPart", true)
+	local root = model:FindFirstChild("HumanoidRootPart", true) or model.PrimaryPart
 	if not root then
 		return joints
 	end

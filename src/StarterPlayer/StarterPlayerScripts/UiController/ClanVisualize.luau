@@ -169,7 +169,10 @@ function ClanVisualize:_giveRows(other: ClanConfig.Member, userId: string, space
 					OnClick = ask("Give", { UserId = tonumber(userId), Number = unitEnum, Count = amount }),
 				})
 			end
-			table.insert(rows, { Text = `{GameEnum:GetUnitTypeById(unitEnum)}: {count} ready`, Buttons = buttons })
+			table.insert(
+				rows,
+				{ Text = `{GameEnum.Display(GameEnum:GetUnitTypeById(unitEnum))}: {count} ready`, Buttons = buttons }
+			)
 		end
 	end
 	if #rows == 1 then

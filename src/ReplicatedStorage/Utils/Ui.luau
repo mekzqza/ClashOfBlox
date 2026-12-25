@@ -134,7 +134,7 @@ function Ui.photograph(viewPort: ViewportFrame, model: Model)
 	local distance = radius / math.tan(math.rad(camera.FieldOfView / 2))
 
 	local rotation = CFrame.fromEulerAnglesYXZ(math.rad(-25), math.rad(45), 0)
-	if model:FindFirstChild("HumanoidRootPart", true) then
+	if model:FindFirstChildWhichIsA("AnimationController", true) then
 		-- ตัวละคร: ถ่ายจากด้านหน้า ไม่ว่าโมเดลจะหันไปทางไหน
 		rotation = boundsCF.Rotation * CFrame.fromEulerAnglesYXZ(math.rad(-15), math.rad(205), 0)
 	end

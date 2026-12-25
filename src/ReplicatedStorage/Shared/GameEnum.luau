@@ -55,6 +55,8 @@ local UnitTypeById: { [number]: string } = {
 	[12] = "Ogre",
 	[13] = "Airship",
 	[14] = "Wyvern",
+	[15] = "Golem",
+	[16] = "CrystalWarden",
 }
 
 local MapSkinById: { [number]: string } = {

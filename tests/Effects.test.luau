@@ -11,7 +11,7 @@ local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 
-local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, HEALING, KNIGHT = 1, 2, 3, 7, 9, 11
+local GOBLIN, BARBARIAN, ZOMBIE, GARGOYLE, HEALING, KNIGHT, GOLEM = 1, 2, 3, 7, 9, 11, 15
 local TURRET, MINE = 2, 10
 local TOWER, TREE, HERO_CAMP, WALL, MORTAR, TRAP, STORM_SPIRE = 3, 4, 7, 17, 18, 20, 21
 local CELL = 4
@@ -330,6 +330,22 @@ test(
 		eq(me.battle._unitModels.Unit_2, model, "used again")
 		world:step(0.3)
 		near(heightOf(model), 1)
+		world:check()
+	end
+)
+
+test(
+	"ตัวที่ไม่มี HumanoidRootPart ขยับตามคลิปได้เหมือนกัน โดยตรึง PrimaryPart ไว้",
+	function()
+		local options = { clips = { Golem = { Moving = raised(2) } }, unitModels = { "Golem" } }
+		local troops = { { UnitEnum = GOLEM, DoneAt = 0 } }
+		local me, world = raider({ mine = { 40, 40, MINE, 1, 0, 0 } }, troops, options)
+		me:deploy(GOLEM, 5, 5)
+		world:step(0.5)
+		local model = me.battle._unitModels.Unit_1
+		eq(model.Base.Anchored, true)
+		eq(model.Torso.Anchored, false)
+		near(heightOf(model), 2, "walks by its clip")
 		world:check()
 	end
 )

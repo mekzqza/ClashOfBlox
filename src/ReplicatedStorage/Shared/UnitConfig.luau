@@ -240,6 +240,25 @@ local Units: { [string]: UnitData } = {
 			AttackCooldown = 15,
 		},
 	},
+	["Golem"] = {
+		UnlockLevel = 5,
+		Description = "The toughest of all. Slowly walks to the defences and lets them shoot at it.",
+		Prefers = "Defence",
+		Space = 12,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 280,
+			TrainTime = 80,
+			UpgradeCost = 1000,
+			UpgradeTime = 120,
+			MaxHp = 4500,
+
+			Damage = 60,
+			WalkSpeed = 1,
+			Range = 1,
+			AttackCooldown = 20,
+		},
+	},
 	["Knight"] = {
 		UnlockLevel = 2,
 		IsHero = true,
@@ -257,6 +276,26 @@ local Units: { [string]: UnitData } = {
 			WalkSpeed = 3,
 			Range = 1,
 			AttackCooldown = 10,
+		},
+	},
+	["CrystalWarden"] = {
+		UnlockLevel = 4,
+		IsHero = true,
+		Description = "Hero: slower than the Knight, but tougher, and the sword also hits what stands next to the target.",
+		SplashRadius = 1,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 0,
+			TrainTime = 0,
+			UpgradeCost = 900,
+			UpgradeTime = 90,
+			RecoverTime = 420,
+			MaxHp = 1300,
+
+			Damage = 75,
+			WalkSpeed = 2,
+			Range = 1,
+			AttackCooldown = 12,
 		},
 	},
 

@@ -48,7 +48,7 @@ local function forgery(int, one): (string, any)
 		},
 		C2S_PLAYER_CLICK_COLLECTOR = { CollectorType = one({ "CrystalCollector", "AetherCollector", "Nothing" }) },
 		C2S_TROOP_ACTION = {
-			UnitEnum = int(0, 16),
+			UnitEnum = int(0, 18),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
 		},
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
@@ -56,7 +56,7 @@ local function forgery(int, one): (string, any)
 		C2S_REQUEST_FINDING_RAID = {},
 		C2S_RAID_TARGET_ARRIVED = {},
 		C2S_DEPLOY_TROOP = {
-			UnitEnum = int(0, 16),
+			UnitEnum = int(0, 18),
 			Gridx = spot.Gridx,
 			Gridz = spot.Gridz,
 			Tick = int(0, 1300),

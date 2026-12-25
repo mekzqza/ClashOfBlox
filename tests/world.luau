@@ -427,7 +427,7 @@ local function makeAssets(buildings: { string }, units: { string }, clips: any?)
 	local unitFolder = make("Folder", "Units", assets)
 	for _, name in units do
 		local model = make("Model", "1", make("Folder", name, unitFolder))
-		local root = make("Part", "HumanoidRootPart", model)
+		local root = make("Part", if name == "Golem" then "Base" else "HumanoidRootPart", model) -- เหมือนในไฟล์จริง
 		model.PrimaryPart = root
 		local torso = make("Part", "Torso", model, { Anchored = true })
 		make("Motor6D", "RootJoint", root, { Part0 = root, Part1 = torso })

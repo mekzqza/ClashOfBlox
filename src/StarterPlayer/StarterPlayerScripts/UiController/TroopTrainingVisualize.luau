@@ -27,6 +27,8 @@ local ICONS: { [string]: string } = {
 	Healing = "💚",
 	Rage = "🔥",
 	Knight = "🛡️",
+	Golem = "🗿",
+	CrystalWarden = "🔷",
 }
 
 local TAB = { TRAIN = "Train", TROOPS = "Troops", LEVELS = "Levels" }
@@ -98,6 +100,7 @@ function TroopTrainingVisualize:_heroRow(unitEnum: number): Ui.Row
 	local readyAt = (self._PlayerDataController:Get("HeroReadyAt") or {} :: any)[unitType] or 0
 	local left: number = readyAt - workspace:GetServerTimeNow()
 	local missing = self:_missing(unitEnum, 1)
+	local name = GameEnum.Display(unitType)
 
 	local button: Ui.Button? = nil
 	if missing then
@@ -112,10 +115,8 @@ function TroopTrainingVisualize:_heroRow(unitEnum: number): Ui.Row
 	end
 	return {
 		Picture = pictureOf(unitType, Army.LevelOf(self:_troopLevels(), unitEnum, workspace:GetServerTimeNow())),
-		Text = (if missing
-			then unitType
-			elseif left > 0 then `{unitType}: rests for {Ui.time(left)}`
-			else `{unitType}: ready`) .. `\n{(UnitConfig:GetUnitData(unitType) :: any).Description}`,
+		Text = (if missing then name elseif left > 0 then `{name}: rests for {Ui.time(left)}` else `{name}: ready`)
+			.. `\n{(UnitConfig:GetUnitData(unitType) :: any).Description}`,
 		Buttons = if button then { button } else nil,
 	}
 end
@@ -162,7 +163,7 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 		end
 		table.insert(rows, {
 			Picture = pictureOf(unitType, level),
-			Text = `{unitType}: {readyCount} ready`
+			Text = `{GameEnum.Display(unitType)}: {readyCount} ready`
 				.. (if training > 0 then `, {training} training` else "")
 				.. `\n{(UnitConfig:GetUnitData(unitType) :: any).Description}`
 				.. (if space > 1 then ` Takes {space} spaces.` else ""),
@@ -203,7 +204,7 @@ function TroopTrainingVisualize:_troopRows(): { Ui.Row }
 			local unitType = GameEnum:GetUnitTypeById(unitEnum)
 			table.insert(rows, {
 				Picture = pictureOf(unitType, Army.LevelOf(self:_troopLevels(), unitEnum, now)),
-				Text = `{unitType}: {table.concat(texts, ", ")}`,
+				Text = `{GameEnum.Display(unitType)}: {table.concat(texts, ", ")}`,
 				Buttons = buttons,
 			})
 		end
@@ -219,7 +220,7 @@ function TroopTrainingVisualize:_levelRows(): { Ui.Row }
 		table.insert(
 			rows,
 			upgradeRow({
-				Name = GameEnum:GetUnitTypeById(unitEnum),
+				Name = GameEnum.Display(GameEnum:GetUnitTypeById(unitEnum)),
 				Picture = pictureOf(GameEnum:GetUnitTypeById(unitEnum), level),
 				Level = level,
 				Now = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level),

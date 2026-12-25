@@ -64,8 +64,10 @@ testkit.test(
 				testkit.eq(BaseStats.LevelOf(base.PlayerBuildings, "Nexus"), nexusLevel)
 				local guards = Army.Guards(base.PlayerBuildings, base.TroopLevels, 0)
 				local camp = BaseStats.LevelOf(base.PlayerBuildings, "HeroCamp")
-				testkit.eq(#guards, if camp > 1 then 1 else 0, "heroes")
-				testkit.ok(#guards == 0 or guards[1].UnitLevel == camp - 1, "as strong as the camp")
+				testkit.eq(#guards, if camp >= 4 then 2 elseif camp >= 2 then 1 else 0, "heroes")
+				for _, guard in guards do
+					testkit.eq(guard.UnitLevel, camp - 1, "as strong as the camp")
+				end
 
 				for cell = 0, LAST_CELL do
 					for _, spot in { { 0, cell }, { LAST_CELL, cell }, { cell, 0 }, { cell, LAST_CELL } } do
