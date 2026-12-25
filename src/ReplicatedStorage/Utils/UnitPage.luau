@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Kit = require(ReplicatedStorage.Shared.Kit)
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Events = require(ReplicatedStorage.Shared.Events)
@@ -17,8 +19,10 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
-local CARD_WIDTH, GAP = 128, 10
+local TAB = { SKILLS = "Skills", UPGRADE = "Upgrade" }
+local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
+local BETTER = Ui.COLORS.Green:Lerp(Ui.COLORS.Ink, 0.3) -- ตัวเลขที่ไอเทมทำให้ดีขึ้น
 local SPINS = 14 -- สุ่มสกิล: กรอบทองวิ่งผ่านกี่ใบก่อนหยุด
 
 local RARITY_COLORS: { [string]: Color3 } = {
@@ -36,10 +40,16 @@ for _, name in SkillConfig.ALL do
 end
 
 local open: number? = nil -- UnitEnum ที่เปิดอยู่; nil = ไม่ได้เปิดหน้านี้
+local openTab = ""
 local pickedSkill = COMMANDER_SKILLS[1]
+
+local function tabsOf(unitEnum: number): { string }
+	return if UnitConfig.IsHero(unitEnum) then { TAB.SKILLS, TAB.UPGRADE } else { TAB.UPGRADE }
+end
 
 function UnitPage.Open(unitEnum: number)
 	open = unitEnum
+	openTab = tabsOf(unitEnum)[1]
 	Ui.refresh()
 end
 
@@ -51,15 +61,149 @@ function UnitPage.Title(): string?
 	return if open then GameEnum.Display(GameEnum:GetUnitTypeById(open)) else nil
 end
 
-local function levelOf(save: any, unitEnum: number): number
+function UnitPage.LevelOf(save: any, unitEnum: number): number
 	return Army.LevelOf(save.TroopLevels or {}, unitEnum, workspace:GetServerTimeNow())
 end
+local levelOf = UnitPage.LevelOf
 
--- เช่น "Hero Camp level 3"; nil = ไม่ขาดอะไร
-local function missing(save: any, unitEnum: number, level: number): string?
+-- ตึกที่ต้องสร้างหรืออัปเกรดก่อน เช่น "Hero Camp level 3"; nil = ไม่ขาดอะไร
+function UnitPage.Missing(save: any, unitEnum: number, level: number): string?
 	local buildingType, needed = Army.Needs(unitEnum, level)
 	local has = BaseStats.LevelOf(save.PlayerBuildings or {}, buildingType)
 	return if needed > has then `{GameEnum.Display(buildingType)} level {needed}` else nil
+end
+local missing = UnitPage.Missing
+
+local function dataOf(unitEnum: number): UnitConfig.UnitData
+	return UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum)) :: UnitConfig.UnitData
+end
+
+function UnitPage.Ask(unitEnum: number, action: string): () -> ()
+	return function()
+		EventBus:Emit(Events.C2S_TROOP_ACTION, { UnitEnum = unitEnum, Action = action })
+	end
+end
+
+-- ── ตัวเลข และ level ─────────────────────────────────────────────
+
+-- ตัวเลขตอนรบจริง: คิดด้วยฟังก์ชันเดียวกับสนามรบ รวมไอเทมที่ใส่อยู่แล้ว
+local function statRows(save: any, unitEnum: number): { Ui.Row }
+	local rows: { Ui.Row } = {}
+	local function add(name: string, icon: string, value: number, unit: string?, plain: number?)
+		local rounded = math.round(value * 10) / 10
+		table.insert(rows, {
+			IsSmall = true,
+			Title = name,
+			Amounts = {
+				{
+					Icon = icon,
+					Text = (if rounded % 1 == 0 then Ui.number(rounded) else tostring(rounded)) .. (unit or ""),
+					Color = if plain and value > plain then BETTER else nil,
+				},
+			},
+		})
+	end
+
+	local level = levelOf(save, unitEnum)
+	local data = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level) :: UnitConfig.UnitLevelData
+	local spell = UnitConfig.SpellOf(unitEnum)
+	if spell then
+		if data.Damage then
+			add("Damage", "Damage", data.Damage)
+		elseif data.Heal then
+			add("Heals", "Heal", data.Heal, "/s")
+		elseif data.Boost then
+			add("Stronger", "Haste", data.Boost, "%")
+		end
+		if spell.Duration > 1 then
+			add("Lasts", "Time", spell.Duration / 10, "s")
+		end
+		add("Reach", "Spells", spell.Radius, " cells")
+	else
+		local function unit(bonus: any): Simulation.UnitState
+			return Simulation.RegisterUnit("", unitEnum, level, { GridX = 1, GridZ = 1 }, bonus) :: Simulation.UnitState
+		end
+		local now, plain = unit(Kit.Of(save, GameEnum:GetUnitTypeById(unitEnum)).Bonus), unit(nil)
+		add("HP", "HP", now.MaxHp, nil, plain.MaxHp)
+		add("Damage", "Damage", now.Damage, nil, plain.Damage)
+		add("Attacks", "Haste", 10 / now.AttackCooldown, "/s", 10 / plain.AttackCooldown)
+		add("Speed", "Speed", Simulation.Pace(now) / 100, nil, Simulation.Pace(plain) / 100)
+		add("Reach", "Raid", now.Range, if now.Range == 1 then " cell" else " cells")
+	end
+	if not UnitConfig.IsHero(unitEnum) then
+		add("Space", "Space", UnitConfig.SpaceOf(unitEnum))
+	end
+	return rows
+end
+
+function UnitPage.UpgradeRow(save: any, unitEnum: number, text: string?): Ui.Row
+	local level = levelOf(save, unitEnum)
+	local unitType = GameEnum:GetUnitTypeById(unitEnum)
+	return upgradeRow({
+		Name = GameEnum.Display(unitType),
+		Picture = Ui.picture("Units", unitType, level),
+		Text = text,
+		Level = level,
+		Now = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level),
+		Next = Army.LevelData(unitEnum, level + 1, save.PlayerBuildings or {}),
+		DoneAt = Army.UpgradeDoneAt(save.TroopLevels or {}, unitEnum, workspace:GetServerTimeNow()),
+		Resource = Army.RESOURCE,
+		Needs = missing(save, unitEnum, level + 1),
+		OnUpgrade = UnitPage.Ask(unitEnum, "Upgrade"),
+		OnFinishNow = UnitPage.Ask(unitEnum, "FinishNow"),
+	})
+end
+
+-- กี่ตัวในกองทัพ และเอาออกได้ทีละตัว
+local function troopRow(save: any, unitEnum: number): Ui.Row
+	local counts = Army.Count(save.Troops or {}, workspace:GetServerTimeNow())
+	local ready, training, gifts = counts.Ready[unitEnum], counts.Training[unitEnum], counts.Gifts[unitEnum]
+	local amounts: { Ui.Amount }, buttons: { Ui.Button } = {}, {}
+	if ready then
+		table.insert(amounts, { Icon = "Raid", Text = `{ready} ready` })
+		table.insert(
+			buttons,
+			{ Text = "Dismiss 1", Color = Ui.COLORS.Red, OnClick = UnitPage.Ask(unitEnum, "Dismiss") }
+		)
+	end
+	if gifts then
+		table.insert(amounts, { Icon = "Clan", Text = `{gifts} from your clan` })
+	end
+	if training then
+		table.insert(amounts, { Icon = "Time", Text = `{training} training` })
+		table.insert(buttons, { Text = "Cancel 1", Color = Ui.COLORS.Blue, OnClick = UnitPage.Ask(unitEnum, "Cancel") })
+	end
+	return {
+		Title = if #amounts > 0 then "In your army" else "None in your army",
+		Amounts = if #amounts > 0 then amounts else nil,
+		Buttons = buttons,
+	}
+end
+
+-- ฮีโร่พร้อมไหม; กำลังพัก = จ่าย Gems ให้พร้อมเลยได้
+local function heroRow(save: any, unitEnum: number): Ui.Row
+	local needed = missing(save, unitEnum, 1)
+	local left: number = ((save.HeroReadyAt or {})[GameEnum:GetUnitTypeById(unitEnum)] or 0)
+		- workspace:GetServerTimeNow()
+	if needed then
+		return { Title = "Not here yet", Amounts = { { Icon = "Lock", Text = needed } } }
+	elseif left > 0 then
+		return {
+			Title = "Rests after the raid",
+			Amounts = { { Icon = "Time", Text = Ui.time(left) } },
+			Buttons = {
+				Ui.buy("Ready now", "Gems", BaseStats.FinishPrice(left), UnitPage.Ask(unitEnum, "Recover")),
+			},
+		}
+	end
+	return { Title = "Ready for your next raid" }
+end
+
+local function upgradeRows(save: any, unitEnum: number): { Ui.Row }
+	return {
+		if UnitConfig.IsHero(unitEnum) then heroRow(save, unitEnum) else troopRow(save, unitEnum),
+		UnitPage.UpgradeRow(save, unitEnum, dataOf(unitEnum).Description),
+	}
 end
 
 -- ── สกิล ─────────────────────────────────────────────────────────
@@ -232,7 +376,6 @@ end)
 local function bigCard(save: any, unitEnum: number): Ui.Card
 	local unitType = GameEnum:GetUnitTypeById(unitEnum)
 	local level = levelOf(save, unitEnum)
-	local description = (UnitConfig:GetUnitData(unitType) :: UnitConfig.UnitData).Description
 	return {
 		Name = `Big {unitType}`,
 		Shape = "Tall",
@@ -241,7 +384,7 @@ local function bigCard(save: any, unitEnum: number): Ui.Card
 		Color = Ui.COLORS.Aethers,
 		Level = level,
 		OnClick = function()
-			Ui.toast(description)
+			Ui.toast(dataOf(unitEnum).Description)
 		end,
 	}
 end
@@ -253,9 +396,11 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 		return nil
 	end
 	local isCommander = unitEnum == COMMANDER
-	local tabs = Ui.tabs({ "Skills" }, "Skills", function() end)
+	local tabs = Ui.tabs(tabsOf(unitEnum), openTab, function(tab)
+		openTab = tab
+	end)
 	for _, tab in tabs.Tabs :: { Ui.Tab } do
-		tab.Badge = if isCommander then UnitPage.Rolls(save) else nil
+		tab.Badge = if isCommander and tab.Text == TAB.SKILLS then UnitPage.Rolls(save) else nil
 	end
 	local back: Ui.Button = {
 		Text = "Back",
@@ -266,18 +411,15 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 		end,
 	}
 	local left: { Ui.Row } = { { Cards = { bigCard(save, unitEnum) } }, { Buttons = { back } } }
-	return {
-		tabs,
-		{
-			Columns = {
-				{ Width = CARD_WIDTH, Rows = left },
-				{
-					Width = SIDE,
-					Rows = if isCommander then commanderSkillRows(save) else heroSkillRows(save, unitEnum),
-				},
-			},
-		},
-	}
+	local columns: { Ui.Column } = { { Width = CARD_WIDTH, Rows = left } }
+	if openTab == TAB.SKILLS then
+		local rows = if isCommander then commanderSkillRows(save) else heroSkillRows(save, unitEnum)
+		table.insert(columns, { Width = SIDE, Rows = rows })
+	else
+		table.insert(columns, { Width = STATS_WIDTH, Rows = statRows(save, unitEnum) })
+		table.insert(columns, { Width = SIDE - STATS_WIDTH - GAP, Rows = upgradeRows(save, unitEnum) })
+	end
+	return { tabs, { Columns = columns } }
 end
 
 return UnitPage

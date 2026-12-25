@@ -31,6 +31,17 @@ function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
 	return ready
 end
 
+-- จำนวนแยกตาม UnitEnum: ที่ฝึกเองและพร้อมรบแล้ว ที่กำลังฝึก และที่คลันให้มา
+export type Counts = { [number]: number }
+function Army.Count(troops: { Troop }, now: number): { Ready: Counts, Training: Counts, Gifts: Counts }
+	local counts = { Ready = {} :: Counts, Training = {} :: Counts, Gifts = {} :: Counts }
+	for _, troop in troops do
+		local group = if troop.DoneAt > now then "Training" elseif troop.IsGift then "Gifts" else "Ready"
+		counts[group][troop.UnitEnum] = (counts[group][troop.UnitEnum] or 0) + 1
+	end
+	return counts
+end
+
 -- ที่ที่ใช้ไป รวมตัวที่กำลังฝึก: ในค่าย, ใน Spell Forge, และที่ของทหารที่คลันให้มา
 export type Space = { Camp: number, Spells: number, Gifts: number }
 function Army.Space(troops: { Troop }, buildings: BaseStats.Buildings): Space

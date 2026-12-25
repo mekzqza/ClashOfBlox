@@ -16,6 +16,7 @@ end
 
 local function train(me, count: number)
 	open(me, "Army", "Your Army")
+	me:press("Train", "Your Army")
 	for _ = 1, count do
 		me:pressRow("Goblin 5 Aethers")
 		me.world:step(0.3)
