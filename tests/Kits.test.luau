@@ -373,6 +373,25 @@ test("rolling on the screen: the chances, the winner, and why it does not work",
 	world:check()
 end)
 
+test("a hero's page tells what the skill does and how to use it", function()
+	local me, world = player(4, { Skills = { CrystalShield = { Level = 3 } } })
+	local function openPage(hero: string)
+		me:press("Army", "Menu")
+		me:press("Troops", "Your Army")
+		me:pressRow(hero, "Skills")
+		world:step(0.5)
+	end
+	openPage("Knight")
+	ok(me:sees("Call To Arms, level 1", "Barbarians", "4 > 5 called"))
+	ok(me:sees("In a raid, drop the Knight, then tap the card again"))
+	eq(me:sees("Roll a skill"), nil, "only the Commander rolls")
+	eq(me:sees("Equip"), nil, "a hero always has the skill")
+	me:press("Close", "Your Army")
+	openPage("Crystal Warden")
+	ok(me:sees("Crystal Shield, level 3"))
+	world:check()
+end)
+
 test("skills: the camp and the Commander's level are the limits", function()
 	local me, world = player(3, {
 		Aethers = 5000,

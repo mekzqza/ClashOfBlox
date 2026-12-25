@@ -27,6 +27,7 @@ local RARITY_COLORS: { [string]: Color3 } = {
 	Epic = Ui.COLORS.Aethers,
 	Legendary = Ui.COLORS.Gold,
 }
+local COMMANDER = GameEnum:GetUnitTypeIdByName("Commander")
 local COMMANDER_SKILLS: { string } = {}
 for _, name in SkillConfig.ALL do
 	if SkillConfig.CasterOf(name) == "Commander" then
@@ -104,8 +105,7 @@ local function skillRow(save: any, name: string): Ui.Row
 		row.Title = `{SkillConfig.Display(name)}, not found yet`
 	elseif skill.Rarity then
 		local isOn = owned[name].IsOn
-		local commander = GameEnum:GetUnitTypeIdByName("Commander")
-		local free = SkillConfig.Slots(levelOf(save, commander)) - SkillConfig.CountOn(owned)
+		local free = SkillConfig.Slots(levelOf(save, COMMANDER)) - SkillConfig.CountOn(owned)
 		row.Buttons = {
 			{
 				Text = if isOn then "Unequip" else "Equip",
@@ -145,9 +145,9 @@ local function skillCard(save: any, name: string, chance: number?): Ui.Card
 	}
 end
 
-local function rollRow(save: any, commander: number, odds: { [string]: number }): Ui.Row
+local function rollRow(save: any, odds: { [string]: number }): Ui.Row
 	local roll = Ui.buy("Roll", "Orbs", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
-	local needed = missing(save, commander, 1)
+	local needed = missing(save, COMMANDER, 1)
 	if needed then
 		roll.WhyNot = `You need {needed} first`
 	elseif not next(odds) then
@@ -162,7 +162,7 @@ local function rollRow(save: any, commander: number, odds: { [string]: number })
 	}
 end
 
-local function commanderSkillRows(save: any, commander: number): { Ui.Row }
+local function commanderSkillRows(save: any): { Ui.Row }
 	local owned: SkillConfig.Owned = save.Skills or {}
 	local odds = SkillConfig.Odds(owned)
 	local cards: { Ui.Card } = {}
@@ -170,21 +170,36 @@ local function commanderSkillRows(save: any, commander: number): { Ui.Row }
 		table.insert(cards, skillCard(save, name, odds[name]))
 	end
 	return {
-		rollRow(save, commander, odds),
+		rollRow(save, odds),
 		{ Cards = cards, Well = "" },
 		skillRow(save, pickedSkill),
 		{
 			IsTitle = true,
-			Text = `Equipped: {SkillConfig.CountOn(owned)} of {SkillConfig.Slots(levelOf(save, commander))}. `
+			Text = `Equipped: {SkillConfig.CountOn(owned)} of {SkillConfig.Slots(levelOf(save, COMMANDER))}. `
 				.. "In a raid, drop your Commander, then tap a skill card. Each one works once.",
 		},
 	}
 end
 
+-- ฮีโร่มีสกิลเดียว ติดตัวมาแต่แรก ไม่ต้องสุ่มและไม่ต้องใส่
+local function heroSkillRows(save: any, hero: number): { Ui.Row }
+	local unitType = GameEnum:GetUnitTypeById(hero)
+	local rows: { Ui.Row } = {}
+	for _, name in SkillConfig.ALL do
+		if (SkillConfig.Get(name) :: SkillConfig.Skill).Hero == unitType then
+			table.insert(rows, skillRow(save, name))
+		end
+	end
+	table.insert(rows, {
+		IsTitle = true,
+		Text = `In a raid, drop the {GameEnum.Display(unitType)}, then tap the card again to use the skill. It works once.`,
+	})
+	return rows
+end
+
 -- จำนวนครั้งที่สุ่มได้ตอนนี้: จุดแดงบนแท็บและบนปุ่มกองทัพ
 function UnitPage.Rolls(save: any): number
-	local commander = GameEnum:GetUnitTypeIdByName("Commander")
-	local canRoll = save and not missing(save, commander, 1) and next(SkillConfig.Odds(save.Skills or {})) ~= nil
+	local canRoll = save and not missing(save, COMMANDER, 1) and next(SkillConfig.Odds(save.Skills or {})) ~= nil
 	return if canRoll then (save.Orbs or 0) // SkillConfig.ROLL_PRICE else 0
 end
 
@@ -236,9 +251,10 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 	if not unitEnum then
 		return nil
 	end
+	local isCommander = unitEnum == COMMANDER
 	local tabs = Ui.tabs({ "Skills" }, "Skills", function() end)
 	for _, tab in tabs.Tabs :: { Ui.Tab } do
-		tab.Badge = UnitPage.Rolls(save)
+		tab.Badge = if isCommander then UnitPage.Rolls(save) else nil
 	end
 	local back: Ui.Button = {
 		Text = "Back",
@@ -254,7 +270,10 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 		{
 			Columns = {
 				{ Width = CARD_WIDTH, Rows = left },
-				{ Width = SIDE, Rows = commanderSkillRows(save, unitEnum) },
+				{
+					Width = SIDE,
+					Rows = if isCommander then commanderSkillRows(save) else heroSkillRows(save, unitEnum),
+				},
 			},
 		},
 	}

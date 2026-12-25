@@ -158,14 +158,12 @@ function TroopTrainingVisualize:_heroRow(unitEnum: number): Ui.Row
 		status = { Icon = "Time", Text = `rests for {Ui.time(left)}` }
 		table.insert(buttons, Ui.buy("Ready now", "Gems", BaseStats.FinishPrice(left), ask(unitEnum, "Recover")))
 	end
-	if (UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum)) :: any).IsPlayer then
-		table.insert(buttons, {
-			Text = "Skills",
-			OnClick = function()
-				UnitPage.Open(unitEnum)
-			end,
-		})
-	end
+	table.insert(buttons, {
+		Text = "Skills",
+		OnClick = function()
+			UnitPage.Open(unitEnum)
+		end,
+	})
 	return {
 		Picture = self:_picture(unitEnum),
 		Title = nameOf(unitEnum),
