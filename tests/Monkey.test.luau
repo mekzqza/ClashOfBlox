@@ -64,6 +64,7 @@ local function forgery(int, one, items, skills): (string, any)
 			UnitEnum = int(0, 18),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
 		},
+		C2S_ARMY_ACTION = { Slot = int(0, 4), Action = one({ "Save", "Train" }) },
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
 		C2S_REQUEST_LEADERBOARD = {},
 		C2S_REQUEST_FINDING_RAID = {},

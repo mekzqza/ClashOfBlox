@@ -189,6 +189,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 
 - `ReplicatedStorage/Shared/Simulation.luau` holds every battle rule. The client draws it live, the server plays the same fight again to decide the result, and replays play it a third time. All three must agree, so nothing in it may use `math.random`, a clock, or the order of `pairs`.
 - When you change a rule or a number of a troop or building, add one to `Simulation.VERSION` and copy the new value into `GOLDEN` in `tests/Simulation.test.luau`. Old replays then switch off instead of showing a wrong fight.
+- A saved army (`Armies` in the save) is only names and counts. `Army.Missing` says who has to be trained to complete it: the screen shows the price of that list, and `TroopService:Train` takes it.
 - What a troop likes to attack, its splash damage and its army space are fields in `UnitConfig.luau`.
 - A spell is an entry in `UnitConfig` with a `Spell` field: trained, stored and deployed like a troop, but it can land anywhere and leaves no unit behind.
 - A trap is a defence with the category `Trap`: attackers cannot see it, it fires once, and it is not part of the no-drop zone (that would give it away).

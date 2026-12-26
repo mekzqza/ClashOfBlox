@@ -53,27 +53,52 @@ function TroopService:_unlockedData(player: Player, unitEnum: number, level: num
 	return unitData
 end
 
-function TroopService:Train(player: Player, unitEnum: number)
-	if UnitConfig.IsHero(unitEnum) then
-		return -- มีอยู่แล้วตัวเดียว
-	end
-	local unitData = self:_unlockedData(player, unitEnum, self:_level(player, unitEnum))
-	if not unitData then
-		return
-	end
-	local troops: { Army.Troop } = self._PlayerDataService:Get(player, "Troops")
-	if UnitConfig.SpaceOf(unitEnum) > Army.FreeSpace(troops, self:_buildings(player), unitEnum) then
-		self:_refuse(player, "Your army is full")
-		return
-	end
-	if not self._PlayerDataService:Spend(player, Army.RESOURCE, unitData.TrainCost) then
-		return
-	end
-
+-- ฝึกตามลำดับ หยุดที่ตัวแรกที่ฝึกไม่ได้ และบอกเหตุผลครั้งเดียว; จ่ายและส่งให้ client ครั้งเดียว
+function TroopService:Train(player: Player, units: { number })
+	local data: any = self._PlayerDataService
+	local troops: { Army.Troop } = table.clone(data:Get(player, "Troops"))
+	local buildings: BaseStats.Buildings = self:_buildings(player)
+	local money: number = data:Get(player, Army.RESOURCE)
 	local last = troops[#troops]
-	local startAt = if last then math.max(os.time(), last.DoneAt) else os.time()
-	table.insert(troops, { UnitEnum = unitEnum, DoneAt = startAt + unitData.TrainTime, Paid = unitData.TrainCost })
-	self:Sync(player)
+	local doneAt = if last then math.max(os.time(), last.DoneAt) else os.time()
+	local cost = 0
+	for _, unitEnum in units do
+		if UnitConfig.IsHero(unitEnum) then
+			break -- มีอยู่แล้วตัวเดียว
+		end
+		local unitData: UnitConfig.UnitLevelData? = self:_unlockedData(player, unitEnum, self:_level(player, unitEnum))
+		if not unitData then
+			break
+		elseif UnitConfig.SpaceOf(unitEnum) > Army.FreeSpace(troops, buildings, unitEnum) then
+			self:_refuse(player, "Your army is full")
+			break
+		elseif cost + unitData.TrainCost > money then
+			self:_refuse(player, `Not enough {Army.RESOURCE}`)
+			break
+		end
+		cost += unitData.TrainCost
+		doneAt += unitData.TrainTime
+		table.insert(troops, { UnitEnum = unitEnum, DoneAt = doneAt, Paid = unitData.TrainCost })
+	end
+	if cost > 0 and data:Spend(player, Army.RESOURCE, cost) then
+		data:Set(player, "Troops", troops)
+	end
+end
+
+function TroopService:SaveArmy(player: Player, slot: number)
+	local saved = Army.ToSave(self._PlayerDataService:Get(player, "Troops"))
+	if next(saved) == nil then
+		self:_refuse(player, "Train some troops first")
+		return
+	end
+	self._PlayerDataService:Set(player, `Armies.a{slot}`, saved)
+end
+
+function TroopService:TrainArmy(player: Player, slot: number)
+	local saved = self._PlayerDataService:Get(player, "Armies")[`a{slot}`]
+	if saved then
+		self:Train(player, Army.Missing(saved, self._PlayerDataService:Get(player, "Troops")))
+	end
 end
 
 -- ยกเลิกตัวท้ายสุดของชนิดนี้ที่ยังฝึกไม่เสร็จ: ได้เงินคืน และคิวข้างหลังขยับขึ้นมา
@@ -241,7 +266,7 @@ function TroopService:Start()
 		if not self._PlayerDataService:IsDataLoaded(data.Player) then
 			return
 		elseif data.Action == "Train" then
-			self:Train(data.Player, data.UnitEnum)
+			self:Train(data.Player, { data.UnitEnum })
 		elseif data.Action == "Cancel" then
 			self:Cancel(data.Player, data.UnitEnum)
 		elseif data.Action == "Dismiss" then
@@ -252,6 +277,16 @@ function TroopService:Start()
 			self:FinishNow(data.Player, data.UnitEnum)
 		elseif data.Action == "Recover" then
 			self:Recover(data.Player, data.UnitEnum)
+		end
+	end)
+
+	EventBus:On(Events.C2S_ARMY_ACTION, function(data)
+		if data.Slot < 1 or data.Slot > Army.SLOTS or not self._PlayerDataService:IsDataLoaded(data.Player) then
+			return
+		elseif data.Action == "Save" then
+			self:SaveArmy(data.Player, data.Slot)
+		elseif data.Action == "Train" then
+			self:TrainArmy(data.Player, data.Slot)
 		end
 	end)
 end

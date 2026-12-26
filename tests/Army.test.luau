@@ -494,6 +494,72 @@ test("cancel: the one in front frees the time that was left, and the price is wh
 	inSync(me)
 end)
 
+test("saved armies: train what is missing with one tap, as far as money and space go", function()
+	local me, world = player({ Aethers = 500, Troops = World.army(10, 2) })
+	local gift = { UnitEnum = 1, DoneAt = 0, IsGift = true }
+	me:press("Army", "Menu")
+	me:press("Saved", "Your Army")
+	eq(me:sees("Train army"), nil, "nothing is saved yet")
+	me:pressRow("Army 1", "Save my army")
+	world:step(0.5)
+	eq(me:data().Armies.a1.Goblin, 10)
+	eq(me:data().Armies.a1.Barbarian, 2)
+	ok(me:sees("x10 Level 1"), table.concat(me:texts(), " | "))
+	me:pressRow("Army 1", "Train army")
+	ok(me:sees("You have this army already"))
+
+	-- after a raid: 4 Goblins and a gift are left
+	local troops = World.army(4)
+	table.insert(troops, 1, gift)
+	me:give("Troops", troops)
+	me:pressRow("Army 1", "Train army")
+	world:step(0.5)
+	eq(me:data().Aethers, 500 - 6 * 5 - 2 * 10)
+	eq(#me:data().Troops, 13)
+	near(me:data().Troops[13].DoneAt, world:time() + 6 * 2 + 2 * 4)
+
+	-- too little money: as many as it pays for
+	me:give("Troops", { gift })
+	me:give("Aethers", 23)
+	me:pressRow("Army 1", "Train army")
+	world:step(0.5)
+	eq(me:data().Aethers, 3)
+	eq(#me:data().Troops, 5)
+	ok(me:sees("Not enough Aethers"))
+
+	-- too little space
+	me:give("Troops", World.army(0, 33))
+	me:give("Aethers", 500)
+	me:pressRow("Army 1", "Train army")
+	world:step(0.5)
+	eq(me:data().Aethers, 490)
+	eq(#me:data().Troops, 35)
+	ok(me:sees("Your army is full"))
+
+	-- replacing asks first, and only the three places exist
+	me:pressRow("Army 1", "Save my army")
+	world:step(0.5)
+	eq(me:data().Armies.a1.Goblin, 10)
+	ok(me:sees("Replace Army 1?"))
+	me:pressRow("Army 1", "Save my army")
+	world:step(0.5)
+	eq(me:data().Armies.a1.Goblin, 2)
+	eq(me:data().Armies.a1.Barbarian, 33)
+	for _, slot in { 0, 4, 255 } do
+		me:forge("C2S_ARMY_ACTION", { Slot = slot, Action = "Save" })
+	end
+	me:forge("C2S_ARMY_ACTION", { Slot = 2, Action = "Train" })
+	me:give("Troops", { gift })
+	me:forge("C2S_ARMY_ACTION", { Slot = 3, Action = "Save" })
+	world:step(0.5)
+	local places = 0
+	for _ in me:data().Armies do
+		places += 1
+	end
+	eq(places, 1)
+	inSync(me)
+end)
+
 test("a wrong clock on the player's device does not matter", function()
 	for _, skew in { -300, 300 } do
 		local me, world = player(nil, { skew = skew })

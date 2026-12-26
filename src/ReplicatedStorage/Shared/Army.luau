@@ -10,6 +10,7 @@ local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 
 local Army = {
 	RESOURCE = "Aethers",
+	SLOTS = 3, -- เก็บสูตรกองทัพได้กี่ชุด
 }
 
 -- DoneAt = os.time ที่ฝึกเสร็จ; เรียงตามคิว ตัวที่ฝึกเสร็จก่อนอยู่หน้า
@@ -40,6 +41,30 @@ function Army.Count(troops: { Troop }, now: number): { Ready: Counts, Training: 
 		counts[group][troop.UnitEnum] = (counts[group][troop.UnitEnum] or 0) + 1
 	end
 	return counts
+end
+
+-- กองทัพที่บันทึกไว้: ชื่อทหาร → จำนวน; ไม่เก็บ level กับราคา จึงฝึกตามที่เป็นตอนกดเสมอ
+export type SavedArmy = { [string]: number }
+
+-- ทหารที่ฝึกเอง รวมที่ยังฝึกอยู่ (ของที่คลันให้มาไม่นับ: ฝึกเองไม่ได้)
+function Army.ToSave(troops: { Troop }): SavedArmy
+	local saved: SavedArmy = {}
+	for unitEnum, count in Army.Count(troops, math.huge).Ready do
+		saved[GameEnum:GetUnitTypeById(unitEnum)] = count
+	end
+	return saved
+end
+
+-- ต้องฝึกใครเพิ่มถึงจะครบตามที่บันทึกไว้ หนึ่งช่องต่อหนึ่งตัว
+function Army.Missing(saved: SavedArmy, troops: { Troop }): { number }
+	local has, missing = Army.ToSave(troops), {}
+	for _, unitEnum in UnitConfig.ALL do
+		local unitType = GameEnum:GetUnitTypeById(unitEnum)
+		for _ = (has[unitType] or 0) + 1, saved[unitType] or 0 do
+			table.insert(missing, unitEnum)
+		end
+	end
+	return missing
 end
 
 -- ที่ที่ใช้ไป รวมตัวที่กำลังฝึก: ในค่าย, ใน Spell Forge, และที่ของทหารที่คลันให้มา

@@ -9,7 +9,7 @@ Updated 2026-12-26, checked against the code.
 - **You fight in your own raids:** the Commander is your own avatar, with skills that you roll and items that you find.
 - **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
 - **New players are safe at first.** Until they've finished 3 raids, nobody can raid them, and they raid bases made by the computer.
-- **Playing the full checklist is the next step.** 329 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
+- **Playing the full checklist is the next step.** 330 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it
@@ -93,6 +93,7 @@ Updated 2026-12-26, checked against the code.
 | | | Mage Tower, Eagle Artillery, Ember Spire, Wind Horn, Sky Mine and Spring Trap. Golem and Crystal Warden. Spell Forge, Rune Lab, Alliance Hall and Reward Chest. Six decorations. A picture for every attack |
 | | | Every screen drawn in code: one look, cards with pictures in the shop and the army, icons instead of words, sized for phones |
 | | | The Commander, 11 skills, 12 items and a bag. A tutorial with 9 steps. Rows of walls with one tap. Every building in five ages. The colours of Clash of Clans |
+| | | Saved armies: keep a mix of troops and train it again with one tap |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -132,6 +133,7 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
 | The Commander | Comes at Hero Camp level 3. Room for 1 skill, 2 from level 3 and 3 at level 5 | `Commander` in `UnitConfig.luau`, `Slots` in `SkillConfig.luau` |
 | Rolling skills | 3 Orbs, and every star in a raid gives 1. Orbs are never for sale, because Roblox has extra rules for random things that people pay for | `ROLL_PRICE` and `WEIGHT` in `SkillConfig.luau` |
+| Saved armies | 3 places. "Train army" adds only what is missing, and stops when the money or the space runs out | `SLOTS` in `Army.luau` |
 | Items | One for every raid with at least 1 star, but not in clan wars. Finding one again makes it stronger | `ItemConfig.luau` |
 
 If you change a number of a troop or a defence, also add one to `Simulation.VERSION`. Then old replays switch off instead of showing a wrong battle. A test reminds you.
@@ -144,7 +146,7 @@ If you change a number of a troop or a defence, also add one to `Simulation.VERS
 | Resources, storage, finishing with Gems | Works | |
 | Troops, spells, heroes | Works | 11 troops, 3 spells, 2 heroes and you, the Commander |
 | Hero equipment | Works | 11 skills and 12 items. Troops can use an item too |
-| Saved armies | **Missing** | The army window shows what you have now, and you can't save a mix to train again |
+| Saved armies | Works | Three places. One tap trains what is missing |
 | Raids, loot, trophies, leagues, shields, replays, revenge | Works | |
 | Clans, donations, clan wars | Works | War attacks hit the enemy's normal base. There is no separate war base |
 | Clan chat | Partly | Ready-made phrases only |

@@ -37,6 +37,7 @@ export type PlayerData = {
 	ObstacleAt: number,
 	MapSkin: number,
 	Troops: { { UnitEnum: number, DoneAt: number, IsGift: boolean?, Paid: number? } },
+	Armies: { [string]: { [string]: number } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
 	HeroReadyAt: { [string]: number }, -- key = ชื่อฮีโร่; พักฟื้นเสร็จเมื่อไหร่
 	Items: { [string]: { Level: number, On: string? } }, -- ดู ItemConfig
@@ -137,6 +138,7 @@ function PlayerDataService.new()
 		ObstacleAt = 0, -- เวลาที่ต้นไม้/หินงอกล่าสุด; 0 = ยังไม่เคย จะได้มาครบชุดทันที
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
 		Troops = {},
+		Armies = {}, -- "a1" ถึง "a3" → Army.SavedArmy
 		TroopLevels = {}, -- ชนิดที่ไม่มีในนี้ = level 1
 		HeroReadyAt = {}, -- ไม่มีในนี้ = พร้อมรบ
 		Items = {},

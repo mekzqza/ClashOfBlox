@@ -13,7 +13,7 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local UnitPage = require(ReplicatedStorage.Utils.UnitPage)
 
-local TAB = { ARMY = "My army", TRAIN = "Train", UPGRADE = "Upgrade" }
+local TAB = { ARMY = "My army", TRAIN = "Train", SAVED = "Saved", UPGRADE = "Upgrade" }
 local STILL_TRAINING = "Your troops are still training"
 local MANY = 5 -- ปุ่มฝึกทีละหลายตัว
 local HEROES_WIDTH = 404 -- การ์ดใหญ่สามใบ
@@ -148,7 +148,14 @@ end
 -- ── ทุกอย่างที่มีอยู่ตอนนี้ ──────────────────────────────────────
 
 -- การ์ดเล็กของที่มีอยู่ (count) และกำลังฝึก (more); isSpell = เอาแต่เวทมนตร์ หรือเอาแต่ทหาร
-local function smallCards(save: any, count: Army.Counts, more: Army.Counts, isSpell: boolean?): { Ui.Card }
+-- owner = คำนำหน้าชื่อการ์ด (การ์ดฝึกใช้ชื่อทหารเฉยๆ)
+local function smallCards(
+	save: any,
+	count: Army.Counts,
+	more: Army.Counts,
+	isSpell: boolean?,
+	owner: string?
+): { Ui.Card }
 	local cards: { Ui.Card } = {}
 	for _, unitEnum in UnitConfig.ALL do
 		local has, training = count[unitEnum] or 0, more[unitEnum] or 0
@@ -156,7 +163,7 @@ local function smallCards(save: any, count: Army.Counts, more: Army.Counts, isSp
 		if isWanted and has + training > 0 then
 			local unitType, level = GameEnum:GetUnitTypeById(unitEnum), UnitPage.LevelOf(save, unitEnum)
 			table.insert(cards, {
-				Name = `My {unitType}`, -- การ์ดฝึกใช้ชื่อทหารเฉยๆ
+				Name = `{owner or "My"} {unitType}`,
 				Shape = "Small",
 				Title = GameEnum.Display(unitType),
 				Picture = Ui.picture("Units", unitType, level),
@@ -221,6 +228,47 @@ function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 	return { { Columns = { { Width = HEROES_WIDTH, Rows = left }, { Width = TROOPS_WIDTH, Rows = troops } } } }
 end
 
+-- ── กองทัพที่บันทึกไว้ ───────────────────────────────────────────
+
+function TroopTrainingVisualize:_savedRows(): { Ui.Row }
+	local save, rows = self:_save(), {} :: { Ui.Row }
+	for slot = 1, Army.SLOTS do
+		local name, saved = `Army {slot}`, (save.Armies or {})[`a{slot}`] :: Army.SavedArmy?
+		local function ask(action: string): () -> ()
+			return function()
+				EventBus:Emit(Events.C2S_ARMY_ACTION, { Slot = slot, Action = action })
+			end
+		end
+		local buttons: { Ui.Button } = {
+			{
+				Text = "Save my army",
+				Color = Ui.COLORS.Blue,
+				WhyNot = if next(Army.ToSave(self:_troops())) == nil then "Train some troops first" else nil,
+				Sure = if saved then `Replace {name}? Press again to do it.` else nil,
+				OnClick = ask("Save"),
+			},
+		}
+		local counts: Army.Counts = {}
+		if saved then
+			for _, unitEnum in UnitConfig.ALL do
+				counts[unitEnum] = saved[GameEnum:GetUnitTypeById(unitEnum)]
+			end
+			local missing, cost = Army.Missing(saved, self:_troops()), 0
+			for _, unitEnum in missing do
+				local level = UnitPage.LevelOf(save, unitEnum)
+				cost += (UnitConfig:GetUnitLevelDataByEnum(unitEnum, level) :: any).TrainCost
+			end
+			local train = Ui.buy("Train army", Army.RESOURCE, cost, ask("Train"))
+			-- เงินหรือที่ไม่พอก็กดได้: server ฝึกเท่าที่ไหว แล้วบอกว่าขาดอะไร
+			train.WhyNot = if #missing == 0 then "You have this army already" else nil
+			table.insert(buttons, train)
+		end
+		table.insert(rows, { Title = name, IsTitle = true, Buttons = buttons })
+		table.insert(rows, { Cards = smallCards(save, counts, {}, nil, name), Well = "Nothing saved here yet" })
+	end
+	return rows
+end
+
 -- ── หน้าต่าง ─────────────────────────────────────────────────────
 
 function TroopTrainingVisualize:_upgradeRows(): { Ui.Row }
@@ -235,10 +283,11 @@ function TroopTrainingVisualize:_rows(): { Ui.Row }
 	local rows: { Ui.Row } = if self._tab == TAB.UPGRADE
 		then self:_upgradeRows()
 		elseif self._tab == TAB.TRAIN then self:_trainRows()
+		elseif self._tab == TAB.SAVED then self:_savedRows()
 		else self:_armyRows()
 	table.insert(
 		rows,
-		Ui.tabs({ TAB.ARMY, TAB.TRAIN, TAB.UPGRADE }, self._tab, function(tab)
+		Ui.tabs({ TAB.ARMY, TAB.TRAIN, TAB.SAVED, TAB.UPGRADE }, self._tab, function(tab)
 			self._tab = tab
 		end)
 	)
