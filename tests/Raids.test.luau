@@ -767,6 +767,23 @@ test("request spam gets one answer every two seconds", function()
 	world:check()
 end)
 
+test("an answer that was never sent does not open a second search", function()
+	local me, world, server = raider(TWO_MINES)
+	local answers = 0
+	server.bus:On(server.events.S2C_FOUND_RAID_TARGET, function()
+		answers += 1
+	end)
+	local start = world.now
+	for _ = 1, 100 do
+		me.zap.C2S_REQUEST_FINDING_RAID.Fire()
+		me:forge("C2S_RAID_TARGET_ARRIVED", {})
+	end
+	world:step(3)
+	local most = (world.now - start) / 2 + 1
+	ok(answers >= 1 and answers <= most, `{answers} answers in {world.now - start} s`)
+	world:check()
+end)
+
 test("leaving in the middle of a search leaves nothing behind", function()
 	local me, world, server = raider(TWO_MINES)
 	me:press("RaidButton")

@@ -43,7 +43,7 @@ function RaidService.new()
 	self._lastOpponent = {} :: { [Player]: number } -- UserId
 	self._shieldUntil = {} :: { [number]: number } -- UserId ที่รู้ว่ามีโล่ จะได้ไม่อ่านเซฟซ้ำ
 	-- ตั้งแต่เริ่มหาจนฐานไปถึงจอผู้เล่น: คำขอที่กดซ้ำระหว่างนั้นต้องไม่ได้อีกฐานมาทับการรบที่เริ่มไปแล้ว
-	self._searching = {} :: { [Player]: true }
+	self._searching = {} :: { [Player]: string } -- "Busy" = กำลังหา, "Sent" = ส่งไปแล้ว รอหน้าจอตอบ
 	self._nextSearchAt = {} :: { [Player]: number }
 	return self
 end
@@ -139,7 +139,7 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 	if self._searching[player] then
 		return -- คำตอบของคำขอก่อนหน้ากำลังหา หรือกำลังเดินทาง
 	end
-	self._searching[player] = true
+	self._searching[player] = "Busy"
 
 	self._PlayerDataService
 		:WaitForData(player)
@@ -183,6 +183,7 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 				Skills = self._PlayerDataService:Get(player, "Skills") or {},
 			}
 			raidTarget.Item = if war then nil else ItemConfig.Find(mine.Items)
+			self._searching[player] = "Sent" -- ก่อนหน้านี้คำว่า "ได้รับแล้ว" จากหน้าจอยังไม่มีความหมาย
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
 				Buildings = buildings,
@@ -227,7 +228,9 @@ function RaidService:Start()
 	end)
 
 	EventBus:On(Events.C2S_RAID_TARGET_ARRIVED, function(data)
-		self._searching[data.Player] = nil
+		if self._searching[data.Player] == "Sent" then
+			self._searching[data.Player] = nil
+		end
 	end)
 
 	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function(data)
