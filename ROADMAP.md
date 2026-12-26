@@ -94,7 +94,7 @@ Updated 2026-12-26, checked against the code.
 | | | Every screen drawn in code: one look, cards with pictures in the shop and the army, icons instead of words, sized for phones |
 | | | The Commander, 11 skills, 12 items and a bag. A tutorial with 9 steps. Rows of walls with one tap. Every building in five ages. The colours of Clash of Clans |
 | | | Saved armies: keep a mix of troops and train it again with one tap |
-| | | Army Camps with room for more troops. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
+| | | Army Camps with room for more troops, who stand around the fire. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -130,6 +130,7 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Stronger troops | Only the Rune Lab upgrades troops and spells, one at a time and up to one level above its own. It comes with a level 2 Nexus. What was upgraded before stays, and can still be trained. Heroes are upgraded on their own page and don't use the lab's place | `Army.Lacks`, `RuneLab` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Spells and troops never share room | Spells live in the Spell Forge, troops in the camp. Without a Spell Forge you can't train spells; spells that an old save has too many of stay until they are used | `Army.NoRoom` |
 | Army Camps | The Hero Camp keeps its 35 to 72 places. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. I measured raids on full level 5 bases: with 3 camps a simple attack gets all three stars about half of the time, with 4 it was 83%, and then building defences is no use | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
+| Troops at the campfire | Finished troops stand around the fires of the Army Camps, 8 places per camp and one of every kind first. Big and flying troops need 2 or 3 places. It's only a picture: a bigger army doesn't draw more than 24, so phones stay fast | `CampTroopController.luau` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |

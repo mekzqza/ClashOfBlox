@@ -488,7 +488,7 @@ local function play(seed: number)
 		eq(me.gui.Menu.Enabled, isHome(me), "the menu is for home only")
 
 		if isHome(me) then
-			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่ที่เดินอยู่ในบ้าน: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
+			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่กับทหารรอบกองไฟ: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
 			local awake, heroes = me:controller("UnitController")._awake, me:controller("HomeHeroController")._heroes
 			local expected = Army.Guards(me:data().PlayerBuildings, me:data(), world:time())
 			for _, guard in expected do
@@ -498,11 +498,16 @@ local function play(seed: number)
 				local x, z = hero.Cell.GridX, hero.Cell.GridZ
 				ok(me:controller("GridController"):CanPlaceAt(x, z, 1, 1), `the hero stands on something at {x},{z}`)
 			end
+			local campers = 0
+			for _, camp in me:controller("CampTroopController")._camps do
+				campers += #camp.Campers
+				ok(#camp.Campers <= 8, "a camp has 8 mats")
+			end
 			local count = 0
 			for _ in awake do
 				count += 1
 			end
-			eq(count, #expected, "models outside of the pool")
+			eq(count, #expected + campers, "models outside of the pool")
 		end
 	end
 
