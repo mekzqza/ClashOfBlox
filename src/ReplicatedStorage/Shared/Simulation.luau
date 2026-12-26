@@ -298,16 +298,23 @@ local function updateMap(state: State)
 	state.Occupied, state.Solid, state.NoDrop, state.FlowFields = {}, {}, {}, {}
 	for _, building in state.Buildings do
 		if building.Hp > 0 and building.Category ~= "Trap" then
-			for _, cell in footprint(building, 0) do
-				local key = Pathfinding.key(cell.GridX, cell.GridZ)
-				state.Occupied[key] = building
-				if building.Category ~= "Wall" then
-					state.Solid[key] = building
+			-- ไม่ใช้ footprint: คิดใหม่ทั้งฐานทุกครั้งที่มีอะไรพัง table ต่อช่องจึงแพงเกินไป
+			local x, z = building.Position.GridX, building.Position.GridZ
+			local lastX, lastZ = x + building.Dimensions.Width - 1, z + building.Dimensions.Length - 1
+			for cellX = x, lastX do
+				for cellZ = z, lastZ do
+					local key = Pathfinding.key(cellX, cellZ)
+					state.Occupied[key] = building
+					if building.Category ~= "Wall" then
+						state.Solid[key] = building
+					end
 				end
 			end
 			local margin = if building.Category == "Obstacle" then 0 else DEPLOY_MARGIN
-			for _, cell in footprint(building, margin) do
-				state.NoDrop[Pathfinding.key(cell.GridX, cell.GridZ)] = true
+			for cellX = x - margin, lastX + margin do
+				for cellZ = z - margin, lastZ + margin do
+					state.NoDrop[Pathfinding.key(cellX, cellZ)] = true
+				end
 			end
 		end
 	end
@@ -508,7 +515,11 @@ local function distanceSq(a: GridPosition, b: GridPosition): number
 end
 
 local function distanceSqToBuilding(pos: GridPosition, building: BuildingState): number
-	return distanceSq(pos, nearestPoint(pos, building))
+	-- เรียกนับแสนครั้งต่อการรบ: ไม่ผ่าน nearestPoint เพราะมันสร้าง table
+	local corner, size = building.Position, building.Dimensions
+	local dx = pos.GridX - math.clamp(pos.GridX, corner.GridX, corner.GridX + size.Width - 1)
+	local dz = pos.GridZ - math.clamp(pos.GridZ, corner.GridZ, corner.GridZ + size.Length - 1)
+	return dx * dx + dz * dz
 end
 
 local function findBuilding(buildings: { BuildingState }, id: string): BuildingState?
@@ -557,10 +568,11 @@ local function canAim(building: BuildingState, unit: UnitState): boolean
 end
 
 local function canHit(building: BuildingState, unit: UnitState): boolean
+	if not canAim(building, unit) then
+		return false
+	end
 	local d = distanceSqToBuilding(unit.Position, building)
-	return canAim(building, unit)
-		and d <= building.Range * building.Range
-		and d >= building.MinRange * building.MinRange
+	return d <= building.Range * building.Range and d >= building.MinRange * building.MinRange
 end
 
 -- strict < : ระยะเท่ากัน ตัวที่วางก่อนโดนก่อน → deterministic
