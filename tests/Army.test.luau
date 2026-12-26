@@ -292,6 +292,69 @@ test("the buttons on the Hero Camp and the Summon Altar open the army window", f
 	world:check()
 end)
 
+test(
+	"the signs above the Altar and the Forge: who is being trained, room for more, and nothing when it's full",
+	function()
+		local me, world = player({
+			Aethers = 5000,
+			Troops = World.army(5),
+			PlayerBuildings = {
+				nexus = { 23, 20, 1, 3, 0, 0 },
+				altar = { 2, 2, 6, 2, 0, 1 },
+				forge = { 8, 2, 42, 0, World.new():time() + 60, 1 },
+			},
+		})
+		local function sign(name: string)
+			local gui = me.gui:FindFirstChild(name)
+			return if gui.Enabled then gui:FindFirstChild(name, true) else nil
+		end
+		local function sees(name: string): string
+			return me:read(sign(name))
+		end
+		world:step(1)
+		eq(sees("SummonAltarSign"), "Train", "there is room for more troops")
+		eq(sign("SpellForgeSign"), nil, "still being built")
+		me:_click(sign("SummonAltarSign"))
+		eq(me:window().Name, "Your Army")
+		train(me, "Bomber", 2)
+		ok(sees("SummonAltarSign"):find("x2", 1, true), sees("SummonAltarSign"))
+		eq(sign("SummonAltarSign").Parent.Parent.Adornee, me:buildingModel("altar"):FindFirstChild("Attachment", true))
+		me:press("Close", "Your Army")
+
+		me:clickBuilding("altar")
+		eq(sign("SummonAltarSign"), nil, "the name of the building is there now")
+		me:press("Upgrade", "BuildingPanel")
+		me:clickBuilding("nexus")
+		world:step(1)
+		eq(
+			sign("SummonAltarSign").Parent.Parent.Adornee,
+			me:buildingModel("altar"):FindFirstChild("Attachment", true),
+			"on the new model of the building"
+		)
+
+		world:step(60)
+		eq(sees("SpellForgeSign"), "Spells")
+		me:press("SpellForgeSign")
+		train(me, "Lightning")
+		ok(sees("SpellForgeSign"):find("x1", 1, true))
+		eq(sees("SummonAltarSign"), "Train", "the Altar does not brew")
+		world:step(120)
+		eq(sign("SpellForgeSign"), nil, "full")
+		me:give("Troops", World.army(35))
+		eq(sign("SummonAltarSign"), nil, "full")
+
+		me:give("Troops", World.army(3))
+		ok(sign("SummonAltarSign"))
+		me:press("Close", "Your Army")
+		me:search()
+		eq(sign("SummonAltarSign"), nil, "not in somebody else's base")
+		me:giveUp()
+		world:step(1)
+		ok(sign("SummonAltarSign"))
+		world:check()
+	end
+)
+
 test("training continues while offline", function()
 	local me, world, server = player(ALTAR)
 	me:press("Army", "Menu")

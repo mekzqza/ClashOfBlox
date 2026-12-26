@@ -151,6 +151,7 @@ Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour
 - A row can hold `Cards` (normal, `Small` or `Tall`; only a tall one has `Slots`), and `Well` puts them in a dark frame. `Columns` puts lists next to each other, and each one scrolls by itself.
 - `Ui.actionBar` is the bar at the bottom for the thing that is selected. It is a row too, but its buttons are big and show their `Icon`.
 - What covers what is the `DisplayOrder`: menu and money 5, panels and raid screens 6, windows 20, messages 50. Only one window is open at a time.
+- Something that is always on the screen registers with `Ui.onRefresh`, like the signs above the Summon Altar and the Spell Forge (`TrainingSignController`).
 - When something changes that is not in the save, call `Ui.refreshSoon()`. It draws everything once, at the end of the frame.
 - `UnitPage.luau` draws the page of one troop, spell or hero inside the army window, and `ItemUi.luau` draws an item wherever it is shown.
 - The old screens from Studio are still in `StarterGui`, but no code uses them. `MainDisplayController` removes the copies that a player gets.
