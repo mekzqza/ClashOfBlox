@@ -289,7 +289,10 @@ end
 
 -- อวตารมาถึงเมื่อไหร่ก็ทำท่าที่ควรทำอยู่ตอนนั้นต่อ
 function UnitController:_dress(model: Model, userId: number)
-	local tracks = Avatar.dress(model, userId)
+	local tracks, isReal = Avatar.dress(model, userId)
+	if not isReal then
+		model:SetAttribute("IsGuest", true) -- ไม่เก็บใน pool: คราวหน้าลองโหลดหน้าจริงใหม่
+	end
 	local body: Body? = self._bodies[model]
 	if not tracks or not body then
 		return

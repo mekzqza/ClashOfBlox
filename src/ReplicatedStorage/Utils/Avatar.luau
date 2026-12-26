@@ -91,20 +91,22 @@ local function create(userId: number?): Model?
 end
 
 -- yield; nil = โหลดไม่ได้เลย
-local function load(userId: number): Model?
+local function load(userId: number): (Model?, boolean)
 	local isMine = userId == Players.LocalPlayer.UserId
 	if isMine and mine then
-		return mine:Clone()
+		return mine:Clone(), true
 	end
-	local avatar = create(userId) or create() -- ผู้เล่นทดสอบใน Studio (id ติดลบ) ไม่มีหน้าตาของตัวเอง
+	local avatar = create(userId)
+	local isReal = avatar ~= nil or userId <= 0 -- ผู้เล่นทดสอบใน Studio (id ติดลบ) ไม่มีหน้าตาของตัวเอง
+	avatar = avatar or create()
 	if not avatar then
-		return nil
+		return nil, false
 	end
 	prepare(avatar)
-	if isMine then
+	if isMine and isReal then
 		mine = avatar:Clone()
 	end
-	return avatar
+	return avatar, isReal
 end
 
 local function showBox(box: BasePart, isShown: boolean)
@@ -117,16 +119,16 @@ end
 
 -- ใส่อวตารแทนกล่องของ Placeholder ใน model ซึ่งต้องอยู่ใน Workspace แล้ว; yield ถ้ายังไม่เคยโหลด
 -- nil = โหลดไม่ได้ (กล่องอยู่ต่อ) หรือ model ถูกทิ้งไประหว่างรอ
-function Avatar.dress(model: Model, userId: number): Tracks?
+function Avatar.dress(model: Model, userId: number): (Tracks?, boolean)
 	local box = model.PrimaryPart :: BasePart
 	showBox(box, false)
-	local avatar = load(userId)
+	local avatar, isReal = load(userId)
 	if not avatar then
 		showBox(box, true)
-		return nil
+		return nil, isReal
 	elseif not model.Parent then
 		avatar:Destroy()
-		return nil
+		return nil, isReal
 	end
 
 	-- กล่องอยู่ต่อเป็นจุดยึดที่มองไม่เห็น: หลอดเลือดที่แขวนไว้แล้วจึงไม่หลุด แค่ย้ายขึ้นไปอยู่เหนือหัว
@@ -150,7 +152,7 @@ function Avatar.dress(model: Model, userId: number): Tracks?
 			tracks[name] = track
 		end
 	end
-	return tracks
+	return tracks, isReal
 end
 
 return Avatar

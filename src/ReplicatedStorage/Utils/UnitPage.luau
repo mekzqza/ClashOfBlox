@@ -21,7 +21,7 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
 local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
-local TAB = { SKILLS = "Skills", ITEMS = "Items", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
+local TAB = { SKILLS = "Skills", SKILL = "Skill", ITEMS = "Items", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
 local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
 local BETTER = Ui.COLORS.Green:Lerp(Ui.COLORS.Ink, 0.5) -- ตัวเลขที่ไอเทมทำให้ดีขึ้น
@@ -52,12 +52,13 @@ end)
 
 local open: number? = nil -- UnitEnum ที่เปิดอยู่; nil = ไม่ได้เปิดหน้านี้
 local openTab = ""
+local rolled: any = nil -- ผลสุ่มที่กรอบทองยังวิ่งอยู่ ห้ามเฉลยก่อน
 local pickedSkill = COMMANDER_SKILLS[1]
 local pickedItem: string? = nil -- ตัวที่เปิดอยู่ใส่ชิ้นนี้ไม่ได้ = เลือกให้เอง ดู itemRows
 
 local function tabsOf(unitEnum: number): { string }
 	if UnitConfig.IsHero(unitEnum) then
-		return { TAB.SKILLS, TAB.ITEMS, TAB.INFO }
+		return { if unitEnum == COMMANDER then TAB.SKILLS else TAB.SKILL, TAB.ITEMS, TAB.INFO }
 	end
 	local hasSlots = #ItemConfig.Slots(GameEnum:GetUnitTypeById(unitEnum)) > 0 -- เวทมนตร์ใส่ของไม่ได้
 	return if hasSlots then { TAB.INFO, TAB.ITEMS } else { TAB.INFO }
@@ -310,6 +311,9 @@ local function skillCard(save: any, name: string, chance: number?): Ui.Card
 	local skill = SkillConfig.Get(name) :: SkillConfig.Skill
 	local owned: SkillConfig.Owned = save.Skills or {}
 	local level = SkillConfig.LevelOf(owned, name)
+	if rolled and rolled.Skill == name then
+		level = rolled.Level - 1
+	end
 	return {
 		Name = name,
 		Shape = "Small",
@@ -352,10 +356,14 @@ local function commanderSkillRows(save: any): { Ui.Row }
 	for _, name in COMMANDER_SKILLS do
 		table.insert(cards, skillCard(save, name, odds[name]))
 	end
+	local picked = skillRow(save, pickedSkill)
+	if rolled then
+		picked.Buttons = nil -- กรอบยังวิ่ง: ปุ่มจะเป็นของสกิลที่ไม่ได้เลือก
+	end
 	return {
 		rollRow(save, odds),
 		{ Cards = cards, Well = "" },
-		skillRow(save, pickedSkill),
+		picked,
 		{
 			IsTitle = true,
 			Text = `Equipped: {SkillConfig.CountOn(owned)} of {SkillConfig.Slots(levelOf(save, COMMANDER))}. `
@@ -424,6 +432,7 @@ EventBus:On(Events.S2C_SKILL_ROLLED, function(data)
 	spin += 1
 	local mine = spin
 	if not GuiService.ReducedMotionEnabled then
+		rolled = data
 		for step = 1, SPINS do
 			pickedSkill = COMMANDER_SKILLS[math.random(#COMMANDER_SKILLS)]
 			Sounds.play("Click")
@@ -434,6 +443,7 @@ EventBus:On(Events.S2C_SKILL_ROLLED, function(data)
 			end
 		end
 	end
+	rolled = nil
 	pickedSkill = data.Skill
 	Ui.refresh()
 	local name = SkillConfig.Display(data.Skill)
@@ -608,7 +618,7 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 	card.Slots = if isCommander and openTab == TAB.SKILLS then skillSlots(save) else itemSlots(save, unitEnum)
 	local left: { Ui.Row } = { { Cards = { card } }, { Buttons = { back } } }
 	local columns: { Ui.Column } = { { Width = CARD_WIDTH, Rows = left } }
-	if openTab == TAB.SKILLS then
+	if openTab == TAB.SKILLS or openTab == TAB.SKILL then
 		local rows = if isCommander then commanderSkillRows(save) else heroSkillRows(save, unitEnum)
 		table.insert(columns, { Width = SIDE, Rows = rows })
 	else

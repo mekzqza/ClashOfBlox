@@ -74,6 +74,7 @@ function BuildingController.new()
 	self._session = nil :: Session?
 	self._row = {} :: { [string]: true } -- กำแพงแถวที่เลือกไว้: จับหลังไหนก็ไปทั้งแถว
 	self._lastWall = nil :: LastWall?
+	self._isPreviewPressed = false -- การกดครั้งล่าสุดโดนตึกใหม่ที่กำลังเลือกที่วาง ไม่ใช่พื้น
 	self._collectedAt = -math.huge -- กดเก็บของจากเหมืองครั้งล่าสุดเมื่อไหร่
 	self._moveIndicator = nil :: any -- ลูกศรเขียวรอบสิ่งที่เลือกอยู่: ลากได้
 	self._indicatorOf = nil :: string? -- ลูกศรอยู่กับหลังนี้
@@ -288,7 +289,8 @@ function BuildingController:Apply(buildingId: string, record: BaseStats.Record?)
 
 	-- กำแพงที่เพิ่งขอไปขึ้นแล้ว: ให้วางชิ้นถัดไปต่อเลย
 	local last = self._lastWall
-	if not old and last and last.Gridx == gridx and last.Gridz == gridz and not self._session then
+	local isHome = self._BuildingFolder.Parent ~= nil
+	if isHome and not old and last and last.Gridx == gridx and last.Gridz == gridz and not self._session then
 		EventBus:Emit(Events.LOCAL_WALL_PLACED, GameEnum:GetBuildingTypeById(buildingEnum))
 	end
 end
@@ -806,6 +808,7 @@ function BuildingController:Start()
 	end)
 
 	EventBus:On(Events.LOCAL_PLAYER_CLICK_BUILDING, function(buildingId: string)
+		self._isPreviewPressed = buildingId == CONFIG.PREVIEW_ID
 		if not self._row[buildingId] then
 			self:SelectRow(nil)
 		end
@@ -813,7 +816,9 @@ function BuildingController:Start()
 	end)
 
 	EventBus:On(Events.LOCAL_GROUND_TAP, function(position: Vector3)
-		self:_stretchTo(self._GridController:GetFootPrintStart(position + HALF_CELL))
+		if not self._isPreviewPressed then -- แตะกำแพงใหม่เอง: จุดนี้คือพื้นข้างหลังมัน
+			self:_stretchTo(self._GridController:GetFootPrintStart(position + HALF_CELL))
+		end
 	end)
 
 	EventBus:On(Events.C2S_PLAYER_CLICK_COLLECTOR, function()
@@ -824,6 +829,7 @@ function BuildingController:Start()
 		if buildingId == CONFIG.PREVIEW_ID then
 			return
 		end
+		self._isPreviewPressed = false
 		self:_cancelMove()
 		if buildingId == nil or buildingId == "" then
 			self:SelectRow(nil)

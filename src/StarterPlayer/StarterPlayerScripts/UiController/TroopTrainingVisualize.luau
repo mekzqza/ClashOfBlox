@@ -14,6 +14,7 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local UnitPage = require(ReplicatedStorage.Utils.UnitPage)
 
 local TAB = { ARMY = "My army", TRAIN = "Train", UPGRADE = "Upgrade" }
+local STILL_TRAINING = "Your troops are still training"
 local MANY = 5 -- ปุ่มฝึกทีละหลายตัว
 local HEROES_WIDTH = 404 -- การ์ดใหญ่สามใบ
 local TROOPS_WIDTH = Ui.rowWidth(UnitPage.WIDTH) - HEROES_WIDTH - 10
@@ -189,6 +190,7 @@ function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 	local raid: Ui.Button = {
 		Text = "Raid",
 		Color = Ui.COLORS.Gold,
+		WhyNot = if self:_isTraining() then STILL_TRAINING else nil,
 		OnClick = function()
 			Ui.closeWindow()
 			EventBus:Emit(Events.LOCAL_TOGGLE_UI, "Test_Raid")
@@ -252,6 +254,11 @@ function TroopTrainingVisualize:_readySpace(): number
 	return space
 end
 
+-- มีทหาร แต่ยังฝึกไม่เสร็จสักตัว
+function TroopTrainingVisualize:_isTraining(): boolean
+	return #self:_troops() > 0 and self:_readySpace() == 0
+end
+
 function TroopTrainingVisualize:Start()
 	-- ชื่อต้องไม่ซ้ำกับปุ่ม "Army" ข้างล่าง: บทเรียน (TutorialVisualize) หาปุ่มจากชื่อ
 	local window = Ui.window("Your Army", function()
@@ -284,6 +291,9 @@ function TroopTrainingVisualize:Start()
 			prepare()
 			self._tab = tabs[target] or self._tab
 			window.Open()
+		end
+		if isEmptyRaid and self:_isTraining() then
+			Ui.toast(STILL_TRAINING)
 		end
 	end)
 end

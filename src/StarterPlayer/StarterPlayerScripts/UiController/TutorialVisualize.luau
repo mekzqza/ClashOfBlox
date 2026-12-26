@@ -92,7 +92,7 @@ local STEPS: { Step } = {
 					return true
 				end
 			end
-			return next(save.Items) == nil
+			return next(save.Items) == nil or has("ArcaneTurret")(save) -- ขั้นต่อไปทำแล้ว = ไม่ใช่มือใหม่ แค่ถอดของ
 		end,
 	},
 	{
@@ -113,7 +113,7 @@ local STEPS: { Step } = {
 	{
 		-- มาเมื่อแม่ทัพมาแล้วและมี Orbs พอเท่านั้น ก่อนหน้านั้นถือว่าผ่าน
 		Text = `You fight in raids yourself now, as the Commander! Roll a skill: it costs {SkillConfig.ROLL_PRICE} Orbs.`,
-		Targets = { "Army", "My army", "Big Commander", "Skills", "Roll" },
+		Targets = { "Army", "My army", "Back", "Big Commander", "Skills", "Roll" },
 		IsDone = function(save)
 			for name in save.Skills do
 				if SkillConfig.CasterOf(name) == "Commander" then

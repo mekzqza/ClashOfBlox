@@ -151,8 +151,13 @@ function HomeHeroController:Start()
 		self:_refresh()
 	end)
 	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
-		if string.find(change.Key, "^PlayerBuildings") or string.find(change.Key, "^TroopLevels") then
-			self:_refresh()
+		local isOurs = string.find(change.Key, "^PlayerBuildings") or string.find(change.Key, "^TroopLevels")
+		if isOurs and not self._isWaiting then
+			self._isWaiting = true -- กำแพงทั้งแถวเปลี่ยนพร้อมกัน: ทำครั้งเดียว
+			task.defer(function()
+				self._isWaiting = false
+				self:_refresh()
+			end)
 		end
 	end)
 	EventBus:On(Events.LOCAL_MODE_CHANGED, function(mode)

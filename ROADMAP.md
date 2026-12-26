@@ -9,7 +9,7 @@ Updated 2026-12-26, checked against the code.
 - **You fight in your own raids:** the Commander is your own avatar, with skills that you roll and items that you find.
 - **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
 - **New players are safe at first.** Until they've finished 3 raids, nobody can raid them, and they raid bases made by the computer.
-- **Playing the full checklist is the next step.** 318 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
+- **Playing the full checklist is the next step.** 329 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it

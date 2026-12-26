@@ -1600,6 +1600,7 @@ function Ui.actionBar(name: string, width: number, getRow: () -> Row?)
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -14),
 		BackgroundTransparency = 1,
+		Active = true, -- แตะระหว่างปุ่มไม่ทะลุไปโดนหมู่บ้าน
 	})
 	local title = Ui.label(frame, { Name = "Title", Size = UDim2.new(1, 0, 0, 24), TextSize = 24 }, 2.5)
 	local card = createRow(frame, 1)
