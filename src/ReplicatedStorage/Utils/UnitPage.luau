@@ -20,7 +20,7 @@ local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
-local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
+local UnitPage = { WIDTH = 952 } -- ของหน้าต่าง
 local TAB = { SKILLS = "Skills", SKILL = "Skill", ITEMS = "Items", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
 local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
@@ -219,6 +219,10 @@ end
 local function restOf(save: any, unitEnum: number): number
 	local readyAt = (save.HeroReadyAt or {})[GameEnum:GetUnitTypeById(unitEnum)] or 0
 	return math.max(0, readyAt - workspace:GetServerTimeNow())
+end
+
+function UnitPage.IsHeroReady(save: any, unitEnum: number): boolean
+	return restOf(save, unitEnum) == 0 and not missing(save, unitEnum, 1)
 end
 
 -- ฮีโร่พร้อมไหม; กำลังพัก = จ่าย Gems ให้พร้อมเลยได้
@@ -585,10 +589,10 @@ end
 -- การ์ดของฮีโร่ในหน้ากองทัพ: แตะแล้วเปิดหน้าของมัน; ยังไม่พร้อม = เปิดตรงที่บอกว่าต้องทำอะไร
 function UnitPage.HeroCard(save: any, unitEnum: number): Ui.Card
 	local card = bigCard(save, unitEnum)
+	card.Shape = "Taller"
 	card.Slots = itemSlots(save, unitEnum)
 	card.OnClick = function()
-		local isReady = restOf(save, unitEnum) == 0 and not missing(save, unitEnum, 1)
-		UnitPage.Open(unitEnum, if isReady then nil else TAB.INFO)
+		UnitPage.Open(unitEnum, if UnitPage.IsHeroReady(save, unitEnum) then nil else TAB.INFO)
 	end
 	return card
 end

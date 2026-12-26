@@ -244,10 +244,25 @@ test("two heroes: the second one needs a higher camp, both go on the same raid a
 	world:check()
 end)
 
-test("the raid button in the army window starts a raid", function()
-	local me, world = player({ Troops = World.army(5) })
-	me:press("Army", "Menu")
-	me:press("Raid", "Your Army")
+test("the page before a raid: what is ready and what still has room, then attack", function()
+	local troops = World.army(5, 0, 0, 0, 0, 0, 0, 1)
+	table.insert(troops, 1, { UnitEnum = 2, DoneAt = 0, IsGift = true })
+	local me, world = player({
+		Troops = troops,
+		PlayerBuildings = { camp = { 18, 24, 7, 2, 0, 0 }, forge = { 8, 2, 42, 1, 0, 1 } },
+		HeroReadyAt = { Knight = 1 },
+	})
+	me:press("RaidButton")
+	eq(me:controller("BattleController"):IsAway(), false, "the raid button only opens the page")
+	ok(me:sees("Heroes 1/3 Heroes NotFull"), table.concat(me:texts(), " | "))
+	ok(me:sees("Troops 5/77 Space NotFull"))
+	ok(me:sees("Spells 5/5 Spells"))
+	eq(me:sees("Spells 5/5 Spells NotFull"), nil, "the forge is full")
+	ok(me:sees("Clan 1/10 Clan NotFull"))
+	me:press("Ask my clan")
+	eq(me:window().Name, "Clan")
+	me:press("RaidButton")
+	me:press("Attack!")
 	world:step(3)
 	eq(me:window(), nil, "nothing covers the base")
 	eq(me:controller("BattleController"):IsAway(), true)
@@ -483,7 +498,7 @@ test("cancel: the one in front frees the time that was left, and the price is wh
 		{ UnitEnum = 2, DoneAt = world:time() + 109, Paid = 10 },
 	})
 	me:press("Army", "Menu")
-	ok(me:sees("From your clan 1 Clan"))
+	ok(me:sees("Clan 1/10 Clan"))
 	me:press("My Goblin")
 	ok(me:sees("In your army 1 from your clan", "1 training"))
 	me:press("Cancel 1")

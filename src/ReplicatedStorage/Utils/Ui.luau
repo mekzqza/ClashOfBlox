@@ -31,7 +31,8 @@ local Sounds = require(ReplicatedStorage.Utils.Sounds)
 export type Amount = { Icon: string?, Text: string, Color: Color3? }
 export type Button = {
 	Text: string?,
-	Icon: string?, -- รูปใหญ่ ใช้ใน Ui.actionBar เท่านั้น
+	Icon: string?, -- รูปใหญ่ ใช้กับ IsBig และใน Ui.actionBar เท่านั้น
+	IsBig: boolean?, -- ปุ่มหลักของหน้า กว้างเต็มที่ที่เหลือในแถว ให้อยู่ท้ายสุด
 	Amounts: { Amount }?, -- ราคากับเวลา อยู่ใต้ Text
 	Color: Color3?, -- ไม่ใส่ = เขียว
 	WhyNot: string?, -- ยังกดไม่ได้: ปุ่มเป็นสีเทา กดแล้วบอกเหตุผลนี้
@@ -45,7 +46,7 @@ export type Slot = { Name: string, Picture: Picture?, IsOff: boolean?, OnClick: 
 export type Bar = { Part: number, Text: string, Color: Color3? }
 export type Card = {
 	Name: string, -- ชื่อ Instance: บทเรียน (TutorialVisualize) หาการ์ดจากชื่อนี้
-	Shape: ("Small" | "Tall")?, -- Small = มีแต่รูปกับตัวเลข ไม่มีชื่อ, Tall = รูปเต็มใบ มี Slots ได้
+	Shape: ("Small" | "Tall" | "Taller")?, -- Small = มีแต่รูปกับตัวเลข ไม่มีชื่อ, Tall = รูปเต็มใบ มี Slots ได้
 	Title: string,
 	Picture: Picture,
 	Color: Color3,
@@ -79,7 +80,8 @@ export type Row = {
 	Input: { Placeholder: string, Button: string, OnSubmit: (text: string) -> () }?,
 	Cards: { Card }?,
 	Well: string?, -- การ์ดอยู่ในกรอบสีเข้ม; ไม่มีการ์ดเลย = เห็นข้อความนี้แทน
-	Columns: { Column }?, -- วางข้างกันจนเต็มหน้าต่าง แต่ละคอลัมน์เลื่อนของตัวเอง
+	Columns: { Column }?, -- วางข้างกัน แต่ละคอลัมน์เลื่อนของตัวเอง
+	Height: number?, -- ของแถวที่มี Columns; ไม่ใส่ = ที่ที่เหลือทั้งหมดในหน้าต่าง
 }
 export type Column = { Width: number, Rows: { Row } }
 export type Window = {
@@ -128,11 +130,14 @@ local TAB_HEIGHT = 34
 local FRAME = 8 -- ความหนากรอบหน้าต่าง
 local PAD = 10
 local GAP = 10
+local TITLE_GAP = 4 -- ใต้หัวข้อเตี้ย: อยู่ติดกับของที่มันเป็นหัวข้อ
+local BIG_BUTTON, BIG_TEXT = 48, 24
 local SCROLL_BAR = 8
 local CARD_SIZES: { [string]: Vector2 } = {
 	Normal = Vector2.new(115, 150),
 	Small = Vector2.new(72, 76),
 	Tall = Vector2.new(128, 272), -- กับปุ่มหนึ่งแถวข้างใต้ = เต็มหน้าต่างพอดี
+	Taller = Vector2.new(128, 298), -- กับหัวข้อเตี้ยข้างบน = เต็มหน้าต่างพอดี
 }
 local SLOT = 44
 local SLOT_COLOR = COLORS.Crystals:Lerp(COLORS.White, 0.55)
@@ -650,8 +655,11 @@ function Ui.drawButton(view: ButtonView, data: Button, size: Vector2?, textSize:
 	if view.Asked ~= data.Sure or os.clock() > view.AskedUntil then
 		view.Asked = nil -- แถวเลื่อนไปเป็นของคนอื่นแล้ว หรือปล่อยไว้นานเกิน: ถามใหม่
 	end
-	local text = if view.Asked then "Sure?" else data.Text
-	local amounts: { Amount } = if view.Asked then {} else data.Amounts or {}
+	local text = if view.Asked then "Sure?" elseif data.IsBig then nil else data.Text
+	local amounts: { Amount } = if view.Asked
+		then {}
+		elseif data.IsBig then { { Icon = data.Icon, Text = data.Text or "" } }
+		else data.Amounts or {}
 	local isTwoLines = text ~= nil and #amounts > 0
 	view.Button.Visible = true
 	view.Button.Name = data.Text or "Buy"
@@ -854,7 +862,8 @@ local function drawCard(view: CardView, card: Card)
 	view.Data = card
 	local color = if card.IsOff then COLORS.Off else card.Color
 	local size = CARD_SIZES[card.Shape or "Normal"]
-	local isTall, isSmall = card.Shape == "Tall", card.Shape == "Small"
+	local isSmall = card.Shape == "Small"
+	local isTall = card.Shape == "Tall" or card.Shape == "Taller"
 	view.Button.Visible = true
 	view.Button.Name = card.Name
 	view.Button.Size = UDim2.fromOffset(size.X, size.Y)
@@ -1072,12 +1081,15 @@ end
 -- แถวที่มีแต่ปุ่ม: เรียงไปทางขวา ล้นแล้วขึ้นบรรทัดใหม่; ปุ่มเดียว = ปุ่มกว้างกลางแถว
 local function drawButtons(view: RowView, buttons: { Button }, width: number): number
 	local x, y, height = 0, 0, 0
+	local hasBig = #buttons > 0 and buttons[#buttons].IsBig
 	for index, data in buttons do
 		local size = buttonSize(data)
-		if #buttons == 1 then
+		if hasBig then
+			size = Vector2.new(if data.IsBig then width - x else size.X, BIG_BUTTON)
+		elseif #buttons == 1 then
 			size = Vector2.new(math.max(size.X, math.min(width, 170)), size.Y)
 		end
-		Ui.drawButton(view.Buttons[index], data, size)
+		Ui.drawButton(view.Buttons[index], data, size, if data.IsBig then BIG_TEXT else nil)
 		if x > 0 and x + size.X > width then
 			x, y = 0, y + height + 8
 		end
@@ -1239,9 +1251,10 @@ local function drawRow(view: RowView, row: Row, width: number, room: number): nu
 	local wordWidth = if isStacked then inner else inner - total - (if total > 0 then 4 else 0)
 	local blocks = drawWords(view, row, wordWidth)
 	local cards = drawCards(view, row.Cards or {}, width, isWell)
-	drawColumns(view, row.Columns or {}, room)
+	local columnHeight = row.Height or room
+	drawColumns(view, row.Columns or {}, columnHeight)
 	if not hasWords and not input and not row.Bar then
-		local height = if row.Columns then room else cards + drawButtons(view, buttons, width)
+		local height = if row.Columns then columnHeight else cards + drawButtons(view, buttons, width)
 		view.Frame.Size = UDim2.fromOffset(width, height)
 		if row.Well and #(row.Cards or {}) == 0 then
 			view.Text.Visible = true
@@ -1293,7 +1306,7 @@ function drawRows(views: { RowView }, parent: Instance, rows: { Row }, width: nu
 		views[index] = views[index] or createRow(parent, index)
 		local height = drawRow(views[index], row, width, room - y)
 		views[index].Frame.Position = UDim2.fromOffset(0, y)
-		y += height + GAP
+		y += height + (if row.IsTitle and row.IsSmall then TITLE_GAP else GAP)
 	end
 	for index = #rows + 1, #views do
 		views[index].Frame.Visible = false

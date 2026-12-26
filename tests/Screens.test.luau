@@ -118,18 +118,10 @@ test("Raid while everybody trains", function()
 	})
 	world:step(1)
 	me:press("RaidButton")
+	me:press("Attack!")
 	world:step(0.3)
-	ok(me:sees("still training"), "from the map: no reason given")
-	world:step(6)
-	eq(me:sees("still training"), nil)
-	for _, button in me:buttons(me:window()) do
-		if me:read(button) == "Raid" then
-			me:_click(button)
-			break
-		end
-	end
-	world:step(0.3)
-	ok(me:sees("still training"), "in the window: no reason given")
+	ok(me:sees("still training"), "no reason given")
+	eq(me:controller("BattleController"):IsAway(), false)
 end)
 
 test("no wall preview in a raid", function()
@@ -137,6 +129,7 @@ test("no wall preview in a raid", function()
 	me:press("ConfirmBnt")
 	world:step(0.3)
 	me:press("RaidButton")
+	me:press("Attack!")
 	world:step(5)
 	ok(me:controller("BattleController"):IsAway())
 	eq(building:CountNewWalls(), 0, "preview walls in the raid")

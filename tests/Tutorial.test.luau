@@ -72,6 +72,11 @@ test(
 
 		-- 4: raid
 		ok(me:sees("Getting started 4/9"))
+		eq(pointed(me), "My army", "the window is still open")
+		me:press("My army", "Your Army")
+		world:step(0.1)
+		eq(pointed(me), "Attack!")
+		me:press("Close", "Your Army")
 		eq(pointed(me), "RaidButton")
 		world:step(35)
 		me:search()

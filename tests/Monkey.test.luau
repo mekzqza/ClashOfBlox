@@ -283,6 +283,9 @@ local function play(seed: number)
 			if isHome(me) then
 				note(`P{me.id} raids`)
 				me:press("RaidButton")
+				if me:sees("Attack!") then -- ไม่มีทหารเลย = เปิดหน้าฝึกแทน
+					me:press("Attack!")
+				end
 				world:step(int(0, 60) / 10)
 			end
 			for _ = 1, int(1, 6) do

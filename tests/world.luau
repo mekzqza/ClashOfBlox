@@ -1548,13 +1548,14 @@ function Client:deploy(unitEnum: number, gridX: number, gridZ: number)
 	error(`ไม่มีการ์ดทหาร {unitEnum}`, 2)
 end
 
--- กดปุ่ม raid แล้วรอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย
+-- กดปุ่ม raid แล้วโจมตี รอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย
 function Client:search(): any
 	local found = nil
 	local connection = self.bus:On(self.events.S2C_FOUND_RAID_TARGET, function(data)
 		found = data
 	end)
 	self:press("RaidButton")
+	self:press("Attack!")
 	for _ = 1, 200 do
 		if found then
 			break

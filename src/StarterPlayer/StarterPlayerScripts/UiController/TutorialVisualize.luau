@@ -76,8 +76,8 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		Text = "Time to raid! Pick a troop card, then tap the ground outside the enemy base to drop troops there.",
-		Targets = { "RaidButton", "Troopcard" },
+		Text = "Time to raid! Press Attack!, pick a troop card, then tap the ground outside the enemy base to drop troops there.",
+		Targets = { "RaidButton", "My army", "Attack!", "Troopcard" },
 		IsDone = function(save)
 			return save.Raids > 0
 		end,

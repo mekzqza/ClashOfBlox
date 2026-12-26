@@ -100,7 +100,7 @@ Until a player has finished 3 raids, they only find bases made by the computer, 
 Alone you can do this too: you then raid bases made by the computer, which have no trophies to win or lose.
 
 - [x] **5.1 No troops.** Press the raid button without troops. → The Army window opens.
-- [x] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
+- [ ] **5.2 Look first.** Press the raid button with troops. → Your army page: heroes, troops, spells and clan troops, each with its own number, and a "!" where there is still room. Press Attack!, look around, leave. → You saw what you could steal. It cost you nothing.
 - [x] **5.3 Win.** Drop 10 Goblins around the other player's base while it only has its first buildings. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
 - [x] **5.4 Lose.** Drop your only Goblin close to a turret. → "Defeat" and "All troops defeated". You lose trophies if you had any.
 - [x] **5.5 Give up.** Drop one troop and press "End battle". → It asks "Sure?" first. After the second press: "You ended the battle". That troop is gone, the others are still yours.

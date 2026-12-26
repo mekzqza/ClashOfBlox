@@ -99,7 +99,7 @@ One step of the old plan isn't done, because only you can do it: playing the who
 
 ### How a raid works now
 
-1. You press the raid button. With no troops ready, the Army window opens instead.
+1. You press the raid button. Your army page opens, with everything you take along, and **Attack!** starts the search.
 2. `RaidService` looks for a player with about as many trophies as you, who has no shield and isn't new. It sends you a frozen copy of their base and your ready troops. If it finds nobody, or you are new yourself, `ComputerBase.luau` makes a base as strong as your Nexus.
 3. You drop troops. The first one ends your own shield, unless you raid the computer. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
 4. `BattleService` refuses impossible drops, and `TroopService` uses up the real ones.

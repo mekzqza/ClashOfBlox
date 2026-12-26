@@ -449,11 +449,18 @@ function ClanVisualize:Start()
 	end, function()
 		return if self._clan then self._clan.Id else "Clans"
 	end)
-	Ui.menuButton("Clan", "Clan", function()
+	local function toggle()
 		if not self._clan and not window.IsOpen() then
 			EventBus:Emit(Events.C2S_REQUEST_TOP_CLANS)
 		end
 		window.Toggle()
+	end
+	Ui.menuButton("Clan", "Clan", toggle)
+	EventBus:On(Events.LOCAL_TOGGLE_UI, function(target)
+		if target == "Clan" then -- จากหน้ากองทัพ: ปุ่มขอทหารอยู่ในแชท
+			self._tab = "Chat"
+			toggle()
+		end
 	end)
 
 	EventBus:On(Events.S2C_CLAN, function(data)
