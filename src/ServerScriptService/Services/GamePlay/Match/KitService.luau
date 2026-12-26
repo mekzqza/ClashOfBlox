@@ -95,18 +95,20 @@ function KitService:_freeSlots(player: Player): number
 	return SkillConfig.Slots(level) - SkillConfig.CountOn(self:_skills(player))
 end
 
--- ได้สกิลเดิม = สกิลนั้นขึ้น level ฟรี; มีที่ว่างก็พกให้เลย
+-- สุ่มได้เมื่อมี Skill Shrine; ได้สกิลเดิม = สกิลนั้นขึ้น level ฟรี; มีที่ว่างก็พกให้เลย
 function KitService:Roll(player: Player)
+	local buildings = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
+	local rareChance = BaseStats.Sum(buildings, "SkillShrine", "RareChance")
+	if rareChance == 0 then
+		self:_refuse(player, "Build a Skill Shrine first")
+		return
+	end
 	local owned = self:_skills(player)
-	local name = SkillConfig.Roll(owned, math.random())
+	local name = SkillConfig.Roll(owned, rareChance, math.random())
 	if not name then
 		self:_refuse(player, "You have every skill at the highest level")
 		return
-	end
-	if
-		not self:_isUnlocked(player, COMMANDER, 1)
-		or not self._PlayerDataService:Spend(player, "Orbs", SkillConfig.ROLL_PRICE)
-	then
+	elseif not self._PlayerDataService:Spend(player, "Orbs", SkillConfig.ROLL_PRICE) then
 		return
 	end
 	local before = owned[name]

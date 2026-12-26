@@ -47,6 +47,7 @@ local BuildingTypeById: { [number]: string } = {
 	[44] = "AllianceHall",
 	[45] = "RewardChest",
 	[46] = "ArmyCamp",
+	[47] = "SkillShrine",
 }
 
 local UnitTypeById: { [number]: string } = {

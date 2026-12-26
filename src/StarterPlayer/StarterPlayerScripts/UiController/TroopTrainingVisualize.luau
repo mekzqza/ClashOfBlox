@@ -387,9 +387,12 @@ function TroopTrainingVisualize:Start()
 		UnitPage.Close()
 	end
 
+	local shrine = Ui.window("Skill Shrine", function()
+		return UnitPage.RollRows(self:_save())
+	end, nil, UnitPage.WIDTH)
+
 	Ui.menuButton("Army", function()
-		local space = BaseStats.ArmySpace(self:_buildings())
-		return `Army {Army.Space(self:_ready()).Camp}/{space}`, UnitPage.Rolls(self:_save())
+		return `Army {Army.Space(self:_ready()).Camp}/{BaseStats.ArmySpace(self:_buildings())}`
 	end, function()
 		prepare()
 		window.Toggle()
@@ -402,6 +405,8 @@ function TroopTrainingVisualize:Start()
 			prepare()
 			self._tab = tabs[target] or self._tab
 			window.Open()
+		elseif target == "Skills" then
+			shrine.Open()
 		end
 	end)
 end

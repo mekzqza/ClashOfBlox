@@ -56,7 +56,7 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 #### 1. Starting (1 player)
 
 - [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/9", and a hand points at the Crystal Mine. Tap the mine: you get 100 Crystals.
-- [ ] **1.2 Tutorial.** Do what the bar says until it is gone. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar doesn't come back next time. The last step comes later: when your Hero Camp is level 3 and you have 3 Orbs, the bar shows you how to roll a skill.
+- [ ] **1.2 Tutorial.** Do what the bar says until it is gone. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar doesn't come back next time. The last two steps come later, when your Hero Camp is level 3: the bar asks for a Skill Shrine, and shows you how to roll a skill when you have 3 Orbs.
 - [x] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
 - [ ] **1.4 Game full.** Start more players than your map has bases. → The last one reads "Every base here is taken. You get the next free one". When someone leaves, they get that base.
 
@@ -198,19 +198,20 @@ The tests read every word on the screen, but they can't see. These need your eye
 
 #### 14. The Commander, skills and items (1 player)
 
-Get money and `setdata me Orbs 30` first (table above). Then upgrade the Nexus to level 3 and the Hero Camp to level 3.
+Get money and `setdata me Orbs 30` first (table above). Then upgrade the Nexus to level 3 and the Hero Camp to level 3, and build a Skill Shrine (shop, Army).
 
 - [ ] **14.1 You in the game.** Open Army > My army. → The first card is the Commander, and it shows your own avatar.
 - [ ] **14.2 On the field.** Drop the Commander in a raid. → Your avatar walks and hits with a sword in its hand. It stands on the ground, as tall as the Knight.
-- [ ] **14.3 Roll a skill.** Tap the Commander's card and press "Roll". → You pay 3 Orbs. A gold frame jumps over the cards and stops at your new skill. The number on every card is its chance.
+- [ ] **14.3 Roll a skill.** Tap the sign with the sparkles above the Skill Shrine, or tap the building and then "Skills". Press "Roll". → You pay 3 Orbs. A gold frame jumps over the cards and stops at your new skill. The number on every card is its chance.
 - [ ] **14.4 Equip.** Roll until you have two skills. → The first one is "On" and has a place on the big card. The "Equip" of the second one is grey and says "Unequip another skill first". A tap on the lock says "Your Commander needs level 3 for this".
 - [ ] **14.5 Use it.** In a raid drop the Commander, then tap the green card with the skill. → It works right where the Commander stands, once per raid.
 - [ ] **14.6 Hero skills.** Drop the Knight, then tap his card again. → Barbarians appear beside him. The Crystal Warden's skill keeps everyone around him safe for a few seconds.
 - [ ] **14.7 Better skills.** Press "Upgrade" next to a skill. → You pay Aethers, and the numbers grow. A skill can't be higher than your Hero Camp.
-- [ ] **14.8 Find an item.** Win a raid with at least one star. → The result window says "You found". The Bag button has a red number.
-- [ ] **14.9 Wear it.** Open Bag, tap the item, then tap who gets it. → "On" on their card. In Army, their numbers are higher and green.
-- [ ] **14.10 Compare.** Tap the Commander, then Items, and tap a weapon that isn't used. → The numbers say what would change, like "156 > 141": red is worse, green is better.
-- [ ] **14.11 For a whole troop.** Give a Goblin an item. → "One item for all of them: every Goblin gets the bonus."
+- [ ] **14.8 A better Shrine.** Upgrade the Skill Shrine. → The blue, purple and gold skills have a higher chance than before.
+- [ ] **14.9 Find an item.** Win a raid with at least one star. → The result window says "You found". The Bag button has a red number.
+- [ ] **14.10 Wear it.** Open Bag, tap the item, then tap who gets it. → "On" on their card. In Army, their numbers are higher and green.
+- [ ] **14.11 Compare.** Tap the Commander, then Items, and tap a weapon that isn't used. → The numbers say what would change, like "156 > 141": red is worse, green is better.
+- [ ] **14.12 For a whole troop.** Give a Goblin an item. → "One item for all of them: every Goblin gets the bonus."
 
 ## Way 2: automatic tests
 

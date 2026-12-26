@@ -336,26 +336,14 @@ local function skillCard(save: any, name: string, chance: number?): Ui.Card
 	}
 end
 
-local function rollRow(save: any, odds: { [string]: number }): Ui.Row
-	local roll = Ui.buy("Roll", "Orbs", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
-	local needed = missing(save, COMMANDER, 1)
-	if needed then
-		roll.WhyNot = `You need {needed} first`
-	elseif not next(odds) then
-		roll.WhyNot = "You have every skill at the highest level"
-	end
-	return {
-		Picture = { Icon = "Skills" },
-		Title = "Roll a skill",
-		Text = "The number on a card is its chance. Find a skill again and it goes up one level.",
-		Amounts = { { Icon = "Orbs", Text = `{Ui.money.Orbs} Orbs. Every star in a raid gives one.` } },
-		Buttons = { roll },
-	}
+-- 0 = ยังไม่มี Skill Shrine
+local function rareChance(save: any): number
+	return BaseStats.Sum(save.PlayerBuildings or {}, "SkillShrine", "RareChance")
 end
 
-local function commanderSkillRows(save: any): { Ui.Row }
+-- การ์ดสกิลทุกใบของแม่ทัพ และแถวของใบที่เลือกอยู่; odds = โอกาสที่เขียนบนการ์ด
+local function skillRows(save: any, top: Ui.Row, odds: { [string]: number }): { Ui.Row }
 	local owned: SkillConfig.Owned = save.Skills or {}
-	local odds = SkillConfig.Odds(owned)
 	local cards: { Ui.Card } = {}
 	for _, name in COMMANDER_SKILLS do
 		table.insert(cards, skillCard(save, name, odds[name]))
@@ -365,7 +353,7 @@ local function commanderSkillRows(save: any): { Ui.Row }
 		picked.Buttons = nil -- กรอบยังวิ่ง: ปุ่มจะเป็นของสกิลที่ไม่ได้เลือก
 	end
 	return {
-		rollRow(save, odds),
+		top,
 		{ Cards = cards, Well = "" },
 		picked,
 		{
@@ -374,6 +362,57 @@ local function commanderSkillRows(save: any): { Ui.Row }
 				.. "In a raid, drop your Commander, then tap a skill card. Each one works once.",
 		},
 	}
+end
+
+-- หน้าต่างของ Skill Shrine
+function UnitPage.RollRows(save: any): { Ui.Row }
+	local odds = SkillConfig.Odds(save.Skills or {}, rareChance(save))
+	local roll = Ui.buy("Roll", "Orbs", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
+	if rareChance(save) == 0 then
+		roll.WhyNot = "Your Skill Shrine is not ready yet"
+	elseif not next(odds) then
+		roll.WhyNot = "You have every skill at the highest level"
+	end
+	roll.Color = Ui.COLORS.Gold
+	local level = BaseStats.LevelOf(save.PlayerBuildings or {}, "SkillShrine")
+	local shrine: Ui.Card = {
+		Name = "Big SkillShrine",
+		Shape = "Tall",
+		Title = "You have",
+		Picture = Ui.picture("Structure", "SkillShrine", level),
+		Color = Ui.COLORS.Roof,
+		Level = level,
+		Amounts = { { Icon = "Orbs", Text = Ui.number(Ui.money.Orbs) } },
+		OnClick = function()
+			Ui.toast("Every star in a raid gives an Orb")
+		end,
+	}
+	local rows = skillRows(save, {
+		Title = "What will you find?",
+		Text = "The number on a card is its chance. Find a skill again and it goes up one level. Every star in a raid gives an Orb.",
+	}, odds)
+	local left: { Ui.Row } = { { Cards = { shrine } }, { Buttons = { roll } } }
+	return { { Columns = { { Width = CARD_WIDTH, Rows = left }, { Width = SIDE, Rows = rows } } } }
+end
+
+-- สุ่มที่ Skill Shrine เท่านั้น; หน้านี้เลือกว่าจะพกสกิลไหน และอัปเกรด
+local function commanderSkillRows(save: any): { Ui.Row }
+	return skillRows(save, {
+		Picture = { Icon = "Skills" },
+		Title = "Find new skills",
+		Text = "Your Skill Shrine rolls them for Orbs.",
+		Buttons = {
+			{
+				Text = "Skill Shrine",
+				WhyNot = if rareChance(save) == 0
+					then "Build a Skill Shrine first. It's in the shop, under Army"
+					else nil,
+				OnClick = function()
+					EventBus:Emit(Events.LOCAL_TOGGLE_UI, "Skills")
+				end,
+			},
+		},
+	}, {})
 end
 
 -- ช่องบนการ์ดของแม่ทัพ: สกิลที่จะพกไปรบ แตะแล้วดูตัวนั้น; ช่องที่ยังไม่มีบอก level ที่ต้องถึง
@@ -424,10 +463,10 @@ local function heroSkillRows(save: any, hero: number): { Ui.Row }
 	return rows
 end
 
--- จำนวนครั้งที่สุ่มได้ตอนนี้: จุดแดงบนแท็บและบนปุ่มกองทัพ
-function UnitPage.Rolls(save: any): number
-	local canRoll = save and not missing(save, COMMANDER, 1) and next(SkillConfig.Odds(save.Skills or {})) ~= nil
-	return if canRoll then (save.Orbs or 0) // SkillConfig.ROLL_PRICE else 0
+-- ป้ายเหนือ Skill Shrine
+function UnitPage.CanRoll(save: any): boolean
+	local chance = rareChance(save)
+	return chance > 0 and save.Orbs >= SkillConfig.ROLL_PRICE and next(SkillConfig.Odds(save.Skills, chance)) ~= nil
 end
 
 -- server สุ่มเสร็จแล้ว กรอบทองที่วิ่งเป็นแค่ภาพ; สุ่มซ้อนกัน = ภาพเก่าหยุด
@@ -607,9 +646,6 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 	local tabs = Ui.tabs(tabsOf(unitEnum), openTab, function(tab)
 		openTab = tab
 	end)
-	for _, tab in tabs.Tabs :: { Ui.Tab } do
-		tab.Badge = if isCommander and tab.Text == TAB.SKILLS then UnitPage.Rolls(save) else nil
-	end
 	local back: Ui.Button = {
 		Text = "Back",
 		Color = Ui.COLORS.Blue,

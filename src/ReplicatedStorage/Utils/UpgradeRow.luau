@@ -19,6 +19,7 @@ local STATS: { { Key: string, Name: string, Icon: string?, IsTime: boolean? } } 
 	{ Key = "SpellSpace", Name = "spell space", Icon = "Spells" },
 	{ Key = "GiftSpace", Name = "more space for clan troops", Icon = "Clan" },
 	{ Key = "Faster", Name = "% faster troop upgrades" },
+	{ Key = "RareChance", Name = "% chance of Rare or better", Icon = "Skills" },
 	{ Key = "TrainCost", Name = "to train", Icon = "Aethers" },
 	{ Key = "RecoverTime", Name = "of rest", Icon = "Time", IsTime = true },
 }

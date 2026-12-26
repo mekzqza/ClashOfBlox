@@ -66,7 +66,13 @@ export type Card = {
 	Repeats: boolean?, -- กดค้าง = ทำซ้ำไปเรื่อยๆ
 	OnClick: () -> (),
 }
-export type Tab = { Text: string, IsOpen: boolean, Badge: number?, OnClick: () -> () }
+export type Tab = {
+	Name: string?, -- ของปุ่ม ถ้าไม่ใช่ Text (บทเรียนหาปุ่มจากชื่อ)
+	Text: string,
+	IsOpen: boolean,
+	Badge: number?,
+	OnClick: () -> (),
+}
 export type Row = {
 	Tabs: { Tab }?, -- ไปอยู่บนหัวหน้าต่าง
 	IsFixed: boolean?, -- อยู่กับที่ข้างบน ไม่เลื่อนตามรายการ
@@ -1456,7 +1462,7 @@ local function drawTabs(views: { TabView }, parent: Instance, tabs: { Tab }, win
 		-- แท็บที่เปิดอยู่สีเดียวกับเนื้อหน้าต่างและต่อเนื่องกัน
 		local button, top = view.Button, if tab.IsOpen then 0 else 4
 		button.Visible = true
-		button.Name = tab.Text
+		button.Name = tab.Name or tab.Text
 		button.Text = tab.Text
 		button.TextSize = Ui.fittingSize(tab.Text, 17, width - 12)
 		button.BackgroundColor3 = if tab.IsOpen then COLORS.Body else COLORS.Well

@@ -513,6 +513,24 @@ local Buildings: BuildingData = {
 		[4] = { Faster = 40 } :: any,
 		[5] = { Faster = 50 } :: any,
 	},
+	["SkillShrine"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 600,
+			UpgradeTime = 40,
+			MaxHp = 400,
+
+			RareChance = 50, -- % ที่จะสุ่มได้สกิลที่ไม่ใช่ Common ดู SkillConfig.Odds
+			Description = "Finds skills for your Commander. Each level finds better ones.",
+		},
+		[2] = { RareChance = 55 } :: any,
+		[3] = { RareChance = 60 } :: any,
+		[4] = { RareChance = 65 } :: any,
+		[5] = { RareChance = 70 } :: any,
+	},
 	["AllianceHall"] = {
 		Category = "Army",
 		Width = 3,

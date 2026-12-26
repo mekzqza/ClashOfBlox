@@ -151,12 +151,12 @@ Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour
 - A row can hold `Cards` (normal, `Small` or `Tall`; only a tall one has `Slots`), and `Well` puts them in a dark frame. `Columns` puts lists next to each other, and each one scrolls by itself.
 - `Ui.actionBar` is the bar at the bottom for the thing that is selected. It is a row too, but its buttons are big and show their `Icon`.
 - What covers what is the `DisplayOrder`: menu and money 5, panels and raid screens 6, windows 20, messages 50. Only one window is open at a time.
-- Something that is always on the screen registers with `Ui.onRefresh`, like the signs above the Summon Altar and the Spell Forge (`TrainingSignController`).
+- Something that is always on the screen registers with `Ui.onRefresh`, like the signs above buildings that have something to do. A new sign is one entry in `SIGNS` in `BuildingSignController.luau`.
 - When something changes that is not in the save, call `Ui.refreshSoon()`. It draws everything once, at the end of the frame.
 - `UnitPage.luau` draws the page of one troop, spell or hero inside the army window, and `ItemUi.luau` draws an item wherever it is shown.
 - The old screens from Studio are still in `StarterGui`, but no code uses them. `MainDisplayController` removes the copies that a player gets.
 
-The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved. `Targets` are the names of buttons and cards, so two of them that can be visible together need different names. `Building` points at a building in the village instead, for example when the player can pay for its upgrade.
+The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved. `Targets` are the names of buttons and cards, so two of them that can be visible together need different names (a tab can have a `Name` that is not its text). `Building` points at a building in the village instead, for example when the player can pay for its upgrade.
 
 ### Effects and sound
 
@@ -181,7 +181,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
 - A new building needs three things: a number in `GameEnum`, an entry in `BuildingConfig` and a line in `TownHallConfig`. The shop, the panel and the computer's bases then have it by themselves.
 - The category `Decoration` is for things that are only for looking at, and `Obstacle` for trees and stones that grow. Neither is part of a raid.
-- Some buildings change a number that is written elsewhere: the Hero Camp and the Army Camps (space for troops), the Spell Forge (space for spells), the Rune Lab (time of a troop upgrade) and the Alliance Hall (space for clan troops). So ask `Army.NoRoom`, `Army.LevelData` and `ClanConfig.GiftSpace`, on both sides.
+- Some buildings change a number that is written elsewhere: the Hero Camp and the Army Camps (space for troops), the Spell Forge (space for spells), the Rune Lab (time of a troop upgrade), the Skill Shrine (chance of a Rare skill) and the Alliance Hall (space for clan troops). So ask `Army.NoRoom`, `Army.LevelData` and `ClanConfig.GiftSpace`, on both sides.
 - The Reward Chest is a mine that makes Gems. Gems have no storage, and nobody can steal them.
 - A building has five models in `Assets`, named after their level: 1 medieval, 2 stone age, 3 iron age, 4 lava, 5 gold and crystal. A troop has two: `1` and `4`. A level without its own model uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
 - Models are in the place and not in git. When one is replaced, the old one is kept in `ServerStorage.OldModels`.
@@ -207,7 +207,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 
 - The Commander (`IsPlayer` in `UnitConfig`) is a hero with the player's own avatar (`Utils/Avatar.luau`). The joints of an avatar are `AnimationConstraint`s and no `Motor6D`s, so only animations can move it.
 - A new item is one entry in `ItemConfig.luau`, and a new skill one in `SkillConfig.luau`, both with an icon of the same name in `Icons.luau`. The bag, the odds, the rewards and the battle then have it by themselves.
-- A skill is a spell that a hero casts where it stands, once per raid (`Simulation.UseSkill`). With `Hero` it belongs to that hero from the start; with `Rarity` the Commander has to roll it first.
+- A skill is a spell that a hero casts where it stands, once per raid (`Simulation.UseSkill`). With `Hero` it belongs to that hero from the start; with `Rarity` the Commander has to roll it first, in the Skill Shrine. The screen and the server both ask `SkillConfig.Odds`, so the chances on the cards are always the real ones.
 - `Kit.luau` says what a troop takes into a raid: the bonus of its items, and its skills. The server computes it once at the start and everybody uses that copy, so a change during a fight does nothing.
 - `KitService` is the only writer of `Items`, `Skills` and `Orbs`.
 - Orbs pay for the rolls and only come from raids. Never sell them, or anything that gives them: Roblox has extra rules for random things that people pay for.

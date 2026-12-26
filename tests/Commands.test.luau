@@ -89,7 +89,7 @@ test("restart: from zero again, also in the clan and the ranking, but not in the
 	eq(next(save.Items), nil)
 	eq(next(world.stores.COB_Clans_v1.Bears.Members), nil, "nobody is left in the clan")
 	eq(world.stores["ordered:COB_Trophies_v1"]["7"], 0)
-	ok(me:sees("Getting started 1/9"), "the tutorial starts again, although it was hidden")
+	ok(me:sees("Getting started 1/10"), "the tutorial starts again, although it was hidden")
 	local onServerSide, onClientSide = me:bases()
 	eq(onClientSide, onServerSide)
 	eq(onServer(me, "restartServer"):find("starts again") ~= nil, true, "a second time, without a clan")
