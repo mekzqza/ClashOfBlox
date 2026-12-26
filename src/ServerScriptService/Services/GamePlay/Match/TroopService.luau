@@ -53,7 +53,7 @@ function TroopService:_unlockedData(player: Player, unitEnum: number, level: num
 	return unitData
 end
 
--- ฝึกตามลำดับ หยุดที่ตัวแรกที่ฝึกไม่ได้ และบอกเหตุผลครั้งเดียว; จ่ายและส่งให้ client ครั้งเดียว
+-- ฝึกตามลำดับ ตัวที่ไม่มีที่ให้ก็ข้ามไป นอกนั้นหยุดที่ตัวแรกที่ฝึกไม่ได้; บอกเหตุผล จ่าย และส่งให้ client ครั้งเดียว
 function TroopService:Train(player: Player, units: { number })
 	local data: any = self._PlayerDataService
 	local troops: { Army.Troop } = table.clone(data:Get(player, "Troops"))
@@ -61,7 +61,7 @@ function TroopService:Train(player: Player, units: { number })
 	local money: number = data:Get(player, Army.RESOURCE)
 	local last = troops[#troops]
 	local doneAt = if last then math.max(os.time(), last.DoneAt) else os.time()
-	local cost = 0
+	local cost, whyNot = 0, nil :: string?
 	for _, unitEnum in units do
 		if UnitConfig.IsHero(unitEnum) then
 			break -- มีอยู่แล้วตัวเดียว
@@ -69,11 +69,13 @@ function TroopService:Train(player: Player, units: { number })
 		local unitData: UnitConfig.UnitLevelData? = self:_unlockedData(player, unitEnum, self:_level(player, unitEnum))
 		if not unitData then
 			break
-		elseif UnitConfig.SpaceOf(unitEnum) > Army.FreeSpace(troops, buildings, unitEnum) then
-			self:_refuse(player, "Your army is full")
-			break
+		end
+		local noRoom = Army.NoRoom(troops, buildings, unitEnum)
+		if noRoom then
+			whyNot = whyNot or noRoom
+			continue
 		elseif cost + unitData.TrainCost > money then
-			self:_refuse(player, `Not enough {Army.RESOURCE}`)
+			whyNot = `Not enough {Army.RESOURCE}`
 			break
 		end
 		cost += unitData.TrainCost
@@ -82,6 +84,9 @@ function TroopService:Train(player: Player, units: { number })
 	end
 	if cost > 0 and data:Spend(player, Army.RESOURCE, cost) then
 		data:Set(player, "Troops", troops)
+	end
+	if whyNot then
+		self:_refuse(player, whyNot)
 	end
 end
 

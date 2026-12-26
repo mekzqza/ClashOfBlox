@@ -435,7 +435,7 @@ function Actions.AskTroops(self, player)
 	end
 	local buildings: BaseStats.Buildings = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
 	local space = ClanConfig.GiftSpace(buildings)
-		- Army.Space(self._PlayerDataService:Get(player, "Troops") or {}, buildings).Gifts
+		- Army.Space(self._PlayerDataService:Get(player, "Troops") or {}).Gifts
 	if space <= 0 then
 		return "Use the troops from your clan first"
 	end

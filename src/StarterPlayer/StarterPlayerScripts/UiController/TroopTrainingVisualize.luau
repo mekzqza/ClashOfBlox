@@ -71,12 +71,9 @@ end
 
 function TroopTrainingVisualize:_spaceRow(): Ui.Row
 	local troops: { Army.Troop } = self:_troops()
-	local buildings = self:_buildings()
-	local used, space, spellSpace =
-		Army.Space(troops, buildings), BaseStats.ArmySpace(buildings), Army.SpellSpace(buildings)
+	local used, space = Army.Space(troops), BaseStats.ArmySpace(self:_buildings())
 	local nextReady = self:_nextReady()
 	local text = `Army space: {used.Camp}/{space}`
-		.. (if spellSpace > 0 then `, spells: {used.Spells}/{spellSpace}` else "")
 		.. (if used.Gifts > 0 then `, +{used.Gifts} from your clan` else "")
 		.. (if nextReady then `, next ready in {nextReady}` else "")
 	return {
@@ -93,7 +90,7 @@ end
 function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, training: number): Ui.Card
 	local level, space = UnitPage.LevelOf(self:_save(), unitEnum), UnitConfig.SpaceOf(unitEnum)
 	local cost = (UnitConfig:GetUnitLevelDataByEnum(unitEnum, level) :: any).TrainCost
-	local freeSpace = Army.FreeSpace(self:_troops(), self:_buildings(), unitEnum)
+	local noRoom = Army.NoRoom(self:_troops(), self:_buildings(), unitEnum)
 	local train = UnitPage.Ask(unitEnum, "Train")
 	local card: Ui.Card = {
 		Name = GameEnum:GetUnitTypeById(unitEnum),
@@ -115,7 +112,6 @@ function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, trai
 		return card
 	end
 
-	local isFull = freeSpace < space
 	local one = Ui.buy(nil, Army.RESOURCE, cost, train)
 	local many = Ui.buy(`x{MANY}`, Army.RESOURCE, cost * MANY, function()
 		for _ = 1, MANY do
@@ -123,10 +119,10 @@ function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, trai
 		end
 	end)
 	many.Amounts = nil
-	many.WhyNot = if freeSpace < space * MANY then `No room for {MANY} more` else many.WhyNot
+	many.WhyNot = noRoom or many.WhyNot
 	card.Amounts = one.Amounts
-	card.WhyNot = if isFull then "Your army is full" else one.WhyNot
-	card.IsOff = isFull
+	card.WhyNot = noRoom or one.WhyNot
+	card.IsOff = noRoom ~= nil
 	card.Button = many
 	return card
 end
@@ -142,7 +138,7 @@ function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 			table.insert(if UnitConfig.SpellOf(unitEnum) then spells else troops, card)
 		end
 	end
-	return { self:_spaceRow(), { Cards = troops }, { Title = "Spells", IsTitle = true }, { Cards = spells } }
+	return { self:_spaceRow(), { Cards = troops }, self:_spellsHeader(), { Cards = spells } }
 end
 
 -- ── ทุกอย่างที่มีอยู่ตอนนี้ ──────────────────────────────────────
@@ -186,6 +182,16 @@ local function header(title: string, amounts: { Ui.Amount }): Ui.Row
 	return { IsTitle = true, IsSmall = true, Title = title, Amounts = amounts }
 end
 
+-- ที่ของเวทมนตร์: แยกจากที่ของทหาร
+function TroopTrainingVisualize:_spellsHeader(): Ui.Row
+	local space = Army.SpellSpace(self:_buildings())
+	local used = Army.Space(self:_troops()).Spells
+	return header(
+		"Spells",
+		{ { Icon = "Spells", Text = if space > 0 then `{used}/{space}` else "Build a Spell Forge" } }
+	)
+end
+
 function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 	local save, buildings = self:_save(), self:_buildings()
 	local heroes: { Ui.Card } = {}
@@ -204,7 +210,7 @@ function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 		end,
 	}
 
-	local used, spellSpace = Army.Space(self:_troops(), buildings), Army.SpellSpace(buildings)
+	local used = Army.Space(self:_troops())
 	local counts = Army.Count(self:_troops(), workspace:GetServerTimeNow())
 	local camp: { Ui.Amount } = { { Icon = "Space", Text = `{used.Camp}/{BaseStats.ArmySpace(buildings)}` } }
 	local nextReady = self:_nextReady()
@@ -214,10 +220,12 @@ function TroopTrainingVisualize:_armyRows(): { Ui.Row }
 	local troops: { Ui.Row } = {
 		header("Troops", camp),
 		{ Cards = smallCards(save, counts.Ready, counts.Training, false), Well = "Open Train and tap a troop" },
-		header("Spells", { { Icon = "Spells", Text = `{used.Spells}/{spellSpace}` } }),
+		self:_spellsHeader(),
 		{
 			Cards = smallCards(save, counts.Ready, counts.Training, true),
-			Well = if spellSpace > 0 then "Open Train and tap a spell" else "Build a Spell Forge to keep spells",
+			Well = if Army.SpellSpace(buildings) > 0
+				then "Open Train and tap a spell"
+				else "Your spells live in the Spell Forge",
 		},
 	}
 	if used.Gifts > 0 then
@@ -294,18 +302,20 @@ function TroopTrainingVisualize:_rows(): { Ui.Row }
 	return rows
 end
 
--- ที่ที่ทหารพร้อมรบใช้อยู่; 0 = ไม่มีทหารพร้อมรบ
-function TroopTrainingVisualize:_readySpace(): number
-	local space = 0
-	for unitEnum, count in Army.CountReady(self:_troops(), workspace:GetServerTimeNow()) do
-		space += count * UnitConfig.SpaceOf(unitEnum)
+-- ทหารและเวทมนตร์ที่พร้อมรบแล้ว
+function TroopTrainingVisualize:_ready(): { Army.Troop }
+	local ready: { Army.Troop } = {}
+	for _, troop: Army.Troop in self:_troops() do
+		if troop.DoneAt <= workspace:GetServerTimeNow() then
+			table.insert(ready, troop)
+		end
 	end
-	return space
+	return ready
 end
 
 -- มีทหาร แต่ยังฝึกไม่เสร็จสักตัว
 function TroopTrainingVisualize:_isTraining(): boolean
-	return #self:_troops() > 0 and self:_readySpace() == 0
+	return #self:_troops() > 0 and #self:_ready() == 0
 end
 
 function TroopTrainingVisualize:Start()
@@ -322,10 +332,8 @@ function TroopTrainingVisualize:Start()
 	end
 
 	Ui.menuButton("Army", function()
-		local buildings = self:_buildings()
-		-- ที่ว่างใน Spell Forge ไม่นับ: ทหารเข้าไปอยู่ไม่ได้
-		local space = BaseStats.ArmySpace(buildings) + Army.Space(self:_troops(), buildings).Spells
-		return `Army {self:_readySpace()}/{space}`, UnitPage.Rolls(self:_save())
+		local space = BaseStats.ArmySpace(self:_buildings())
+		return `Army {Army.Space(self:_ready()).Camp}/{space}`, UnitPage.Rolls(self:_save())
 	end, function()
 		prepare()
 		window.Toggle()
@@ -335,7 +343,7 @@ function TroopTrainingVisualize:Start()
 	local tabs: { [any]: string } = { Heroes = TAB.ARMY, Train = TAB.TRAIN }
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(target)
 		-- กด raid ทั้งที่ไม่มีทหาร BattleController จะไม่เริ่ม raid ให้ เปิดหน้าต่างนี้แทน
-		local isEmptyRaid = target == "Test_Raid" and self:_readySpace() == 0
+		local isEmptyRaid = target == "Test_Raid" and #self:_ready() == 0
 		if isEmptyRaid or tabs[target] then
 			prepare()
 			self._tab = tabs[target] or self._tab

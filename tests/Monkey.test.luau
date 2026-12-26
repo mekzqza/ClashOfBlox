@@ -447,7 +447,7 @@ local function play(seed: number)
 			end
 		end
 
-		local used = Army.Space(save.Troops, buildings)
+		local used = Army.Space(save.Troops)
 		ok(used.Camp <= BaseStats.ArmySpace(buildings), "army is too big")
 		ok(used.Gifts <= ClanConfig.GiftSpace(buildings), "too many gifts")
 		-- เซิร์ฟเวอร์ล่มก่อนเซฟ: จำนวน raid ย้อนกลับได้ แต่บันทึกที่คนอื่นส่งมายังอยู่

@@ -126,7 +126,8 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops (up to 25 with an Alliance Hall) | `ClanConfig.luau` |
-| New buildings take nothing away | Spells still work without a Spell Forge, upgrades without a Rune Lab, and gifts without an Alliance Hall. The buildings only add to that | `BuildingConfig.luau` |
+| New buildings take nothing away | Upgrades still work without a Rune Lab, and gifts without an Alliance Hall. The buildings only add to that | `BuildingConfig.luau` |
+| Spells and troops never share room | Spells live in the Spell Forge, troops in the camp. Without a Spell Forge you can't train spells; spells that an old save has too many of stay until they are used | `Army.NoRoom` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |

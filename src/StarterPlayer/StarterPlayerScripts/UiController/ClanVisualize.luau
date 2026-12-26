@@ -102,7 +102,7 @@ function ClanVisualize:_requestRows(clan: ClanConfig.Clan): { Ui.Row }
 	local mine = clan.Requests[myId]
 	local wait = if mine then mine.At + ClanConfig.ASK_SECONDS - workspace:GetServerTimeNow() else 0
 	local buildings: BaseStats.Buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
-	local space = ClanConfig.GiftSpace(buildings) - Army.Space(self:_troops(), buildings).Gifts
+	local space = ClanConfig.GiftSpace(buildings) - Army.Space(self:_troops()).Gifts
 	local isFull = space <= 0
 	local rows: { Ui.Row } = {
 		{

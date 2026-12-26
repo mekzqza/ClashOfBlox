@@ -67,18 +67,14 @@ function Army.Missing(saved: SavedArmy, troops: { Troop }): { number }
 	return missing
 end
 
--- ที่ที่ใช้ไป รวมตัวที่กำลังฝึก: ในค่าย, ใน Spell Forge, และที่ของทหารที่คลันให้มา
+-- ที่ที่ใช้ไป รวมตัวที่กำลังฝึก: ทหารในค่าย, เวทมนตร์ใน Spell Forge, และทหารที่คลันให้มา ไม่ยืมที่กัน
 export type Space = { Camp: number, Spells: number, Gifts: number }
-function Army.Space(troops: { Troop }, buildings: BaseStats.Buildings): Space
+function Army.Space(troops: { Troop }): Space
 	local used = { Camp = 0, Spells = 0, Gifts = 0 }
 	for _, troop in troops do
 		local place = if troop.IsGift then "Gifts" elseif UnitConfig.SpellOf(troop.UnitEnum) then "Spells" else "Camp"
 		used[place] += UnitConfig.SpaceOf(troop.UnitEnum)
 	end
-	-- เวทมนตร์ที่ Spell Forge รับไม่ไหวกินที่ในค่าย
-	local overflow = math.max(0, used.Spells - Army.SpellSpace(buildings))
-	used.Camp += overflow
-	used.Spells -= overflow
 	return used
 end
 
@@ -86,12 +82,17 @@ function Army.SpellSpace(buildings: BaseStats.Buildings): number
 	return BaseStats.Sum(buildings, "SpellForge", "SpellSpace")
 end
 
--- ที่ว่างสำหรับทหารหรือเวทมนตร์ชนิดนี้
-function Army.FreeSpace(troops: { Troop }, buildings: BaseStats.Buildings, unitEnum: number): number
-	local used = Army.Space(troops, buildings)
-	return BaseStats.ArmySpace(buildings)
-		- used.Camp
-		+ if UnitConfig.SpellOf(unitEnum) then Army.SpellSpace(buildings) - used.Spells else 0
+-- ทำไมถึงไม่มีที่ให้ทหารหรือเวทมนตร์ชนิดนี้อีกตัว; nil = มีที่
+function Army.NoRoom(troops: { Troop }, buildings: BaseStats.Buildings, unitEnum: number): string?
+	local used, needed = Army.Space(troops), UnitConfig.SpaceOf(unitEnum)
+	if not UnitConfig.SpellOf(unitEnum) then
+		return if used.Camp + needed > BaseStats.ArmySpace(buildings) then "Your army is full" else nil
+	end
+	local space = Army.SpellSpace(buildings)
+	if used.Spells + needed <= space then
+		return nil
+	end
+	return if space == 0 then "Build a Spell Forge first" else "Your Spell Forge is full"
 end
 
 function Army.LevelOf(levels: TroopLevels, unitEnum: number, now: number): number
