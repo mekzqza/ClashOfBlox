@@ -174,7 +174,7 @@ local function play(seed: number)
 			Troops = World.army(8, 2, 2),
 			Items = items,
 			Skills = skills,
-			Orbs = int(0, 9),
+			Moonstones = int(0, 9),
 		}
 	end
 	for userId = 1, 3 do

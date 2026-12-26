@@ -8,7 +8,7 @@ local process = require("@lune/process")
 local testkit = require("./testkit")
 local Harness = require("./harness")
 
-local TURRET, MINE, TREE = 2, 10, 4 -- Turret กับ Mine ขนาด 3x3; Turret จ่าย Crystals 150, Mine จ่าย Aethers 150
+local TURRET, MINE, TREE, MOON_ROCK = 2, 10, 4, 48 -- Turret กับ Mine ขนาด 3x3; Turret จ่าย Crystals 150, Mine จ่าย Aethers 150
 local PLAYER: any = { Name = "tester" }
 local ZONE_CELLS = 44
 
@@ -27,6 +27,7 @@ local function setup(crystals: number, aethers: number, nexusLevel: number?): (a
 		Crystals = crystals,
 		Aethers = aethers,
 		Gems = 0,
+		Moonstones = 0,
 		BuildingCount = 0,
 		PlayerBuildings = { nexus = { 40, 40, 1, nexusLevel or 5, 0, 1 }, hut = { 38, 38, 5, 1, 0, 1 } },
 	}
@@ -164,6 +165,39 @@ testkit.test(
 	end
 )
 
+testkit.test("a Moon Rock grows every 4 hours, never a second one, and digging is free", function()
+	local service, data, notices = setup(0, 0)
+	local function rocks(): { string }
+		local ids = {}
+		for id, record in data.PlayerBuildings do
+			if record[3] == MOON_ROCK then
+				table.insert(ids, id)
+			end
+		end
+		return ids
+	end
+	local window = os.time() // 14400 * 14400
+	local function grow(lastTime: number)
+		data.ObstacleAt = lastTime
+		service:GrowObstacles(PLAYER)
+	end
+	grow(window - 1)
+	testkit.eq(#rocks(), if os.time() - window >= 1799 then 1 else 0, "30 minutes have to pass as well")
+	grow(window - 14400)
+	grow(window - 14400)
+	testkit.eq(#rocks(), 1)
+
+	service:Clear(PLAYER, rocks()[1])
+	testkit.eq(#rocks(), 0)
+	testkit.eq(data.Moonstones, 3)
+	testkit.eq(data.Gems, 0)
+	testkit.eq(notices[#notices], "You found 3 Moonstones!")
+	grow(window)
+	testkit.eq(#rocks(), 0, "the next one comes with the next 4 hours")
+	grow(window - 14400)
+	testkit.eq(#rocks(), 1)
+end)
+
 testkit.test(
 	"ต้นไม้งอกตามเวลาที่ผ่านไป แต่ไม่เกินเพดาน",
 	function()
@@ -171,7 +205,7 @@ testkit.test(
 		local function obstacles(): number
 			local total = 0
 			for id, record in data.PlayerBuildings do
-				if id:sub(1, 1) == "n" and id ~= "nexus" then
+				if id:sub(1, 1) == "n" and id ~= "nexus" and record[3] ~= MOON_ROCK then
 					total += 1
 					testkit.ok(record[4] == 1 and record[5] == 0)
 				end
@@ -186,10 +220,10 @@ testkit.test(
 			service:GrowObstacles(PLAYER)
 			data.ObstacleAt = 0
 		end
-		testkit.eq(obstacles(), 10)
+		testkit.eq(obstacles(), 9, "with the Moon Rock 10")
 
 		for id, record in table.clone(data.PlayerBuildings) do
-			if id:sub(1, 1) == "n" and id ~= "nexus" then
+			if id:sub(1, 1) == "n" and id ~= "nexus" and record[3] ~= MOON_ROCK then
 				service:Move(PLAYER, id, 0, 0)
 				testkit.eq(data.PlayerBuildings[id][1], record[1], "ย้ายไม่ได้")
 				service:Upgrade(PLAYER, id)
@@ -197,8 +231,8 @@ testkit.test(
 				testkit.eq(data.PlayerBuildings[id], nil)
 			end
 		end
-		testkit.ok(data.Gems > 0 and data.Gems <= 30)
-		testkit.eq(data.xp, 50)
+		testkit.ok(data.Gems > 0 and data.Gems <= 27)
+		testkit.eq(data.xp, 45)
 		testkit.ok(data.Crystals + data.Aethers < 18000, "เก็บกวาดต้องจ่าย")
 		service:Clear(PLAYER, "nexus")
 		testkit.ok(data.PlayerBuildings.nexus, "ตึกจริงเก็บกวาดไม่ได้")

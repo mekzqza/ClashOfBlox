@@ -155,7 +155,7 @@ local FULL = {
 }
 test("roll: nothing given away, no buttons of others, right at the end", function()
 	local me, world = World.solo({
-		Orbs = 30,
+		Moonstones = 30,
 		Aethers = 100000,
 		Skills = FULL,
 		PlayerBuildings = {
@@ -220,7 +220,7 @@ test("the hand leads to the Skill Shrine, also from the page of the Commander", 
 	local base = table.clone(BASE)
 	base.n1, base.n2 = { 18, 24, 7, 3, 0, 0 }, { 23, 20, 1, 5, 0, 0 }
 	base.shrine = { 40, 40, 47, 1, 0, 0 }
-	local me, world = World.solo({ Raids = 40, Orbs = 5, PlayerBuildings = base })
+	local me, world = World.solo({ Raids = 40, Moonstones = 5, PlayerBuildings = base })
 	world:step(1)
 	ok(me:sees("Getting started 10/10"))
 	local function pointed()

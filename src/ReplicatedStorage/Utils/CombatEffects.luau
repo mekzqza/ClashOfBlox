@@ -131,6 +131,11 @@ local LOOT: { [string]: Look } = {
 		light = Color3.fromRGB(255, 196, 255),
 		dark = Color3.fromRGB(150, 40, 220),
 	},
+	Moonstones = {
+		main = Color3.fromRGB(196, 204, 255),
+		light = Color3.fromRGB(246, 246, 255),
+		dark = Color3.fromRGB(120, 124, 220),
+	},
 	Gems = {
 		main = Color3.fromRGB(50, 205, 100),
 		light = Color3.fromRGB(180, 255, 190),

@@ -35,7 +35,7 @@ return {
 	NotFull = "❗",
 
 	-- สกิล (ตัวที่เรียกทหารใช้รูปทหาร)
-	Orbs = "🔮",
+	Moonstones = "🪨",
 	Skills = "✨",
 	ThunderFist = "⚡",
 	FirstAid = "💖",
@@ -75,6 +75,7 @@ return {
 	Research = "📖",
 	["Finish now"] = "⏱️",
 	Clear = "🧹",
+	Dig = "⛏️",
 	Yes = "rbxassetid://78868244188472",
 	No = "rbxassetid://135885635824815",
 } :: { [string]: string }

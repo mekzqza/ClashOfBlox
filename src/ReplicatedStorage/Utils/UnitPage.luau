@@ -479,7 +479,7 @@ end
 -- หน้าต่างของ Skill Shrine
 function UnitPage.RollRows(save: any): { Ui.Row }
 	local odds = SkillConfig.Odds(save.Skills or {}, rareChance(save))
-	local roll = Ui.buy("Roll", "Orbs", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
+	local roll = Ui.buy("Roll", "Moonstones", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
 	if rareChance(save) == 0 then
 		roll.WhyNot = "Your Skill Shrine is not ready yet"
 	elseif not next(odds) then
@@ -488,9 +488,9 @@ function UnitPage.RollRows(save: any): { Ui.Row }
 	roll.Color = Ui.COLORS.Gold
 	local rows = skillRows(save, {
 		Title = "What will you find?",
-		Text = "The number on a card is its chance. Find a skill again and it goes up one level. Every star in a raid gives an Orb.",
+		Text = "The number on a card is its chance. A skill you find again goes up one level. Moonstones come from raids, one for every star, and from the Moon Rock in your village.",
 	}, odds)
-	return buildingPage(save, "SkillShrine", { Icon = "Orbs", Text = Ui.number(Ui.money.Orbs) }, roll, rows)
+	return buildingPage(save, "SkillShrine", { Icon = "Moonstones", Text = Ui.number(Ui.money.Moonstones) }, roll, rows)
 end
 
 -- สุ่มที่ Skill Shrine เท่านั้น; หน้านี้เลือกว่าจะพกสกิลไหน และอัปเกรด
@@ -498,7 +498,7 @@ local function commanderSkillRows(save: any): { Ui.Row }
 	return skillRows(save, {
 		Picture = { Icon = "Skills" },
 		Title = "Find new skills",
-		Text = "Your Skill Shrine rolls them for Orbs.",
+		Text = "Your Skill Shrine rolls them for Moonstones.",
 		Buttons = { goTo(save, "SkillShrine", "Skills") },
 	}, {})
 end
@@ -554,7 +554,9 @@ end
 -- ป้ายเหนือ Skill Shrine
 function UnitPage.CanRoll(save: any): boolean
 	local chance = rareChance(save)
-	return chance > 0 and save.Orbs >= SkillConfig.ROLL_PRICE and next(SkillConfig.Odds(save.Skills, chance)) ~= nil
+	return chance > 0
+		and save.Moonstones >= SkillConfig.ROLL_PRICE
+		and next(SkillConfig.Odds(save.Skills, chance)) ~= nil
 end
 
 -- server สุ่มเสร็จแล้ว กรอบทองที่วิ่งเป็นแค่ภาพ; สุ่มซ้อนกัน = ภาพเก่าหยุด

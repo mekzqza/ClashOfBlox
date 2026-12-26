@@ -127,10 +127,10 @@ SkillConfig.RARITIES = { "Common", "Rare", "Epic", "Legendary" }
 local SHARE: { [string]: number } = { Rare = 0.6, Epic = 0.3, Legendary = 0.1 } -- ของ RareChance
 
 --[[
-    Orbs ได้จากดาวในการ raid เท่านั้น ห้ามขายด้วย Gems หรือเงินจริง:
+    Moonstones ได้จากดาวในการ raid และจาก Moon Rock ที่งอกในฐาน ห้ามขายด้วย Gems หรือเงินจริง:
     ของสุ่มที่ซื้อได้มีกฎของ Roblox (ต้องเช็ค PolicyService ของแต่ละประเทศก่อน) ของที่ได้จากการเล่นไม่มี
 ]]
-SkillConfig.ROLL_PRICE = 3 -- Orbs = raid สามดาวหนึ่งครั้ง
+SkillConfig.ROLL_PRICE = 3 -- Moonstones = raid สามดาวหนึ่งครั้ง หรือ Moon Rock หนึ่งก้อน
 
 SkillConfig.ALL = {} :: { string } -- เรียงจากหาง่ายไปหายาก สกิลของฮีโร่อยู่หน้าสุด
 for name, skill in Skills do

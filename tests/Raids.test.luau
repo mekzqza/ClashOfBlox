@@ -430,7 +430,7 @@ test("leaving while the server still works out the raid: the reward is in the sa
 		end
 		eq(save.Crystals - money, loot, "loot")
 		eq(save.Trophies, target.Win, "trophies")
-		eq(save.Orbs, 3, "orbs")
+		eq(save.Moonstones, 3, "moonstones")
 		ok(save.Items[target.Item], "item")
 		eq(save.Experience, 30, "experience")
 		world:check()

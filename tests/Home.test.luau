@@ -49,16 +49,20 @@ local function count(list): number
 	return total
 end
 
--- ตึกที่เป็นต้นไม้หรือหิน
-local function obstacles(me): { string }
+local MOON_ROCK = 48
+
+-- ตึกที่เป็นต้นไม้หรือหิน ไม่นับ Moon Rock; ค่าที่สอง = Moon Rock
+local function obstacles(me): ({ string }, string?)
 	local config = me.side.h:require("ReplicatedStorage.Shared.BuildingConfig")
-	local ids = {}
+	local ids, rock = {}, nil
 	for id, record in me:data().PlayerBuildings do
-		if config:GetCategoryByEnum(record[3]) == "Obstacle" then
+		if record[3] == MOON_ROCK then
+			rock = id
+		elseif config:GetCategoryByEnum(record[3]) == "Obstacle" then
 			table.insert(ids, id)
 		end
 	end
-	return ids
+	return ids, rock
 end
 
 test("new player gets the starting base, money, and some trees to clear", function()
@@ -67,9 +71,21 @@ test("new player gets the starting base, money, and some trees to clear", functi
 	eq(me:data().Crystals, 500)
 	eq(me:data().Aethers, 500)
 	world:step(2)
-	local ids = obstacles(me)
-	ok(#ids >= 5 and #ids <= 10, `{#ids} obstacles`)
-	eq(count(me:data().PlayerBuildings), 4 + #ids)
+	local ids, rock = obstacles(me)
+	ok(#ids >= 5 and #ids <= 9, `{#ids} obstacles`)
+	eq(count(me:data().PlayerBuildings), 4 + #ids + 1)
+	inSync(me)
+
+	me:clickBuilding(rock)
+	me:press("Info", "BuildingPanel")
+	ok(me:sees("Dig it up, it's free"))
+	me:press("Info", "BuildingPanel")
+	me:press("Dig", "BuildingPanel")
+	world:step(1)
+	ok(me:sees("You found 3 Moonstones!"))
+	eq(me:data().Moonstones, 3)
+	eq(me:data().Crystals, 500)
+	eq(select(2, obstacles(me)), nil)
 	inSync(me)
 
 	me:give("Experience", 48)

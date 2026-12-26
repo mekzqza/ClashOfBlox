@@ -184,7 +184,7 @@ Ui.COLORS = COLORS
 Ui.refresh = nil :: any -- ตัวจริงอยู่ท้ายไฟล์
 
 -- เงินที่มีตอนนี้ (มาจากเซฟ ดูท้ายไฟล์)
-Ui.money = { Crystals = 0, Aethers = 0, Gems = 0, Orbs = 0 } :: { [string]: number }
+Ui.money = { Crystals = 0, Aethers = 0, Gems = 0, Moonstones = 0 } :: { [string]: number }
 
 -- ที่ของแถวในหน้าต่างกว้างเท่านี้: ผลรวมของคอลัมน์กับช่องว่างระหว่างกันต้องไม่เกินนี้
 function Ui.rowWidth(windowWidth: number): number

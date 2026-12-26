@@ -23,14 +23,17 @@ local FIELD = BaseStats.FIELD
 local CONFIG = {
 	OBSTACLE_SECONDS = 1800, -- งอกใหม่หนึ่งอย่างทุกกี่วินาที แม้เจ้าของออฟไลน์
 	MAX_OBSTACLES = 10,
+	GROW_TRIES = 20, -- สุ่มหาที่ว่างกี่ครั้งต่ออย่าง
+	ROCK_SECONDS = 4 * 3600, -- Moon Rock ก้อนใหม่ทุกเท่านี้ ถ้าก้อนเก่าขุดไปแล้ว
 	MAX_OBSTACLE_GEMS = 3, -- เก็บกวาดแล้วได้ 0 ถึงเท่านี้
 	ZONE_CELLS = 50, -- สุ่มที่งอกในช่องเท่านี้
 }
 
--- สิ่งที่งอกเองได้: ทุกอย่างในหมวด Obstacle
+-- สิ่งที่งอกแบบสุ่ม: ทุกอย่างในหมวด Obstacle ยกเว้น Moon Rock ที่มีเวลาของตัวเอง
+local MOON_ROCK = GameEnum:GetBuildingTypeIdByName("MoonRock")
 local OBSTACLES: { number } = {}
 for buildingEnum = 1, GameEnum.BUILDINGS do
-	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" then
+	if BuildingConfig:GetCategoryByEnum(buildingEnum) == "Obstacle" and buildingEnum ~= MOON_ROCK then
 		table.insert(OBSTACLES, buildingEnum)
 	end
 end
@@ -218,34 +221,47 @@ function BuildingService:Clear(player: Player, buildingId: string)
 	end
 	self:_save(player, buildingId, nil)
 
-	local gems = math.random(0, CONFIG.MAX_OBSTACLE_GEMS)
-	if gems > 0 then
-		self._PlayerDataService:Increment(player, "Gems", gems)
-		self:_tell(player, `You found {gems} Gems!`)
+	local moonstones: number? = BuildingConfig:GetBuildingDataByEnum(record[FIELD.BuildingEnum], 1).Moonstones
+	local resource = if moonstones then "Moonstones" else "Gems"
+	local amount = moonstones or math.random(0, CONFIG.MAX_OBSTACLE_GEMS)
+	if amount > 0 then
+		self._PlayerDataService:Increment(player, resource, amount)
+		self:_tell(player, `You found {amount} {resource}!`)
 	end
 	self._ExperienceService:Add(player, PlayerLevel.XP_PER_OBSTACLE)
 end
 
+-- งอกในที่ว่างที่สุ่มได้; หาไม่เจอก็ไม่งอก
+function BuildingService:_grow(player: Player, buildingEnum: number)
+	for _ = 1, CONFIG.GROW_TRIES do
+		local gridx, gridz = math.random(0, CONFIG.ZONE_CELLS - 1), math.random(0, CONFIG.ZONE_CELLS - 1)
+		if self:_canOccupy(player, gridx, gridz, buildingEnum) then
+			self:_add(player, { gridx, gridz, buildingEnum, 1, 0, os.time() })
+			return
+		end
+	end
+end
+
 -- งอกตามเวลาที่ผ่านไปตั้งแต่ครั้งก่อน
 function BuildingService:GrowObstacles(player: Player)
-	local grownAt: number? = self._PlayerDataService:Get(player, "ObstacleAt")
-	local due = if grownAt then (os.time() - grownAt) // CONFIG.OBSTACLE_SECONDS else 0
+	local now, grownAt = os.time(), self._PlayerDataService:Get(player, "ObstacleAt") or os.time()
+	local due = (now - grownAt) // CONFIG.OBSTACLE_SECONDS
 	if due <= 0 or not self._GridService:IsInZone(player, 0, 0, 1, 1) then
 		return -- ยังไม่ถึงเวลา หรือยังไม่ได้ที่ดิน
 	end
-	self._PlayerDataService:Set(player, "ObstacleAt", os.time())
+	self._PlayerDataService:Set(player, "ObstacleAt", now)
 
+	local buildings: BaseStats.Buildings = self:_buildings(player)
+	-- แบ่งวันเป็นช่วงละ ROCK_SECONDS: ช่วงใหม่ = ก้อนใหม่ จึงไม่ต้องจำเวลาของมันแยก
+	if now // CONFIG.ROCK_SECONDS > grownAt // CONFIG.ROCK_SECONDS and BaseStats.Count(buildings, "MoonRock") == 0 then
+		self:_grow(player, MOON_ROCK)
+	end
 	local count = 0
-	for _, record in self:_buildings(player) :: BaseStats.Buildings do
+	for _, record in buildings do
 		count += if isObstacle(record) then 1 else 0
 	end
 	for _ = 1, math.min(due, CONFIG.MAX_OBSTACLES - count) do
-		local buildingEnum = OBSTACLES[math.random(#OBSTACLES)]
-		local gridx, gridz = math.random(0, CONFIG.ZONE_CELLS - 1), math.random(0, CONFIG.ZONE_CELLS - 1)
-		-- ที่ไม่ว่างก็ไม่งอก รอบหน้าค่อยว่ากัน
-		if self:_canOccupy(player, gridx, gridz, buildingEnum) then
-			self:_add(player, { gridx, gridz, buildingEnum, 1, 0, os.time() })
-		end
+		self:_grow(player, OBSTACLES[math.random(#OBSTACLES)])
 	end
 end
 

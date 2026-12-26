@@ -635,8 +635,15 @@ local Buildings: BuildingData = {
             Description = "A log that can be harvested for resources.",
         }
 	}
+,
+	-- ขุดฟรีเสมอ: Moonstones ห้ามซื้อได้ไม่ว่าทางไหน ดู SkillConfig.ROLL_PRICE
+	["MoonRock"] = {
+		Category = "Obstacle",
+		Width = 2,
+		Length = 2,
 
-
+		[1] = { UpgradeCost = 0, UpgradeTime = 0, MaxHp = 100, Moonstones = 3 } :: any,
+	},
 }
 
 -- ต้นไม้กับหินสี่ขนาด: กว้าง 1 ถึง 4 ช่อง ยิ่งใหญ่ยิ่งแพง

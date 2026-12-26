@@ -62,8 +62,8 @@ end
 
 -- ของจาก raid ที่จบแล้ว
 function KitService:Reward(player: Player, reward: RaidConfig.Reward)
-	if reward.Orbs > 0 then
-		self._PlayerDataService:Increment(player, "Orbs", reward.Orbs)
+	if reward.Moonstones > 0 then
+		self._PlayerDataService:Increment(player, "Moonstones", reward.Moonstones)
 	end
 	local name = reward.Item
 	if name then
@@ -98,7 +98,7 @@ function KitService:Roll(player: Player)
 	if not name then
 		self:_refuse(player, "You have every skill at the highest level")
 		return
-	elseif not self._PlayerDataService:Spend(player, "Orbs", SkillConfig.ROLL_PRICE) then
+	elseif not self._PlayerDataService:Spend(player, "Moonstones", SkillConfig.ROLL_PRICE) then
 		return
 	end
 	local before = owned[name]

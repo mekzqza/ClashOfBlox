@@ -311,7 +311,12 @@ function BuildingController:_announce(buildingId: string, old: any, record: Base
 	if not record then
 		local center = self._GridController:GridCoordsToWorld(gridx, gridz, size.Length, size.Width)
 		Effects.burst(self._BuildingFolder, center, size.Length * CONFIG.CELL_SIZE, CONFIG.CLEARED_COLOR)
-		Sounds.play("Collapse")
+		if BuildingConfig:GetBuildingDataByEnum(current[FIELD.BuildingEnum], 1).Moonstones then
+			CombatEffects.loot("Moonstones", center)
+			Sounds.play("Dig")
+		else
+			Sounds.play("Collapse")
+		end
 	elseif not old or old.Gridx ~= gridx or old.Gridz ~= gridz then
 		Sounds.play("Place")
 	elseif old.BuildingLevel < record[FIELD.BuildingLevel] then

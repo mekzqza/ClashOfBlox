@@ -94,7 +94,7 @@ Updated 2026-12-26, checked against the code.
 | | | Every screen drawn in code: one look, cards with pictures in the shop and the army, icons instead of words, sized for phones |
 | | | The Commander, 11 skills, 12 items and a bag. A tutorial with 9 steps. Rows of walls with one tap. Every building in five ages. The colours of Clash of Clans |
 | | | Saved armies: keep a mix of troops and train it again with one tap |
-| | | Army Camps with room for more troops. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Signs above buildings that have something to do, and above heroes |
+| | | Army Camps with room for more troops. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -135,7 +135,8 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
 | Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
 | The Commander | Comes at Hero Camp level 3. Room for 1 skill, 2 from level 3 and 3 at level 5 | `Commander` in `UnitConfig.luau`, `Slots` in `SkillConfig.luau` |
-| Rolling skills | Only at the Skill Shrine, which comes with a level 3 Nexus. 3 Orbs, and every star in a raid gives 1. Orbs are never for sale, because Roblox has extra rules for random things that people pay for | `ROLL_PRICE` in `SkillConfig.luau` |
+| Rolling skills | Only at the Skill Shrine, which comes with a level 3 Nexus. 3 Moonstones, and every star in a raid gives 1. Moonstones are never for sale, because Roblox has extra rules for random things that people pay for | `ROLL_PRICE` in `SkillConfig.luau` |
+| The Moon Rock | An ore that grows in the village every 4 hours, but only when the last one is dug up. Digging is free and gives 3 Moonstones: one roll. So nothing you can buy leads to a roll | `ROCK_SECONDS` in `BuildingService.luau`, `MoonRock` in `BuildingConfig.luau` |
 | Better skills | Half of the rolls give a Rare skill or better. Every level of the Skill Shrine adds 5%, up to 70%. The page shows the chance of every skill | `RareChance` in `BuildingConfig.luau`, `SHARE` in `SkillConfig.luau` |
 | Saved armies | 3 places. "Train army" adds only what is missing, and stops when the money or the space runs out | `SLOTS` in `Army.luau` |
 | Items | One for every raid with at least 1 star, but not in clan wars. Finding one again makes it stronger | `ItemConfig.luau` |

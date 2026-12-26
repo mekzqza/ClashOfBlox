@@ -298,8 +298,8 @@ test("wearing: one in each place, the old one goes back to the bag", function()
 	world:check()
 end)
 
-test("rolling: needs a Skill Shrine and Orbs, a new skill comes along when there is room", function()
-	local me, world = player(3, { Orbs = 3 })
+test("rolling: needs a Skill Shrine and Moonstones, a new skill comes along when there is room", function()
+	local me, world = player(3, { Moonstones = 3 })
 	local rolled = me:record("S2C_SKILL_ROLLED")
 	local function act(action: string, skill: string?)
 		me:forge("C2S_SKILL_ACTION", { Action = action, Skill = skill or "" })
@@ -311,21 +311,21 @@ test("rolling: needs a Skill Shrine and Orbs, a new skill comes along when there
 		end
 		act("Roll")
 		ok(me:sees("Build a Skill Shrine first"))
-		eq(me:data().Orbs, 3)
+		eq(me:data().Moonstones, 3)
 	end
 
 	me:give("PlayerBuildings.shrine", { 40, 40, SHRINE, 1, 0, 0 })
 	act("Roll")
-	eq(me:data().Orbs, 0)
+	eq(me:data().Moonstones, 0)
 	eq(#rolled, 1)
 	eq(rolled[1].Level, 1)
 	local first = rolled[1].Skill
 	eq(me:data().Skills[first].IsOn, true)
 	act("Roll")
-	ok(me:sees("Not enough Orbs"))
+	ok(me:sees("Not enough Moonstones"))
 	eq(#rolled, 1)
 
-	me:give("Orbs", 300)
+	me:give("Moonstones", 300)
 	for _ = 1, 60 do
 		act("Roll")
 	end
@@ -337,13 +337,13 @@ test("rolling: needs a Skill Shrine and Orbs, a new skill comes along when there
 	end
 	eq(levels, 9 * 5, "45 rolls to have everything")
 	eq(#rolled, 45)
-	eq(me:data().Orbs, 300 - 44 * 3, "a roll that gives nothing costs nothing")
+	eq(me:data().Moonstones, 300 - 44 * 3, "a roll that gives nothing costs nothing")
 	eq(count, 1, "a level 1 Commander brings one")
 	world:check()
 end)
 
 test("rolling on the screen: the way to the Skill Shrine, the chances, and the winner", function()
-	local me, world = player(3, { Orbs = 4, Skills = { Meteor = { Level = 1, IsOn = true } } })
+	local me, world = player(3, { Moonstones = 4, Skills = { Meteor = { Level = 1, IsOn = true } } })
 	local function sign()
 		return me.gui:FindFirstChild("SkillShrineSign").Enabled
 	end
@@ -357,7 +357,7 @@ test("rolling on the screen: the way to the Skill Shrine, the chances, and the w
 
 	me:give("PlayerBuildings.shrine", { 40, 40, SHRINE, 1, 0, 0 })
 	world:step(0.5)
-	eq(sign(), true, "enough Orbs for a roll")
+	eq(sign(), true, "enough Moonstones for a roll")
 	me:press("Skill Shrine", "Your Army")
 	eq(me:window().Name, "Skill Shrine")
 	me:press("Close", "Skill Shrine")
@@ -367,7 +367,7 @@ test("rolling on the screen: the way to the Skill Shrine, the chances, and the w
 	me:press("Info", "BuildingPanel")
 	ok(me:sees("Skill Shrine, level 1", "50 > 55 % chance of Rare or better"))
 	me:press("Skills", "BuildingPanel")
-	ok(me:sees("4 Orbs"))
+	ok(me:sees("4 Moonstones"))
 	ok(me:sees("Equipped: 1 of 1"))
 	for name, chance in { WarDrums = "17%", FrostRing = "15%", SkyStrike = "7.5%", Meteor = "2.5%" } do
 		ok(me:read(me:window():FindFirstChild(name, true)):find(chance, 1, true), name)
@@ -381,13 +381,13 @@ test("rolling on the screen: the way to the Skill Shrine, the chances, and the w
 	me:press("Roll")
 	world:step(3)
 	local won = answers[1]
-	eq(me:data().Orbs, 1)
+	eq(me:data().Moonstones, 1)
 	ok(me:sees(if won.Level == 1 then `New skill: {SkillConfig.Display(won.Skill)}!` else "Meteor is now level 2!"))
 	ok(me:sees(`{SkillConfig.Display(won.Skill)}, level {won.Level}`), "the winner stays open")
 	me:press("Roll")
 	world:step(1)
-	eq(#answers, 1, "one Orb is not enough")
-	ok(me:sees("Not enough Orbs"))
+	eq(#answers, 1, "one Moonstone is not enough")
+	ok(me:sees("Not enough Moonstones"))
 	world:check()
 end)
 
@@ -776,7 +776,7 @@ test("a raid with everything: hero cards turn into skill cards, both sides agree
 		end
 		eq(used, 5)
 		ok(shown.Stars > 0, `{shown.Stars} stars`)
-		eq(me:data().Orbs, shown.Stars)
+		eq(me:data().Moonstones, shown.Stars)
 
 		-- เจ้าของฐานดูย้อนหลัง: คนบุกคือแม่ทัพของคนอื่น ฮีโร่ที่เฝ้าฐานคือของตัวเอง
 		local owner = me:match().Target.UserId
@@ -814,7 +814,7 @@ test("a skill card goes grey when it was used, and when its hero falls", functio
 	world:check()
 end)
 
-test("what a raid finds: Orbs for every star and one item, told before the save has it", function()
+test("what a raid finds: Moonstones for every star and one item, told before the save has it", function()
 	local me, world = player(3, { Troops = World.army(20, 10), Items = { IronSword = { Level = 1, On = "Knight" } } })
 	local target = me:search().Target
 	ok(ItemConfig.Get(target.Item))
@@ -824,11 +824,11 @@ test("what a raid finds: Orbs for every star and one item, told before the save 
 	end
 	local shown = waitForEnd(me)
 	eq(shown.Stars, 3)
-	eq(me:data().Orbs, 3)
+	eq(me:data().Moonstones, 3)
 	local found = me:data().Items[target.Item]
 	eq(found.Level, if before then before.Level + 1 else 1)
 	eq(found.On, if before then before.On else nil)
-	ok(me:sees("Star bonus", "+3 Orbs"))
+	ok(me:sees("Star bonus", "+3 Moonstones"))
 	ok(me:sees("You found", `{ItemConfig.Display(target.Item)}{if before then ", now level 2" else ""} {target.Item}`))
 	world:check()
 
@@ -840,7 +840,7 @@ test("what a raid finds: Orbs for every star and one item, told before the save 
 	me:deploy(GOBLIN, 1, 1)
 	me:giveUp()
 	world:step(3)
-	eq(me:data().Orbs, 3)
+	eq(me:data().Moonstones, 3)
 	for name, item in me:data().Items do
 		eq(item.Level, items[name].Level)
 	end

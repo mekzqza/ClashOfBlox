@@ -124,8 +124,8 @@ function RaidConfig.NewTarget(
 	}
 end
 
--- สิ่งที่คนตีได้; Trophies ติดลบ = แพ้; Orbs ไว้สุ่มสกิล
-export type Reward = { Stolen: Bag, Total: Bag, Trophies: number, Orbs: number, Item: string? }
+-- สิ่งที่คนตีได้; Trophies ติดลบ = แพ้; Moonstones ไว้สุ่มสกิล
+export type Reward = { Stolen: Bag, Total: Bag, Trophies: number, Moonstones: number, Item: string? }
 function RaidConfig.Reward(target: Target, result: Simulation.Result): Reward
 	local stolen = RaidConfig.Sum(target.Loot, result.Destroyed)
 	local bonus = target.StarBonus * result.Stars
@@ -133,7 +133,7 @@ function RaidConfig.Reward(target: Target, result: Simulation.Result): Reward
 		Stolen = stolen,
 		Total = { Crystals = stolen.Crystals + bonus, Aethers = stolen.Aethers + bonus },
 		Trophies = if result.Stars > 0 then target.Win * result.Stars // 3 else -target.Lose,
-		Orbs = if target.War then 0 else result.Stars,
+		Moonstones = if target.War then 0 else result.Stars,
 		Item = if result.Stars > 0 then target.Item else nil,
 	}
 end

@@ -30,7 +30,7 @@ Press F2 and type a command. Only admins can do this, and the list is in `src/Se
 | You want | Type |
 |---|---|
 | Money | `setdata me Crystals 50000` (also `Aethers` or `Gems`) |
-| Orbs, to roll skills | `setdata me Orbs 30` |
+| Moonstones, to roll skills | `setdata me Moonstones 30` |
 | A higher league | `setdata me Trophies 500` |
 | No shield, so others can raid you | `setdata me ShieldUntil -100000` |
 | To raid real players at once, and be raided | `setdata me Raids 3` |
@@ -46,7 +46,7 @@ Some things take hours. Make the number smaller while you test, and change it ba
 |---|---|
 | The end of a clan war | `SECONDS` to 300 and `GRACE_SECONDS` to 10 in `WarConfig.luau`. The war then takes 5 minutes |
 | The end of a shield | `SHIELD_SECONDS` in `RaidConfig.luau` |
-| New trees and rocks | `OBSTACLE_SECONDS` in `BuildingService.luau` |
+| New trees and rocks | `OBSTACLE_SECONDS` in `BuildingService.luau` (`ROCK_SECONDS` for the Moon Rock) |
 | Gems in the Reward Chest | `ProductionRate` of `RewardChest` to 1 in `BuildingConfig.luau`. The chest then makes 1 Gem a second |
 
 ### The checklist
@@ -55,8 +55,8 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 1. Starting (1 player)
 
-- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/9", and a hand points at the Crystal Mine. Tap the mine: you get 100 Crystals.
-- [ ] **1.2 Tutorial.** Do what the bar says until it is gone. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar doesn't come back next time. The last two steps come later, when your Hero Camp is level 3: the bar asks for a Skill Shrine, and shows you how to roll a skill when you have 3 Orbs.
+- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/10", and a hand points at the Crystal Mine. Tap the mine: you get 100 Crystals.
+- [ ] **1.2 Tutorial.** Do what the bar says until it is gone. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar doesn't come back next time. The last two steps come later, when your Hero Camp is level 3: the bar asks for a Skill Shrine, and shows you how to roll a skill when you have 3 Moonstones.
 - [x] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
 - [ ] **1.4 Game full.** Start more players than your map has bases. → The last one reads "Every base here is taken. You get the next free one". When someone leaves, they get that base.
 
@@ -77,6 +77,7 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 - [x] **2.13 Move a row.** Tap a wall that stands in a row and press "Select row". → "Row of 5 walls". Hold the row and drag it, or press "Turn". When there is no space: "There is no room to turn it here".
 - [x] **2.14 Upgrade many walls.** With a level 2 Nexus and enough Crystals, tap a wall. → A button like "Upgrade 5" with one price upgrades as many walls as you can pay for. In a selected row it only takes that row.
 - [x] **2.15 A new age.** Upgrade a building step by step. → Every level looks different: medieval, stone age, iron age, lava, and at level 5 the gold and crystal model.
+- [ ] **2.16 The Moon Rock.** Look for a dark rock with white glowing stones in your village. Tap it and press "Dig". → It costs nothing, white stones jump out, and "You found 3 Moonstones!". The next one grows after at most 4 hours (and at least 30 minutes).
 
 #### 3. Resources (1 player)
 
@@ -198,11 +199,11 @@ The tests read every word on the screen, but they can't see. These need your eye
 
 #### 14. The Commander, skills and items (1 player)
 
-Get money and `setdata me Orbs 30` first (table above). Then upgrade the Nexus to level 3 and the Hero Camp to level 3, and build a Skill Shrine (shop, Army).
+Get money and `setdata me Moonstones 30` first (table above). Then upgrade the Nexus to level 3 and the Hero Camp to level 3, and build a Skill Shrine (shop, Army).
 
 - [ ] **14.1 You in the game.** Open Army > My army. → The first card is the Commander, and it shows your own avatar.
 - [ ] **14.2 On the field.** Drop the Commander in a raid. → Your avatar walks and hits with a sword in its hand. It stands on the ground, as tall as the Knight.
-- [ ] **14.3 Roll a skill.** Tap the sign with the sparkles above the Skill Shrine, or tap the building and then "Skills". Press "Roll". → You pay 3 Orbs. A gold frame jumps over the cards and stops at your new skill. The number on every card is its chance.
+- [ ] **14.3 Roll a skill.** Tap the sign with the sparkles above the Skill Shrine, or tap the building and then "Skills". Press "Roll". → You pay 3 Moonstones. A gold frame jumps over the cards and stops at your new skill. The number on every card is its chance.
 - [ ] **14.4 Equip.** Roll until you have two skills. → The first one is "On" and has a place on the big card. The "Equip" of the second one is grey and says "Unequip another skill first". A tap on the lock says "Your Commander needs level 3 for this".
 - [ ] **14.5 Use it.** In a raid drop the Commander, then tap the green card with the skill. → It works right where the Commander stands, once per raid.
 - [ ] **14.6 Hero skills.** Drop the Knight, then tap his card again. → Barbarians appear beside him. The Crystal Warden's skill keeps everyone around him safe for a few seconds.

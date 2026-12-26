@@ -139,7 +139,7 @@ test(
 		eq(wins, 2, "one for the raid, one for finishing")
 
 		-- 9: มาทีหลัง เมื่อเป็นแม่ทัพแล้ว
-		me:give("Orbs", 3) -- raid ข้างบนอาจได้ไม่ครบสามดาว
+		me:give("Moonstones", 3) -- raid ข้างบนอาจได้ไม่ครบสามดาว
 		me:give("PlayerBuildings.n1", { 18, 24, CAMP, 3, 0, 0 })
 		me:give("PlayerBuildings.n2", { 23, 20, NEXUS, 3, 0, 0 })
 		me:give("Aethers", 2000)

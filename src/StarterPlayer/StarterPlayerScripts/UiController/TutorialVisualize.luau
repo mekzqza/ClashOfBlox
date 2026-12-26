@@ -110,7 +110,7 @@ local STEPS: { Step } = {
 		Building = whenAffordable("HeroCamp", 2),
 		IsDone = hasLevel("HeroCamp", 2),
 	},
-	-- สองขั้นนี้มาเมื่อเป็นแม่ทัพแล้ว และมี Orbs พอแล้วเท่านั้น ก่อนหน้านั้นถือว่าผ่าน
+	-- สองขั้นนี้มาเมื่อเป็นแม่ทัพแล้ว และมี Moonstones พอแล้วเท่านั้น ก่อนหน้านั้นถือว่าผ่าน
 	{
 		Text = "You fight in raids yourself now, as the Commander! Build a Skill Shrine to find skills.",
 		Targets = { "BuildingShop", "ArmyTab", "SkillShrine", "ConfirmBnt" },
@@ -119,7 +119,7 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		Text = `Tap your Skill Shrine and roll a skill. It costs {SkillConfig.ROLL_PRICE} Orbs.`,
+		Text = `Tap your Skill Shrine and roll a skill. It costs {SkillConfig.ROLL_PRICE} Moonstones.`,
 		Building = function()
 			return "SkillShrine"
 		end,
@@ -130,7 +130,7 @@ local STEPS: { Step } = {
 					return true
 				end
 			end
-			return save.Orbs < SkillConfig.ROLL_PRICE or not hasLevel("SkillShrine", 1)(save)
+			return save.Moonstones < SkillConfig.ROLL_PRICE or not hasLevel("SkillShrine", 1)(save)
 		end,
 	},
 }

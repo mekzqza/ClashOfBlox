@@ -211,8 +211,8 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - A new item is one entry in `ItemConfig.luau`, and a new skill one in `SkillConfig.luau`, both with an icon of the same name in `Icons.luau`. The bag, the odds, the rewards and the battle then have it by themselves.
 - A skill is a spell that a hero casts where it stands, once per raid (`Simulation.UseSkill`). With `Hero` it belongs to that hero from the start; with `Rarity` the Commander has to roll it first, in the Skill Shrine. The screen and the server both ask `SkillConfig.Odds`, so the chances on the cards are always the real ones.
 - `Kit.luau` says what a troop takes into a raid: the bonus of its items, and its skills. The server computes it once at the start and everybody uses that copy, so a change during a fight does nothing.
-- `KitService` is the only writer of `Items`, `Skills` and `Orbs`.
-- Orbs pay for the rolls and only come from raids. Never sell them, or anything that gives them: Roblox has extra rules for random things that people pay for.
+- `KitService` is the only writer of `Items` and `Skills`.
+- Moonstones pay for the rolls. They come from raids and from the `MoonRock`, an obstacle that is free to dig up. Never sell them, or anything that gives them: Roblox has extra rules for random things that people pay for.
 
 ### Clans
 
