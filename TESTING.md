@@ -57,37 +57,37 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 - [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/9", and a hand points at the Crystal Mine. Tap the mine: you get 100 Crystals.
 - [ ] **1.2 Tutorial.** Do what the bar says until it is gone. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar doesn't come back next time. The last step comes later: when your Hero Camp is level 3 and you have 3 Orbs, the bar shows you how to roll a skill.
-- [ ] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
+- [x] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
 - [ ] **1.4 Game full.** Start more players than your map has bases. → The last one reads "Every base here is taken. You get the next free one". When someone leaves, they get that base.
 
 #### 2. Building (1 player)
 
-- [ ] **2.1 Buy.** Open Shop > Defence, tap the Arcane Turret, choose a free spot, press the green button. → You pay 150 Crystals, one builder is busy, and after 10 seconds the turret is ready.
-- [ ] **2.2 Too expensive.** Spend your Crystals, then try to buy. → The price is red, and a click says "Not enough Crystals". You pay nothing.
-- [ ] **2.3 No room.** Confirm on top of another building. → "You can't build there". You pay nothing.
-- [ ] **2.4 Builders busy.** Start two jobs, then a third. → "All builders are busy".
+- [x] **2.1 Buy.** Open Shop > Defence, tap the Arcane Turret, choose a free spot, press the green button. → You pay 150 Crystals, one builder is busy, and after 10 seconds the turret is ready.
+- [x] **2.2 Too expensive.** Spend your Crystals, then try to buy. → The price is red, and a click says "Not enough Crystals". You pay nothing.
+- [x] **2.3 No room.** Confirm on top of another building. → "You can't build there". You pay nothing.
+- [x] **2.4 Builders busy.** Start two jobs, then a third. → "All builders are busy".
 - [ ] **2.5 Limit.** Look at the Arcane Turret again with a level 1 Nexus. → The card is grey and says "Nexus 2". A tap says "You need a level 2 Nexus first".
-- [ ] **2.6 Upgrade.** Click the Nexus and upgrade it for 1,000 Crystals. → After 2 minutes its label says "Level 2", and the shop sells more.
-- [ ] **2.7 Finish now.** Click a building that is being upgraded, and press the "Finish now" button. → It's done at once, for 1 Gem per minute that was left.
-- [ ] **2.8 Move.** Hold a building, drag it, let go. → It stays there. On top of another building, it jumps back.
-- [ ] **2.9 Walls.** Buy a wall and confirm. → The next wall waits beside it in the same direction. Walls don't need a builder.
-- [ ] **2.10 Clear a tree.** Click a tree or rock and press "Clear". → It's gone, and you get XP and sometimes Gems.
-- [ ] **2.11 The bar.** Tap a building, then press "Info". → Its name and big buttons at the bottom, and green arrows around it on the ground. "Info" shows what it does and what the next level adds, also for the next building that you tap.
-- [ ] **2.12 A new row of walls.** Buy a wall, then tap the grass a few cells away. → A whole row waits there. The bar says how many walls and what they cost together, and the green button builds them all.
-- [ ] **2.13 Move a row.** Tap a wall that stands in a row and press "Select row". → "Row of 5 walls". Hold the row and drag it, or press "Turn". When there is no space: "There is no room to turn it here".
-- [ ] **2.14 Upgrade many walls.** With a level 2 Nexus and enough Crystals, tap a wall. → A button like "Upgrade 5" with one price upgrades as many walls as you can pay for. In a selected row it only takes that row.
-- [ ] **2.15 A new age.** Upgrade a building step by step. → Every level looks different: medieval, stone age, iron age, lava, and at level 5 the gold and crystal model.
+- [x] **2.6 Upgrade.** Click the Nexus and upgrade it for 1,000 Crystals. → After 2 minutes its label says "Level 2", and the shop sells more.
+- [x] **2.7 Finish now.** Click a building that is being upgraded, and press the "Finish now" button. → It's done at once, for 1 Gem per minute that was left.
+- [x] **2.8 Move.** Hold a building, drag it, let go. → It stays there. On top of another building, it jumps back.
+- [x] **2.9 Walls.** Buy a wall and confirm. → The next wall waits beside it in the same direction. Walls don't need a builder.
+- [x] **2.10 Clear a tree.** Click a tree or rock and press "Clear". → It's gone, and you get XP and sometimes Gems.
+- [x] **2.11 The bar.** Tap a building, then press "Info". → Its name and big buttons at the bottom, and green arrows around it on the ground. "Info" shows what it does and what the next level adds, also for the next building that you tap.
+- [x] **2.12 A new row of walls.** Buy a wall, then tap the grass a few cells away. → A whole row waits there. The bar says how many walls and what they cost together, and the green button builds them all.
+- [x] **2.13 Move a row.** Tap a wall that stands in a row and press "Select row". → "Row of 5 walls". Hold the row and drag it, or press "Turn". When there is no space: "There is no room to turn it here".
+- [x] **2.14 Upgrade many walls.** With a level 2 Nexus and enough Crystals, tap a wall. → A button like "Upgrade 5" with one price upgrades as many walls as you can pay for. In a selected row it only takes that row.
+- [x] **2.15 A new age.** Upgrade a building step by step. → Every level looks different: medieval, stone age, iron age, lava, and at level 5 the gold and crystal model.
 
 #### 3. Resources (1 player)
 
-- [ ] **3.1 Collect.** Wait 30 seconds, then click the Crystal Mine. → You get about 30 Crystals.
-- [ ] **3.2 Storage full.** Fill your Crystals to the maximum, then click the mine. → "Your Crystals storage is full". The rest stays in the mine.
-- [ ] **3.3 While you're away.** 💾 Stop, wait 2 minutes, play again, click the mine. → 100 Crystals, which is all a level 1 mine can hold.
+- [x] **3.1 Collect.** Wait 30 seconds, then click the Crystal Mine. → You get about 30 Crystals.
+- [x] **3.2 Storage full.** Fill your Crystals to the maximum, then click the mine. → "Your Crystals storage is full". The rest stays in the mine.
+- [x] **3.3 While you're away.** 💾 Stop, wait 2 minutes, play again, click the mine. → 100 Crystals, which is all a level 1 mine can hold.
 
 #### 4. Army (1 player)
 
-- [ ] **4.1 Train.** Open Army > Train and tap the Goblin. → First a small "+1", after 2 seconds "x1", and the menu button says "Army 1/35". The green "x5" trains five at once.
-- [ ] **4.2 Army full.** Train 35 Goblins. → The cards turn grey, and a tap says "Your army is full".
+- [x] **4.1 Train.** Open Army > Train and tap the Goblin. → First a small "+1", after 2 seconds "x1", and the menu button says "Army 1/35". The green "x5" trains five at once.
+- [x] **4.2 Army full.** Train 35 Goblins. → The cards turn grey, and a tap says "Your army is full".
 - [ ] **4.3 Locked.** Look at the Bomber. → The card is grey and says "Altar 2". A tap says "You need a level 2 Summon Altar first".
 - [ ] **4.4 Troop levels.** With a level 2 Nexus, build a Summon Altar, upgrade it to level 2, then upgrade the Goblin in Army > Upgrade. Try the Barbarian too. → The Goblin gets a timer. For the Barbarian: "Another troop is being upgraded".
 - [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → In Army > My army his card says "Ready" first, and counts down about 5 minutes afterwards. Tap the card then: "Ready now" ends the rest for Gems.
@@ -99,17 +99,17 @@ Until a player has finished 3 raids, they only find bases made by the computer, 
 
 Alone you can do this too: you then raid bases made by the computer, which have no trophies to win or lose.
 
-- [ ] **5.1 No troops.** Press the raid button without troops. → The Army window opens.
-- [ ] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
-- [ ] **5.3 Win.** Drop 10 Goblins around the other player's base while it only has its first buildings. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
-- [ ] **5.4 Lose.** Drop your only Goblin close to a turret. → "Defeat" and "All troops defeated". You lose trophies if you had any.
-- [ ] **5.5 Give up.** Drop one troop and press "End battle". → It asks "Sure?" first. After the second press: "You ended the battle". That troop is gone, the others are still yours.
-- [ ] **5.6 Time's up.** Raid with a single Barbarian. → After 2 minutes "Time's up". You keep the stars you have.
-- [ ] **5.7 Too close.** Tap right next to a building. → "Drop troops further away from buildings and walls". No troop is used.
-- [ ] **5.8 Walls.** Raid a base with a short line of walls, then one with a closed ring around the Nexus (20 walls). → Troops walk around the short line and break through the ring. A Bomber opens three walls at once.
-- [ ] **5.9 Quit halfway.** 💾 Stop the game in the middle of a raid, play again. → The dropped troops are gone, and it counts as a defeat.
-- [ ] **5.10 Nobody to raid.** Raid when you're the only player. → A base like "Bandit Camp", with "Level 1, made by the computer" below it. You can steal from it, but your trophies stay the same.
-- [ ] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
+- [x] **5.1 No troops.** Press the raid button without troops. → The Army window opens.
+- [x] **5.2 Look first.** Press the raid button with troops, look around, leave. → You saw what you could steal. It cost you nothing.
+- [x] **5.3 Win.** Drop 10 Goblins around the other player's base while it only has its first buildings. → "Victory" with 3 stars, what you stole, a star bonus of 300 each, and 30 trophies.
+- [x] **5.4 Lose.** Drop your only Goblin close to a turret. → "Defeat" and "All troops defeated". You lose trophies if you had any.
+- [x] **5.5 Give up.** Drop one troop and press "End battle". → It asks "Sure?" first. After the second press: "You ended the battle". That troop is gone, the others are still yours.
+- [x] **5.6 Time's up.** Raid with a single Barbarian. → After 2 minutes "Time's up". You keep the stars you have.
+- [x] **5.7 Too close.** Tap right next to a building. → "Drop troops further away from buildings and walls". No troop is used.
+- [x] **5.8 Walls.** Raid a base with a short line of walls, then one with a closed ring around the Nexus (20 walls). → Troops walk around the short line and break through the ring. A Bomber opens three walls at once.
+- [x] **5.9 Quit halfway.** 💾 Stop the game in the middle of a raid, play again. → The dropped troops are gone, and it counts as a defeat.
+- [x] **5.10 Nobody to raid.** Raid when you're the only player. → A base like "Bandit Camp", with "Level 1, made by the computer" below it. You can steal from it, but your trophies stay the same.
+- [x] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
 - [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
 
 #### 6. Being raided (2 players)
@@ -169,7 +169,7 @@ First get money (table above) and upgrade the Nexus to level 5. The computer's b
 
 - [ ] **12.1 Shop.** Look at every tab. → Every building and all six decorations have a picture. A plain box with a name on it means that the model is missing.
 - [ ] **12.2 Towers.** Raid with Gargoyles, then with Barbarians. → The Mage Tower throws magic at groups. The Ember Spire holds one beam on one troop. The Wind Horn blows only the Gargoyles back. The Eagle Artillery hits troops far away, but not close to it.
-- [ ] **12.3 Traps.** Keep raiding. → You can't see a Spring Trap or a Sky Mine until a troop comes too close. It works once.
+- [x] **12.3 Traps.** Keep raiding. → You can't see a Spring Trap or a Sky Mine until a troop comes too close. It works once.
 - [ ] **12.4 Golem and Crystal Warden.** Train a Golem (Summon Altar level 5), and use the Crystal Warden (Hero Camp level 4). → They walk and attack with their own animations, and their feet are on the ground.
 - [ ] **12.5 Spells.** Drop Lightning, Healing and Rage in a raid. → Each one has its own picture, as wide as the circle it works in.
 - [ ] **12.6 Spell Forge.** Build one and train a Lightning. → Army > Train says "spells: 5/5", and the army space stays the same.
