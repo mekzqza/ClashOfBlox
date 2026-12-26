@@ -15,7 +15,7 @@ local UnitPage = require(ReplicatedStorage.Utils.UnitPage)
 local FIELD = BaseStats.FIELD
 local BUSY, IDLE = Vector2.new(126, 46), Vector2.new(50, 46)
 
-type Work = { UnitEnum: number, Count: number, DoneAt: number, Seconds: number }
+type Work = { UnitEnum: number, Count: number?, DoneAt: number, Seconds: number }
 -- Look = งานที่ตึกทำอยู่ (nil = ว่าง) และมีอะไรให้ทำไหม
 type Kind = { Icon: string, Opens: string, Look: (save: any, now: number) -> (Work?, boolean) }
 
@@ -31,17 +31,20 @@ type Sign = {
 
 local function training(isForge: boolean): (save: any, now: number) -> (Work?, boolean)
 	return function(save, now)
-		local work: Work? = nil
+		local work: Work?, count = nil, 0
 		for _, troop: Army.Troop in save.Troops do -- เรียงตามคิวอยู่แล้ว
 			if troop.DoneAt <= now or (UnitConfig.SpellOf(troop.UnitEnum) ~= nil) ~= isForge then
 				continue
-			elseif work then
-				work.Count += 1
-			else
+			end
+			count += 1
+			if not work then
 				local level = UnitPage.LevelOf(save, troop.UnitEnum)
 				local data = UnitConfig:GetUnitLevelDataByEnum(troop.UnitEnum, level) :: any
-				work = { UnitEnum = troop.UnitEnum, Count = 1, DoneAt = troop.DoneAt, Seconds = data.TrainTime }
+				work = { UnitEnum = troop.UnitEnum, DoneAt = troop.DoneAt, Seconds = data.TrainTime }
 			end
+		end
+		if work then
+			work.Count = count
 		end
 		local used, buildings = Army.Space(save.Troops), save.PlayerBuildings
 		return work,
@@ -49,7 +52,26 @@ local function training(isForge: boolean): (save: any, now: number) -> (Work?, b
 	end
 end
 
+-- อัปเกรดใครอยู่ หรือมีเงินพอให้อัปเกรดใครไหม
+local function research(save: any, now: number): (Work?, boolean)
+	local canStart = false
+	for _, unitEnum in UnitConfig.ALL do
+		local level = UnitPage.LevelOf(save, unitEnum) + 1
+		local data = Army.LevelData(unitEnum, level, save.PlayerBuildings)
+		if data and not UnitConfig.IsHero(unitEnum) then
+			local doneAt = Army.UpgradeDoneAt(save.TroopLevels, unitEnum, now)
+			if doneAt ~= 0 then
+				return { UnitEnum = unitEnum, DoneAt = doneAt, Seconds = data.UpgradeTime }, true
+			end
+			canStart = canStart
+				or (save[Army.RESOURCE] >= data.UpgradeCost and not UnitPage.Missing(save, unitEnum, level))
+		end
+	end
+	return nil, canStart
+end
+
 local SIGNS: { [string]: Kind } = {
+	RuneLab = { Icon = "Research", Opens = "Research", Look = research },
 	SummonAltar = { Icon = "Train", Opens = "Train", Look = training(false) },
 	SpellForge = { Icon = "Spells", Opens = "Train", Look = training(true) },
 	SkillShrine = {
@@ -147,7 +169,7 @@ function BuildingSignController:_draw(sign: Sign, buildingType: string, kind: Ki
 	if work then
 		local unitType, left = GameEnum:GetUnitTypeById(work.UnitEnum), work.DoneAt - now
 		Ui.setPhoto(sign.Photo, Ui.picture("Units", unitType, UnitPage.LevelOf(save, work.UnitEnum)))
-		sign.Count.Text = `x{work.Count}`
+		sign.Count.Text = if work.Count then `x{work.Count}` else ""
 		Ui.setMeter(sign.Meter, 1 - left / work.Seconds, Ui.time(left), Ui.COLORS.Green)
 	end
 end

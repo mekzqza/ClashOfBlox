@@ -23,6 +23,7 @@ KitService.__index = KitService
 function KitService.new()
 	local self = setmetatable({}, KitService)
 	self._PlayerDataService = nil
+	self._TroopService = nil
 	return self
 end
 
@@ -79,17 +80,6 @@ function KitService:_putSkill(player: Player, name: string, level: number, isOn:
 	self._PlayerDataService:Set(player, `Skills.{name}`, { Level = level, IsOn = isOn or nil })
 end
 
--- ค่ายฮีโร่สูงพอให้ฮีโร่ตัวนี้ (หรือสกิลของมัน) อยู่ที่ level นี้หรือยัง; ยัง = บอกผู้เล่น
-function KitService:_isUnlocked(player: Player, unitEnum: number, level: number): boolean
-	local buildings = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
-	local buildingType, needed = Army.Needs(unitEnum, level)
-	if needed > BaseStats.LevelOf(buildings, buildingType) then
-		self:_refuse(player, `You need a level {needed} {GameEnum.Display(buildingType)} first`)
-		return false
-	end
-	return true
-end
-
 function KitService:_freeSlots(player: Player): number
 	local level = Army.LevelOf(self._PlayerDataService:Get(player, "TroopLevels") or {}, COMMANDER, os.time())
 	return SkillConfig.Slots(level) - SkillConfig.CountOn(self:_skills(player))
@@ -129,7 +119,7 @@ function KitService:Upgrade(player: Player, name: string)
 	end
 	local caster = GameEnum:GetUnitTypeIdByName(SkillConfig.CasterOf(name) :: string)
 	if
-		self:_isUnlocked(player, caster, level)
+		self._TroopService:IsUnlocked(player, caster, level) -- สกิลขึ้นได้เท่าที่ฮีโร่ของมันขึ้นได้
 		and self._PlayerDataService:Spend(player, Army.RESOURCE, data.UpgradeCost)
 	then
 		self:_putSkill(player, name, level, owned[name] and owned[name].IsOn)
@@ -153,6 +143,7 @@ function KitService:Init()
 		return
 	end
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._TroopService = ServiceLocator:Get("TroopService")
 end
 
 function KitService:Start()

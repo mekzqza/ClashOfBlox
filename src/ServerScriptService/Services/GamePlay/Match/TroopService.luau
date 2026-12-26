@@ -38,19 +38,13 @@ function TroopService:_level(player: Player, unitEnum: number): number
 	return Army.LevelOf(self._PlayerDataService:Get(player, "TroopLevels") or {}, unitEnum, os.time())
 end
 
--- nil = ไม่มีทหารชนิดหรือ level นี้ หรือตึกที่ต้องมียังต่ำไป และบอกผู้เล่นแล้ว
-function TroopService:_unlockedData(player: Player, unitEnum: number, level: number): UnitConfig.UnitLevelData?
-	local unitData = Army.LevelData(unitEnum, level, self:_buildings(player))
-	if not unitData then
-		self:_refuse(player, "That's the limit")
-		return nil
-	end
-	local buildingType, needed = Army.Needs(unitEnum, level)
-	if needed > BaseStats.LevelOf(self:_buildings(player), buildingType) then
+-- มีทหารชนิดนี้ (level 1) หรืออัปเกรดมาถึง level นี้ได้หรือยัง; ยัง = บอกผู้เล่นว่าขาดตึกไหน
+function TroopService:IsUnlocked(player: Player, unitEnum: number, level: number): boolean
+	local buildingType, needed = Army.Lacks(self:_buildings(player), unitEnum, level)
+	if buildingType then
 		self:_refuse(player, `You need a level {needed} {GameEnum.Display(buildingType)} first`)
-		return nil
 	end
-	return unitData
+	return buildingType == nil
 end
 
 -- ฝึกตามลำดับ ตัวที่ไม่มีที่ให้ก็ข้ามไป นอกนั้นหยุดที่ตัวแรกที่ฝึกไม่ได้; บอกเหตุผล จ่าย และส่งให้ client ครั้งเดียว
@@ -66,8 +60,8 @@ function TroopService:Train(player: Player, units: { number })
 		if UnitConfig.IsHero(unitEnum) then
 			break -- มีอยู่แล้วตัวเดียว
 		end
-		local unitData: UnitConfig.UnitLevelData? = self:_unlockedData(player, unitEnum, self:_level(player, unitEnum))
-		if not unitData then
+		local unitData = Army.LevelData(unitEnum, self:_level(player, unitEnum), buildings)
+		if not unitData or not self:IsUnlocked(player, unitEnum, 1) then
 			break
 		end
 		local noRoom = Army.NoRoom(troops, buildings, unitEnum)
@@ -134,18 +128,23 @@ function TroopService:Cancel(player: Player, unitEnum: number)
 	end
 end
 
--- ทีละชนิด: ระหว่างนั้นทหารยังรบได้ที่ level เดิม
+-- Rune Lab ทำทีละชนิด ค่ายฮีโร่ทีละตัว: ระหว่างนั้นยังรบได้ที่ level เดิม
 function TroopService:Upgrade(player: Player, unitEnum: number)
-	local now = os.time()
-	for _, entry in self._PlayerDataService:Get(player, "TroopLevels") :: Army.TroopLevels do
-		if entry.DoneAt > now then
-			self:_refuse(player, "Another troop is being upgraded")
+	local now, isHero = os.time(), UnitConfig.IsHero(unitEnum)
+	for unitType, entry in self._PlayerDataService:Get(player, "TroopLevels") :: Army.TroopLevels do
+		if entry.DoneAt > now and UnitConfig.IsHero(GameEnum:GetUnitTypeIdByName(unitType)) == isHero then
+			self:_refuse(player, if isHero then "Another hero is being upgraded" else "Your Rune Lab is busy")
 			return
 		end
 	end
 	local level = (self:_level(player, unitEnum) :: number) + 1
-	local unitData = self:_unlockedData(player, unitEnum, level)
-	if unitData and self._PlayerDataService:Spend(player, Army.RESOURCE, unitData.UpgradeCost) then
+	local unitData = Army.LevelData(unitEnum, level, self:_buildings(player))
+	if not unitData then
+		self:_refuse(player, "That's the limit")
+	elseif
+		self:IsUnlocked(player, unitEnum, level)
+		and self._PlayerDataService:Spend(player, Army.RESOURCE, unitData.UpgradeCost)
+	then
 		self:_setLevel(player, unitEnum, level, now + unitData.UpgradeTime)
 	end
 end
@@ -173,9 +172,7 @@ function TroopService:_heroReadyAt(player: Player, unitEnum: number): number
 end
 
 function TroopService:_isHeroReady(player: Player, unitEnum: number): boolean
-	local buildingType, needed = Army.Needs(unitEnum, 1)
-	return needed <= BaseStats.LevelOf(self:_buildings(player) or {}, buildingType)
-		and self:_heroReadyAt(player, unitEnum) == 0
+	return not Army.Lacks(self:_buildings(player) or {}, unitEnum, 1) and self:_heroReadyAt(player, unitEnum) == 0
 end
 
 function TroopService:Recover(player: Player, unitEnum: number)

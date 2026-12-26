@@ -431,7 +431,7 @@ local Buildings: BuildingData = {
             UpgradeTime = 10,
             MaxHp = 400,
 
-            Description = "Unlocks new troops, and lets them reach higher levels.",
+            Description = "Calls your troops. Each level unlocks new ones.",
         }
 
 	},
@@ -506,7 +506,7 @@ local Buildings: BuildingData = {
 			MaxHp = 400,
 
 			Faster = 10,
-			Description = "Troop upgrades take less time.",
+			Description = "Makes your troops and spells stronger. Each level goes one further.",
 		},
 		[2] = { Faster = 20 } :: any,
 		[3] = { Faster = 30 } :: any,

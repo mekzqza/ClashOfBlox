@@ -20,6 +20,7 @@ local ARMY_BUTTONS: { [string]: string } = {
 	HeroCamp = "Heroes",
 	ArmyCamp = "Troops",
 	SkillShrine = "Skills",
+	RuneLab = "Research",
 }
 
 local BuildingPanelVisualize = {}

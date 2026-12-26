@@ -109,11 +109,28 @@ function Army.UpgradeDoneAt(levels: TroopLevels, unitEnum: number, now: number):
 	return if entry and entry.DoneAt > now then entry.DoneAt else 0
 end
 
--- ตึกที่ต้องมี และ level ต่ำสุดของมัน ที่ให้ทหารชนิดนี้อยู่ที่ level นี้ได้
-function Army.Needs(unitEnum: number, level: number): (string, number)
+-- Summon Altar ให้ฝึกทหารได้ (level 1) Rune Lab อัปเกรดให้สูงกว่าตัวมันหนึ่ง level ส่วนฮีโร่ดูที่ค่ายอย่างเดียว
+local function needs(unitEnum: number, level: number): (string, number)
 	local unitData = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
-	return if UnitConfig.IsHero(unitEnum) then "HeroCamp" else "SummonAltar",
-		math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
+	local unlockLevel = if unitData then unitData.UnlockLevel else math.huge
+	if UnitConfig.IsHero(unitEnum) then
+		return "HeroCamp", if level == 1 then unlockLevel else math.max(unlockLevel, level)
+	elseif level == 1 then
+		return "SummonAltar", unlockLevel
+	end
+	return "RuneLab", level - 1
+end
+
+-- ตึกที่ยังต่ำไปที่จะมีทหารชนิดนี้ หรือที่จะอัปเกรดมาถึง level นี้ และ level ที่ตึกต้องถึง; nil = ไม่ขาดอะไร
+-- ตัวที่อัปเกรดมาแล้วฝึกได้เสมอ จึงถามที่ level 1
+function Army.Lacks(buildings: BaseStats.Buildings, unitEnum: number, level: number): (string?, number)
+	for _, wanted in { 1, level } do
+		local buildingType, needed = needs(unitEnum, wanted)
+		if needed > BaseStats.LevelOf(buildings, buildingType) then
+			return buildingType, needed
+		end
+	end
+	return nil, 0
 end
 
 -- ตัวเลขของ level นี้; nil = ไม่มี level นี้ (UpgradeTime คิด Rune Lab ของฐานนี้แล้ว)
@@ -126,11 +143,6 @@ function Army.LevelData(unitEnum: number, level: number, buildings: BaseStats.Bu
 	return data
 end
 
-function Army.IsUnlocked(buildings: BaseStats.Buildings, unitEnum: number): boolean
-	local buildingType, needed = Army.Needs(unitEnum, 1)
-	return needed <= BaseStats.LevelOf(buildings, buildingType)
-end
-
 -- ฮีโร่ที่เฝ้าฐานนี้ตอนโดนบุก: ทุกตัวที่ค่ายสูงพอ แม้กำลังพักฟื้นจากการไปบุกคนอื่น
 -- owner = เซฟของเจ้าของฐาน (เซฟเก่าอาจขาดบาง field); IsComputer = ไม่มีเจ้าของ จึงไม่มีแม่ทัพ
 function Army.Guards(buildings: BaseStats.Buildings, owner: any, now: number): { Simulation.Guard }
@@ -139,7 +151,7 @@ function Army.Guards(buildings: BaseStats.Buildings, owner: any, now: number): {
 		local unitType = GameEnum:GetUnitTypeById(unitEnum)
 		local unitData: any = UnitConfig:GetUnitData(unitType)
 		local isHere = unitData.IsHero and not (unitData.IsPlayer and owner.IsComputer)
-		if isHere and Army.IsUnlocked(buildings, unitEnum) then
+		if isHere and not Army.Lacks(buildings, unitEnum, 1) then
 			table.insert(guards, {
 				UnitEnum = unitEnum,
 				UnitLevel = Army.LevelOf(owner.TroopLevels or {}, unitEnum, now),

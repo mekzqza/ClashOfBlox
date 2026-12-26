@@ -94,7 +94,7 @@ Updated 2026-12-26, checked against the code.
 | | | Every screen drawn in code: one look, cards with pictures in the shop and the army, icons instead of words, sized for phones |
 | | | The Commander, 11 skills, 12 items and a bag. A tutorial with 9 steps. Rows of walls with one tap. Every building in five ages. The colours of Clash of Clans |
 | | | Saved armies: keep a mix of troops and train it again with one tap |
-| | | Army Camps with room for more troops. A Skill Shrine to roll skills in. Signs above buildings that have something to do, and above heroes |
+| | | Army Camps with room for more troops. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Signs above buildings that have something to do, and above heroes |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -127,7 +127,7 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops (up to 25 with an Alliance Hall) | `ClanConfig.luau` |
-| New buildings take nothing away | Upgrades still work without a Rune Lab, and gifts without an Alliance Hall. The buildings only add to that | `BuildingConfig.luau` |
+| Stronger troops | Only the Rune Lab upgrades troops and spells, one at a time and up to one level above its own. It comes with a level 2 Nexus. What was upgraded before stays, and can still be trained. Heroes are upgraded on their own page and don't use the lab's place | `Army.Lacks`, `RuneLab` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Spells and troops never share room | Spells live in the Spell Forge, troops in the camp. Without a Spell Forge you can't train spells; spells that an old save has too many of stay until they are used | `Army.NoRoom` |
 | Army Camps | The Hero Camp keeps its 35 to 72 places. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. I measured raids on full level 5 bases: with 3 camps a simple attack gets all three stars about half of the time, with 4 it was 83%, and then building defences is no use | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |

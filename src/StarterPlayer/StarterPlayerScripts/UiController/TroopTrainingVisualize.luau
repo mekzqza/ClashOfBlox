@@ -1,5 +1,5 @@
 --!strict
--- หน้าต่างกองทัพ: ดูว่ามีใครบ้าง ฝึก และอัปเกรด แตะใครก็เปิดหน้าของคนนั้น (UnitPage)
+-- หน้าต่างกองทัพ: ดูว่ามีใครบ้าง และฝึก แตะใครก็เปิดหน้าของคนนั้น (UnitPage)
 -- แสดงตามข้อมูลที่ server ส่งมาเท่านั้น ไม่หักเงินหรือเพิ่มทหารเอง
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -14,7 +14,7 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local UnitPage = require(ReplicatedStorage.Utils.UnitPage)
 
-local TAB = { ARMY = "My army", TRAIN = "Train", SAVED = "Saved", UPGRADE = "Upgrade" }
+local TAB = { ARMY = "My army", TRAIN = "Train", SAVED = "Saved" }
 local GAP = 10
 local HEROES_WIDTH = 404 -- การ์ดใหญ่สามใบ
 local TROOPS_WIDTH = Ui.rowWidth(UnitPage.WIDTH) - HEROES_WIDTH - GAP
@@ -121,9 +121,9 @@ function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, trai
 			OnClick = UnitPage.Ask(unitEnum, if training > 0 then "Cancel" else "Dismiss"),
 		}
 	end
-	local missing = UnitPage.Missing(self:_save(), unitEnum, level)
+	local missing = UnitPage.Missing(self:_save(), unitEnum, 1)
 	if missing then
-		local _, needed = Army.Needs(unitEnum, level)
+		local _, needed = Army.Lacks(self:_buildings(), unitEnum, 1)
 		card.Amounts = { { Icon = "Lock", Text = `Altar {needed}` } }
 		card.WhyNot = `You need {missing} first`
 		card.IsOff = true
@@ -340,23 +340,14 @@ end
 
 -- ── หน้าต่าง ─────────────────────────────────────────────────────
 
-function TroopTrainingVisualize:_upgradeRows(): { Ui.Row }
-	local rows: { Ui.Row } = { { Title = "Upgrade one troop at a time", IsTitle = true } }
-	for _, unitEnum in UnitConfig.ALL do
-		table.insert(rows, UnitPage.UpgradeRow(self:_save(), unitEnum))
-	end
-	return rows
-end
-
 function TroopTrainingVisualize:_rows(): { Ui.Row }
-	local rows: { Ui.Row } = if self._tab == TAB.UPGRADE
-		then self:_upgradeRows()
-		elseif self._tab == TAB.TRAIN then self:_trainRows()
+	local rows: { Ui.Row } = if self._tab == TAB.TRAIN
+		then self:_trainRows()
 		elseif self._tab == TAB.SAVED then self:_savedRows()
 		else self:_armyRows()
 	table.insert(
 		rows,
-		Ui.tabs({ TAB.ARMY, TAB.TRAIN, TAB.SAVED, TAB.UPGRADE }, self._tab, function(tab)
+		Ui.tabs({ TAB.ARMY, TAB.TRAIN, TAB.SAVED }, self._tab, function(tab)
 			self._tab = tab
 		end)
 	)
@@ -387,9 +378,15 @@ function TroopTrainingVisualize:Start()
 		UnitPage.Close()
 	end
 
-	local shrine = Ui.window("Skill Shrine", function()
-		return UnitPage.RollRows(self:_save())
-	end, nil, UnitPage.WIDTH)
+	-- หน้าต่างของตึก: เปิดจากแถบหรือป้ายของตึก
+	local windows = {
+		Skills = Ui.window("Skill Shrine", function()
+			return UnitPage.RollRows(self:_save())
+		end, nil, UnitPage.WIDTH),
+		Research = Ui.window("Rune Lab", function()
+			return UnitPage.LabRows(self:_save())
+		end, nil, UnitPage.WIDTH),
+	}
 
 	Ui.menuButton("Army", function()
 		return `Army {Army.Space(self:_ready()).Camp}/{BaseStats.ArmySpace(self:_buildings())}`
@@ -405,8 +402,8 @@ function TroopTrainingVisualize:Start()
 			prepare()
 			self._tab = tabs[target] or self._tab
 			window.Open()
-		elseif target == "Skills" then
-			shrine.Open()
+		elseif windows[target] then
+			windows[target].Open()
 		end
 	end)
 end
