@@ -115,6 +115,7 @@ local guard = IdempotentGuard.new("ServiceName", true)
 - `_version` is an internal field — never call `Increment` on it.
 - `Set` / `Increment` also send the changed field to its owner, nested keys included (`Set(player, "PlayerBuildings.n5", nil)` = the building is gone). Fields that start with `_` stay on the server.
 - `Spend(player, "Crystals", 100)` takes the money and returns `true`, or tells the player "Not enough Crystals" and returns `false`.
+- When a player leaves, the server emits `LOCAL_SAVE_CLOSING` just before the save closes. Whoever still has something to write does it there, without waiting. `BattleService` finishes a running replay this way, so the reward isn't lost.
 - To refuse a request, emit `S2C_NOTICE { Player, Text }`: the player sees the text for 3 seconds.
 - A new field needs only a default in `_DEFAULT_DATA`. To change the shape of old saves, add a function at the end of `MIGRATIONS`; never edit or remove one that players already had.
 - Things paid with Robux go through `GrantOnce(player, receiptId, key, amount)`: once per receipt, and `true` only after it is really saved. Product ids are in `GemShop.luau`; an `Id` of 0 hides the button.
