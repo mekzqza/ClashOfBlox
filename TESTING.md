@@ -178,7 +178,7 @@ First get money (table above) and upgrade the Nexus to level 5. The computer's b
 - [ ] **12.4 Golem and Crystal Warden.** Train a Golem (Summon Altar level 5), and use the Crystal Warden (Hero Camp level 4). → They walk and attack with their own animations, and their feet are on the ground.
 - [ ] **12.5 Spells.** Drop Lightning, Healing and Rage in a raid. → Each one has its own picture, as wide as the circle it works in.
 - [ ] **12.6 Spell Forge.** Without one, tap Lightning in Army > Train. → "Build a Spell Forge first". Build one and train a Lightning. → The line above the spells says 5/5, and the army space stays the same. Fill the army with Goblins. → A spell can still be trained.
-- [ ] **12.7 Rune Lab.** Open Army > Upgrade before and after you build one. → The time of the next upgrade is 10 % shorter.
+- [ ] **12.7 A better Rune Lab.** Tap the Rune Lab, press "Research" and remember the time of an upgrade. Then upgrade the lab. → The same upgrade is 10 % shorter for every level of the lab, and troops can go one level higher.
 - [ ] **12.8 Alliance Hall.** 💾 Start a clan. Open Clan before and after you build one. → Your clan can give you 13 spaces of troops, not 10.
 - [ ] **12.9 Reward Chest.** Click it when an icon is above it. → You get the Gems, and green gems fly out.
 - [ ] **12.10 Phone.** Drop a full army with a few spells. → The game doesn't stutter.

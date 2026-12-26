@@ -35,7 +35,7 @@ return {
 	NotFull = "❗",
 
 	-- สกิล (ตัวที่เรียกทหารใช้รูปทหาร)
-	Moonstones = "🪨",
+	Moonstones = "🌑", -- มีในฟอนต์ทุกรุ่น; 🪨 เป็นอีโมจิใหม่ ยังไม่รู้ว่า Roblox มี
 	Skills = "✨",
 	ThunderFist = "⚡",
 	FirstAid = "💖",
