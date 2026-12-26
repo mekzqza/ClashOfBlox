@@ -915,9 +915,14 @@ function World:server(options)
 			if client then
 				local payload = plainCopy(instances, `server → {player.Name}`)
 				client._downAt = math.max(client._downAt, world.now + world.latency)
-				task.delay(client._downAt - world.now, function()
-					client._toClient:Fire(buff, payload)
-				end)
+				-- _push ไม่ใช่ task.delay: เวลาเฟรมที่สุ่มใหม่ทุกครั้งทำให้ข้อความแซงกันได้ ซึ่ง Roblox ไม่ยอมให้เกิด
+				world:_push(
+					task,
+					client._downAt,
+					coroutine.create(function()
+						client._toClient:Fire(buff, payload)
+					end)
+				)
 			end
 		end,
 	}
@@ -1064,11 +1069,15 @@ function Client:_boot(options)
 		end,
 		FireServer = function(_, buff, instances)
 			self._upAt = math.max(self._upAt, world.now + (self.lag or world.latency))
-			task.delay(self._upAt - world.now, function()
-				if server.clients[self.player.UserId] == self then
-					server._toServer:Fire(self.player, buff, instances)
-				end
-			end)
+			world:_push(
+				task,
+				self._upAt,
+				coroutine.create(function()
+					if server.clients[self.player.UserId] == self then
+						server._toServer:Fire(self.player, buff, instances)
+					end
+				end)
+			)
 		end,
 	}
 	game.ReplicatedStorage.__children.ZAP = {
