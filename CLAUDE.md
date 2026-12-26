@@ -181,7 +181,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
 - A new building needs three things: a number in `GameEnum`, an entry in `BuildingConfig` and a line in `TownHallConfig`. The shop, the panel and the computer's bases then have it by themselves.
 - The category `Decoration` is for things that are only for looking at, and `Obstacle` for trees and stones that grow. Neither is part of a raid.
-- Some buildings change a number that is written elsewhere: the Spell Forge (space for spells), the Rune Lab (time of a troop upgrade) and the Alliance Hall (space for clan troops). So ask `Army.NoRoom`, `Army.LevelData` and `ClanConfig.GiftSpace`, on both sides.
+- Some buildings change a number that is written elsewhere: the Hero Camp and the Army Camps (space for troops), the Spell Forge (space for spells), the Rune Lab (time of a troop upgrade) and the Alliance Hall (space for clan troops). So ask `Army.NoRoom`, `Army.LevelData` and `ClanConfig.GiftSpace`, on both sides.
 - The Reward Chest is a mine that makes Gems. Gems have no storage, and nobody can steal them.
 - A building has five models in `Assets`, named after their level: 1 medieval, 2 stone age, 3 iron age, 4 lava, 5 gold and crystal. A troop has two: `1` and `4`. A level without its own model uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
 - Models are in the place and not in git. When one is replaced, the old one is kept in `ServerStorage.OldModels`.
@@ -190,7 +190,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 ### Battle Rules
 
 - `ReplicatedStorage/Shared/Simulation.luau` holds every battle rule. The client draws it live, the server plays the same fight again to decide the result, and replays play it a third time. All three must agree, so nothing in it may use `math.random`, a clock, or the order of `pairs`.
-- When you change a rule or a number of a troop or building, add one to `Simulation.VERSION` and copy the new value into `GOLDEN` in `tests/Simulation.test.luau`. Old replays then switch off instead of showing a wrong fight.
+- When you change a rule or a number of a troop or building, add one to `Simulation.VERSION` and copy the new value into `GOLDEN` in `tests/Simulation.test.luau`. Old replays then switch off instead of showing a wrong fight. For a new kind of building or troop only `GOLDEN` changes: old fights don't have it.
 - A saved army (`Armies` in the save) is only names and counts. `Army.Missing` says who has to be trained to complete it: the screen shows the price of that list, and `TroopService:Train` takes it.
 - What a troop likes to attack, its splash damage and its army space are fields in `UnitConfig.luau`.
 - A spell is an entry in `UnitConfig` with a `Spell` field: trained, stored and deployed like a troop, but it can land anywhere and leaves no unit behind.

@@ -71,6 +71,7 @@ return {
 	Turn = "🔄",
 	Train = "🏹",
 	Heroes = "👑",
+	Troops = "🏹",
 	["Finish now"] = "⏱️",
 	Clear = "🧹",
 	Yes = "rbxassetid://78868244188472",

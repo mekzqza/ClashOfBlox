@@ -118,6 +118,7 @@ testkit.test(
 	function()
 		local GAMES, BARBARIAN, BOMBER, ARCHER, KNIGHT = 6, 2, 4, 5, 11
 		local space = BuildingConfig:GetBuildingData("HeroCamp", 5).ArmySpace
+			+ TownHallConfig.MaxCount("ArmyCamp", 5) * BuildingConfig:GetBuildingData("ArmyCamp", 5).ArmySpace
 		math.randomseed(5)
 		local total = 0
 		for _ = 1, GAMES do
@@ -148,7 +149,8 @@ testkit.test(
 			state.TroopsLeft = #deployments
 			total += Simulation.runMathc(state, deployments, Simulation.MATCH_TICKS).DestroyedPercent
 		end
-		testkit.ok(total / GAMES >= 45, `{total / GAMES}%`)
+		local destroyed = total / GAMES
+		testkit.ok(destroyed >= 45 and destroyed <= 90, `{destroyed}%: the defence needs a chance too`)
 	end
 )
 

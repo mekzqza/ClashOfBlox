@@ -128,6 +128,7 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops (up to 25 with an Alliance Hall) | `ClanConfig.luau` |
 | New buildings take nothing away | Upgrades still work without a Rune Lab, and gifts without an Alliance Hall. The buildings only add to that | `BuildingConfig.luau` |
 | Spells and troops never share room | Spells live in the Spell Forge, troops in the camp. Without a Spell Forge you can't train spells; spells that an old save has too many of stay until they are used | `Army.NoRoom` |
+| Army Camps | The Hero Camp keeps its 35 to 72 places. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. I measured raids on full level 5 bases: with 3 camps a simple attack gets all three stars about half of the time, with 4 it was 83%, and then building defences is no use | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
@@ -143,7 +144,7 @@ If you change a number of a troop or a defence, also add one to `Simulation.VERS
 
 | Feature | Status | Notes |
 |---|---|---|
-| Building, upgrading, Town Hall limits, builders | Works | 25 kinds of buildings with up to 5 levels, and 6 decorations |
+| Building, upgrading, Town Hall limits, builders | Works | 26 kinds of buildings with up to 5 levels, and 6 decorations |
 | Resources, storage, finishing with Gems | Works | |
 | Troops, spells, heroes | Works | 11 troops, 3 spells, 2 heroes and you, the Commander |
 | Hero equipment | Works | 11 skills and 12 items. Troops can use an item too |

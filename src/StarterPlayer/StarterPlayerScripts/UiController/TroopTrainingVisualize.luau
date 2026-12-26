@@ -396,7 +396,7 @@ function TroopTrainingVisualize:Start()
 	end)
 
 	-- ปุ่ม Raid และปุ่มบนแถบของตึก (BuildingPanelVisualize) → หน้าที่เปิด
-	local tabs: { [any]: string } = { Heroes = TAB.ARMY, Train = TAB.TRAIN }
+	local tabs: { [any]: string } = { Heroes = TAB.ARMY, Troops = TAB.ARMY, Train = TAB.TRAIN }
 	EventBus:On(Events.LOCAL_TOGGLE_UI, function(target)
 		if target == "Raid" or tabs[target] then
 			prepare()

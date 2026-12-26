@@ -446,9 +446,23 @@ local Buildings: BuildingData = {
             MaxHp = 400,
 
             ArmySpace = 35,
-            Description = "Where your army lives. Each level has room for more troops.",
+            Description = "Home of your heroes and your first troops. Each level has room for more.",
         }
 
+	},
+	["ArmyCamp"] = {
+		Category = "Army",
+		Width = 4,
+		Length = 4,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 200,
+			UpgradeTime = 15,
+			MaxHp = 250,
+
+			ArmySpace = 5,
+			Description = "Your troops wait around its fire. Every camp has room for more of them.",
+		},
 	},
 	["ArtificerHut"] = {
 		Category = "Army",

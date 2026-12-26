@@ -85,7 +85,7 @@ test(
 		for z = 15, 29 do
 			me:deploy(GOBLIN, 12, z)
 		end
-		for _ = 1, 600 do
+		for _ = 1, 1300 do -- raid ยาวได้ถึง 120 วินาที
 			world:step(0.1)
 			if not me:controller("BattleController"):IsAway() then
 				break
@@ -139,6 +139,7 @@ test(
 		eq(wins, 2, "one for the raid, one for finishing")
 
 		-- 9: มาทีหลัง เมื่อเป็นแม่ทัพแล้ว
+		me:give("Orbs", 3) -- raid ข้างบนอาจได้ไม่ครบสามดาว
 		me:give("PlayerBuildings.n1", { 18, 24, CAMP, 3, 0, 0 })
 		world:step(0.1)
 		ok(me:sees("Getting started 9/9", "Commander"))

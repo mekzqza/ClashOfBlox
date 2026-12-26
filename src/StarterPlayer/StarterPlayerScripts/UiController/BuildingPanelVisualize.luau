@@ -14,7 +14,12 @@ local FIELD = BaseStats.FIELD
 local WIDTH = 510 -- พอดีระหว่างปุ่ม Army กับปุ่ม Shop
 local MOST_AT_ONCE = 125 -- อัปเกรดกำแพงครั้งเดียวได้เท่านี้: Others ของ C2S_BUILDING_ACTION บวกหลังที่แตะ
 -- ตึกของกองทัพมีปุ่มเปิดหน้าต่างกองทัพ (TroopTrainingVisualize)
-local ARMY_BUTTONS: { [string]: string } = { SummonAltar = "Train", SpellForge = "Train", HeroCamp = "Heroes" }
+local ARMY_BUTTONS: { [string]: string } = {
+	SummonAltar = "Train",
+	SpellForge = "Train",
+	HeroCamp = "Heroes",
+	ArmyCamp = "Troops",
+}
 
 local BuildingPanelVisualize = {}
 BuildingPanelVisualize.__index = BuildingPanelVisualize

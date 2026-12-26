@@ -428,6 +428,41 @@ test("spells live in the Spell Forge and never take space from the troops", func
 	inSync(me)
 end)
 
+test("an Army Camp: room for more troops from the moment it is built, and more with every level", function()
+	local me, world = player({ Aethers = 6000, Crystals = 6000, Troops = World.army(35) })
+	me:press("Army", "Menu")
+	me:press("Train", "Your Army")
+	ok(me:sees("Army space: 35/35"))
+	me:press("Close", "Your Army")
+
+	me:place("ArmyCamp", 40, 40)
+	world:step(1)
+	ok(me:sees("Army 35/35"), "not while it is still being built")
+	world:step(20)
+	ok(me:sees("Army 35/40"))
+	local id
+	for buildingId, record in me:data().PlayerBuildings do
+		if record[3] == 46 then
+			id = buildingId
+		end
+	end
+	me:clickBuilding(id)
+	ok(me:sees("Army Camp"))
+	me:press("Troops")
+	eq(me:window().Name, "Your Army")
+	ok(me:sees("Troops 35/40 Space NotFull"), table.concat(me:texts(), " | "))
+	train(me, "Goblin", 6)
+	eq(#me:data().Troops, 40, "the sixth one has no room")
+	ok(me:sees("Your army is full"))
+
+	me:place("ArmyCamp", 2, 40)
+	world:step(20)
+	ok(me:sees("Army 40/40"), "a second camp needs a higher Nexus")
+	me:give(`PlayerBuildings.{id}`, { 40, 40, 46, 3, 0, 1 })
+	ok(me:sees("Army 40/42"))
+	inSync(me)
+end)
+
 test("Rune Lab: upgrading a troop takes less time", function()
 	local me, world = player({
 		Aethers = 2000,

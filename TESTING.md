@@ -94,6 +94,7 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 - [ ] **4.6 Saved armies.** Train 5 Goblins, open Army > Saved and press "Save my army" next to Army 1. Use some Goblins in a raid, then press "Train army". → Only the missing Goblins are trained, and the price on the button is for those. "Save my army" asks before it replaces an army.
 - [ ] **4.7 Take back.** Tap the red "–" on a card with troops that are still being trained. → One less, and you get its price back. Hold it. → They all go, but the finished ones stay: those need a tap each, and give nothing back.
 - [ ] **4.8 Signs on the buildings.** Build a Summon Altar. → A small bow is above it as long as your army has room. Tap it. → The Train page opens. Train 3 Goblins and close the window. → The sign shows a Goblin, "x3" and the time left. It is gone when the army is full. The Spell Forge has the same sign for spells.
+- [ ] **4.9 Army Camp.** Buy one in the shop under Army and wait until it is built. → The menu button "Army" counts 5 more places. Tap the camp, then "Troops". → Your army page opens. A second camp needs a level 3 Nexus.
 
 #### 5. Raiding (2 players)
 
