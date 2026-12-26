@@ -877,10 +877,23 @@ test(
 		hero = heroes[KNIGHT]
 		ok(grid:CanPlaceAt(hero.Cell.GridX, hero.Cell.GridZ, 1, 1), "steps aside for a new building")
 
+		local function nameplate(model: any): string
+			return me:read(model:FindFirstChild("Nameplate"))
+		end
+		eq(nameplate(hero.Model), "Level 2 Knight")
+		me:give("TroopLevels", { Knight = { Level = 3, DoneAt = world:time() + 5 } })
+		eq(nameplate(heroes[KNIGHT].Model), "Level 2 Knight", "still busy with the upgrade")
+		world:step(6)
+		eq(nameplate(heroes[KNIGHT].Model), "Level 3 Knight", "nobody has to tell it that the time is up")
+
+		local model = heroes[KNIGHT].Model
+		eq(model.Nameplate.Enabled, true)
 		me:search()
 		eq(next(heroes), nil)
+		eq(model.Nameplate.Enabled, false, "waits in the pool, where nobody may see its name")
 		me:giveUp()
 		ok(heroes[KNIGHT].Model:IsDescendantOf(me.map))
+		eq(heroes[KNIGHT].Model.Nameplate.Enabled, true)
 		world:check()
 	end
 )

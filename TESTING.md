@@ -90,7 +90,7 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 - [x] **4.2 Army full.** Train 35 Goblins. → The cards turn grey, and a tap says "Your army is full".
 - [ ] **4.3 Locked.** Look at the Bomber. → The card is grey and says "Altar 2". A tap says "You need a level 2 Summon Altar first".
 - [ ] **4.4 Troop levels.** With a level 2 Nexus, build a Summon Altar, upgrade it to level 2, then upgrade the Goblin in Army > Upgrade. Try the Barbarian too. → The Goblin gets a timer. For the Barbarian: "Another troop is being upgraded".
-- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → In Army > My army his card says "Ready" first, and counts down about 5 minutes afterwards. Tap the card then: "Ready now" ends the rest for Gems.
+- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → His name and a star with his level are above his head, at home and in the raid. In Army > My army his card says "Ready" first, and counts down about 5 minutes afterwards. Tap the card then: "Ready now" ends the rest for Gems.
 - [ ] **4.6 Saved armies.** Train 5 Goblins, open Army > Saved and press "Save my army" next to Army 1. Use some Goblins in a raid, then press "Train army". → Only the missing Goblins are trained, and the price on the button is for those. "Save my army" asks before it replaces an army.
 - [ ] **4.7 Take back.** Tap the red "–" on a card with troops that are still being trained. → One less, and you get its price back. Hold it. → They all go, but the finished ones stay: those need a tap each, and give nothing back.
 
