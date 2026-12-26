@@ -271,4 +271,17 @@ test("a row of walls refreshes the heroes once", function()
 	ok(calls >= 1 and calls <= 3, `{calls} refreshes`)
 end)
 
+test("on a phone, Roblox's own buttons do not cover the money in a window", function()
+	local view = World.VIEW
+	World.VIEW = roblox.Vector2.new(800, 360) -- its buttons end at 164, see GetInsetArea in world.luau
+	local me = World.solo()
+	me:press("Army", "Menu")
+	local money = me:window():FindFirstChild("Window", true):FindFirstChild("Line")
+	ok(me:read(money):find("Crystals", 1, true), "the left one of the two")
+	local left = 400 + (money.Position.X.Offset - 952 / 2) * 0.75
+	ok(left >= 164 and left < 200, left)
+	World.VIEW = view
+	me.world:check()
+end)
+
 process.exit(testkit.run())

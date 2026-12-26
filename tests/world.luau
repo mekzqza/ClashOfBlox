@@ -39,6 +39,7 @@ end)
 
 local World = {}
 World.__index = World
+World.VIEW = roblox.Vector2.new(1280, 720) -- ขนาดจอของทุกคน
 local Server = {}
 Server.__index = Server
 local Client = {}
@@ -1089,7 +1090,7 @@ function Client:_boot(options)
 		-- กล้องมองดิ่งลงมาตรงกลางจอ: จุดบนจอ (x, y) = จุดบนพื้น (x, z) เลื่อนตามจุดที่กล้องมอง
 		-- InputObject.Position นับจากใต้แถบบนของ Roblox (58 จุด) คู่กับ ScreenPointToRay เท่านั้น
 		CurrentCamera = {
-			ViewportSize = roblox.Vector2.new(1280, 720),
+			ViewportSize = World.VIEW,
 			ScreenPointToRay = function(_, x, y)
 				local moved = self:_cameraMoved()
 				return { Origin = Vector3.new(x + moved.X, 100, y + moved.Z), Direction = Vector3.new(0, -1, 0) }
@@ -1107,6 +1108,15 @@ function Client:_boot(options)
 	})
 	self.input = { InputBegan = newSignal(task), InputChanged = newSignal(task), InputEnded = newSignal(task) }
 	side.service("UserInputService", self.input)
+	side.service("GuiService", {
+		-- นับจากใต้แถบบนของ Roblox (58 จุด) ซึ่งมีปุ่มของมันอยู่ทางซ้าย
+		GetInsetArea = function(_, insets)
+			if insets == roblox.Enum.ScreenInsets.TopbarSafeInsets then
+				return roblox.Rect.new(164, -58, World.VIEW.X, 0)
+			end
+			return roblox.Rect.new(0, -58, World.VIEW.X, World.VIEW.Y - 58)
+		end,
+	})
 	side.service("TweenService", {
 		Create = function(_, instance, info, goals)
 			local tween = { Completed = newSignal(task) }
@@ -1379,6 +1389,23 @@ function Client:_click(button)
 	end
 	button.Activated:Fire()
 	button.MouseButton1Click:Fire()
+end
+
+-- กดปุ่มค้างไว้ seconds แล้วปล่อย; isDragged = นิ้วลากรายการให้เลื่อนไปด้วย
+function Client:holdButton(button, seconds: number, isDragged: boolean?)
+	currentTask = self.side.task
+	button.AbsolutePosition = roblox.Vector2.zero
+	button.GuiState = roblox.Enum.GuiState.Press
+	signalOf(button, "changed_GuiState"):Fire()
+	if isDragged then
+		button.AbsolutePosition = roblox.Vector2.new(0, 20)
+	end
+	self.world:step(seconds)
+	button.GuiState = roblox.Enum.GuiState.Idle
+	signalOf(button, "changed_GuiState"):Fire()
+	if not isDragged then
+		self:_click(button)
+	end
 end
 
 -- กดในแถวหรือการ์ดที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว หรือตัวการ์ดเอง

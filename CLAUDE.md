@@ -144,7 +144,7 @@ Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour
 
 - The types at the top of `Ui.luau` say what a row, a button and a card can show. Colours, fonts and sizes are there too: change them there, not in a window. Words are dark on paper (`Text`, `Soft`), light on wood (`Row`), and white with a dark outline on buttons. `Gold` is for the one main button of a screen.
 - An icon is a name from `Icons.luau`, like `Crystals` or `Time`. Behind the name is an image id or an emoji.
-- `Ui.buy` makes a button with a price, and shows it in red when there is too little. `WhyNot` turns any button grey and is the answer to a tap on it. `Sure` asks first, for things that cannot be undone.
+- `Ui.buy` makes a button with a price, and shows it in red when there is too little. `WhyNot` turns any button grey and is the answer to a tap on it. `Sure` asks first, for things that cannot be undone. `Repeats` does it again and again while the button or card is held.
 - Things that can be tapped have a dark outline and a thick bottom edge. Things that cannot be tapped have neither.
 - Sizes are written for a screen of 1000 x 480 and scale with the real one. A window is 660 x 440; the last argument of `Ui.window` makes it wider. Give an icon a fixed size: Roblox measures emoji wrong.
 - A row can hold `Cards` (normal, `Small` or `Tall`; only a tall one has `Slots`), and `Well` puts them in a dark frame. `Columns` puts lists next to each other, and each one scrolls by itself.

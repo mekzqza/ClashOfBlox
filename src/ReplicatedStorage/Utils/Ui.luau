@@ -37,6 +37,7 @@ export type Button = {
 	Color: Color3?, -- ไม่ใส่ = เขียว
 	WhyNot: string?, -- ยังกดไม่ได้: ปุ่มเป็นสีเทา กดแล้วบอกเหตุผลนี้
 	Sure: string?, -- ทำแล้วย้อนไม่ได้: ถามคำถามนี้ก่อน กดซ้ำถึงจะทำ
+	Repeats: boolean?, -- กดค้าง = ทำซ้ำไปเรื่อยๆ
 	OnClick: () -> (),
 }
 -- โมเดลใน Folder (ดู Ui.picture) หรือไอคอน; IsBody = รูปคนเต็มตัว ในกรอบสูงตัดข้างออกได้
@@ -56,11 +57,13 @@ export type Card = {
 	Icon: string?, -- มุมขวาบน เช่น ไอเทมที่ใส่อยู่
 	Info: string?, -- ปุ่ม i บอกข้อความนี้
 	Amounts: { Amount }?, -- แถบล่าง เช่น ราคา
-	Button: Button?, -- ปุ่มเล็กข้างแถบล่าง
+	Bar: Bar?, -- ขอบล่างของรูป เช่น ฝึกไปถึงไหนแล้ว
+	Button: Button?, -- ปุ่มเล็กบนรูปทางขวา
 	Slots: { Slot }?,
 	IsOff: boolean?, -- ยังใช้ไม่ได้: สีเทา
 	IsPicked: boolean?, -- ขอบทอง: ใบที่กำลังดูอยู่
 	WhyNot: string?, -- กดการ์ดแล้วบอกเหตุผลนี้ ไม่เรียก OnClick
+	Repeats: boolean?, -- กดค้าง = ทำซ้ำไปเรื่อยๆ
 	OnClick: () -> (),
 }
 export type Tab = { Text: string, IsOpen: boolean, Badge: number?, OnClick: () -> () }
@@ -139,6 +142,8 @@ local CARD_SIZES: { [string]: Vector2 } = {
 	Tall = Vector2.new(128, 272), -- กับปุ่มหนึ่งแถวข้างใต้ = เต็มหน้าต่างพอดี
 	Taller = Vector2.new(128, 298), -- กับหัวข้อเตี้ยข้างบน = เต็มหน้าต่างพอดี
 }
+local CARD_BAR = 18 -- ความสูงของแถบบนรูปในการ์ด
+local CARD_BUTTON = Vector2.new(34, 30)
 local SLOT = 44
 local SLOT_COLOR = COLORS.Crystals:Lerp(COLORS.White, 0.55)
 local PICTURE_SIZE, SMALL_PICTURE = 60, 40
@@ -149,6 +154,7 @@ local LIP = 4 -- ขอบล่างของปุ่ม และระย�
 local ICON_RATIO = 1.35 -- ไอคอนสูงกว่าตัวหนังสือข้างๆ เท่านี้
 local WRAP_SPARE = 0.97 -- วัดข้อความให้แคบกว่าที่จริงนิดหนึ่ง: ย่อขยายแล้วตัวอักษรกว้างไม่เท่าเดิมเป๊ะ
 local SURE_SECONDS = 3
+local HOLD_SECONDS, REPEAT_SECONDS = 0.4, 0.1 -- กดค้างนานเท่านี้ถึงเริ่มทำซ้ำ แล้วทำทุกๆ เท่านี้
 local POP = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 local function shade(at: number, light: number): ColorSequenceKeypoint
@@ -628,6 +634,39 @@ function Ui.button(parent: Instance, color: Color3, radius: number, properties: 
 	return button, face
 end
 
+-- แตะ = tap หนึ่งครั้ง; ข้อมูลที่วาดอยู่มี Repeats = กดค้างแล้วทำซ้ำจนปล่อย หรือจนกดไม่ได้แล้ว (WhyNot)
+local function onTap(button: GuiButton, view: { Data: any }, tap: () -> ())
+	local press, isRepeated = 0, false
+	button:GetPropertyChangedSignal("GuiState"):Connect(function()
+		if button.GuiState ~= Enum.GuiState.Press then
+			return
+		end
+		press += 1
+		isRepeated = false
+		local mine, place = press, button.AbsolutePosition
+		task.wait(HOLD_SECONDS)
+		while
+			mine == press
+			and button.GuiState == Enum.GuiState.Press
+			and button.AbsolutePosition == place -- ปุ่มขยับ = กำลังลากเลื่อนรายการ ไม่ได้กดค้าง
+			and button.Visible
+			and view.Data.Repeats
+			and not view.Data.WhyNot
+		do
+			isRepeated = true
+			Sounds.play("Click")
+			tap()
+			task.wait(REPEAT_SECONDS)
+		end
+	end)
+	button.Activated:Connect(function()
+		if not isRepeated then -- ปล่อยนิ้วหลังกดค้าง ไม่นับเป็นอีกครั้ง
+			tap()
+		end
+		isRepeated = false
+	end)
+end
+
 -- ปุ่มที่วาดจากข้อมูล (Button)
 export type ButtonView = {
 	Button: TextButton,
@@ -688,7 +727,7 @@ function Ui.createButton(parent: Instance, properties: { [string]: any }?): Butt
 		Data = { OnClick = function() end },
 		AskedUntil = 0,
 	}
-	button.Activated:Connect(function()
+	onTap(button, view, function()
 		local data = view.Data
 		if data.WhyNot then
 			Ui.toast(data.WhyNot)
@@ -735,6 +774,7 @@ type CardView = {
 	SetLevel: (level: number?) -> (),
 	Star: TextLabel,
 	Badge: TextLabel,
+	Meter: Meter?,
 	Corner: TextLabel,
 	Info: TextButton,
 	Title: TextLabel,
@@ -822,7 +862,7 @@ local function createCard(parent: Instance): CardView
 		Slots = {},
 		Data = nil :: any,
 	}
-	button.Activated:Connect(function()
+	onTap(button, view, function()
 		if view.Data.WhyNot then
 			Ui.toast(view.Data.WhyNot)
 		else
@@ -887,10 +927,27 @@ local function drawCard(view: CardView, card: Card)
 	view.Photo.View.ImageColor3 = if card.IsOff then COLORS.Off else COLORS.White
 	view.Count.Text = card.Count or ""
 	view.SetLevel(card.Level)
+	local bar, meter = card.Bar, view.Meter
+	if bar and not meter then
+		local created = Ui.meter(view.Photo.Frame, {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, CARD_BAR),
+			ZIndex = 2,
+		})
+		created.Label.TextSize = 13
+		meter, view.Meter = created, created
+	end
+	if meter then
+		meter.Frame.Visible = bar ~= nil
+	end
+	if bar and meter then
+		Ui.setMeter(meter, bar.Part, bar.Text, bar.Color)
+	end
 	-- มุมบนว่างก็อยู่มุมบน: มุมล่างมีชื่อ (Tall) หรือ Badge (Small)
 	local isStarUp = isTall or (isSmall and not card.Count)
 	view.Star.AnchorPoint = Vector2.new(0, if isStarUp then 0 else 1)
-	view.Star.Position = if isStarUp then UDim2.fromOffset(2, 2) else UDim2.new(0, 1, 1, 0)
+	view.Star.Position = if isStarUp then UDim2.fromOffset(2, 2) else UDim2.new(0, 1, 1, if bar then -CARD_BAR else 0)
 	view.Badge.Visible = card.Badge ~= nil
 	view.Badge.Text = card.Badge or ""
 	view.Badge.Size = UDim2.fromOffset(Ui.measure(view.Badge.Text, 14).X + 12, 20)
@@ -900,7 +957,6 @@ local function drawCard(view: CardView, card: Card)
 	view.Title.Text = card.Title
 	view.Title.TextSize = Ui.fittingSize(card.Title, 15, size.X - 12)
 
-	local width = size.X - 12
 	local extra, button = view.Extra, card.Button
 	if button and not extra then
 		extra = Ui.createButton(view.Face)
@@ -910,15 +966,18 @@ local function drawCard(view: CardView, card: Card)
 		extra.Button.Visible = button ~= nil
 	end
 	if extra and button then
-		local buttonSize = Vector2.new(Ui.measure(button.Text or "", 14).X + 16, 28)
-		Ui.drawButton(extra, button, buttonSize, 14)
-		extra.Button.Position = UDim2.fromOffset(6 + width - buttonSize.X, stripTop)
-		width -= buttonSize.X + 4
+		Ui.drawButton(extra, button, CARD_BUTTON, 24)
+		-- อยู่เหนือแถบเสมอแม้ไม่มีแถบ: แถบหายไปแล้วปุ่มต้องไม่หนีนิ้ว
+		extra.Button.Position = UDim2.fromOffset(size.X - 8 - CARD_BUTTON.X, 4 + photoSize.Y - CARD_BAR - CARD_BUTTON.Y)
 	end
+	local amounts: { Amount }, width = card.Amounts or {}, size.X - 12
 	view.Strip.Visible = card.Amounts ~= nil
 	view.Strip.BackgroundColor3 = color:Lerp(COLORS.Ink, 0.6)
 	view.Strip.Size = UDim2.fromOffset(width, 28)
-	Ui.drawLine(view.Line, card.Amounts or {}, 15, COLORS.White)
+	local wanted = Ui.drawLine(view.Line, amounts, 15, COLORS.White).X
+	if wanted > width - 8 then
+		Ui.drawLine(view.Line, amounts, math.floor(15 * (width - 8) / wanted), COLORS.White)
+	end
 	view.Line.Frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	view.Line.Frame.Position = UDim2.fromScale(0.5, 0.5)
 end
@@ -1438,7 +1497,6 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 	Ui.outline(frame, 3)
 	-- เงินที่มี: ทุกหน้าต่างบังแถบเงินบนจอ
 	local money, gems = Ui.line(frame, 1.5), Ui.line(frame, 1.5)
-	money.Frame.Position = UDim2.fromOffset(16, 9)
 	gems.Frame.AnchorPoint = Vector2.new(1, 0)
 	gems.Frame.Position = UDim2.new(1, -46, 0, 9)
 	local setTitle = createPlaque(frame)
@@ -1502,7 +1560,17 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 		local total = header + top + height + FRAME
 		frame.Size = UDim2.fromOffset(windowSize.X, total)
 		-- มีแท็บ = ขอบบนอยู่ที่เดิม เปลี่ยนหน้าแล้วแท็บไม่หนีนิ้ว
-		frame.Position = UDim2.new(0.5, 0, 0.5, 9 + (if #tabs > 0 then (total - windowSize.Y) / 2 else 0))
+		local lower = 9 + (if #tabs > 0 then (total - windowSize.Y) / 2 else 0)
+		frame.Position = UDim2.new(0.5, 0, 0.5, lower)
+
+		-- ปุ่มของ Roblox อยู่มุมซ้ายบนของจอ: หน้าต่างสูงถึงตรงนั้น เงินก็หลบไปทางขวาของมัน
+		local scale = screenScale(windowSize + WINDOW_MARGIN)
+		local screen = GuiService:GetInsetArea(Enum.ScreenInsets.DeviceSafeInsets)
+		local free = GuiService:GetInsetArea(Enum.ScreenInsets.TopbarSafeInsets)
+		local middle = (screen.Min + screen.Max) / 2
+		local isUnder = middle.Y + (lower - total / 2 + 9) * scale < free.Max.Y
+		local hidden = if isUnder then (free.Min.X - middle.X) / scale + windowSize.X / 2 + 6 else 0
+		money.Frame.Position = UDim2.fromOffset(math.max(16, hidden), 9)
 	end
 	function window.IsOpen(): boolean
 		return openWindow == window

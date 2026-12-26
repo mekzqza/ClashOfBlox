@@ -15,7 +15,6 @@ local Ui = require(ReplicatedStorage.Utils.Ui)
 local UnitPage = require(ReplicatedStorage.Utils.UnitPage)
 
 local TAB = { ARMY = "My army", TRAIN = "Train", SAVED = "Saved", UPGRADE = "Upgrade" }
-local MANY = 5 -- ปุ่มฝึกทีละหลายตัว
 local GAP = 10
 local HEROES_WIDTH = 404 -- การ์ดใหญ่สามใบ
 local TROOPS_WIDTH = Ui.rowWidth(UnitPage.WIDTH) - HEROES_WIDTH - GAP
@@ -89,12 +88,11 @@ function TroopTrainingVisualize:_spaceRow(): Ui.Row
 	}
 end
 
--- แตะการ์ด = ฝึกหนึ่งตัว
-function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, training: number): Ui.Card
-	local level, space = UnitPage.LevelOf(self:_save(), unitEnum), UnitConfig.SpaceOf(unitEnum)
-	local cost = (UnitConfig:GetUnitLevelDataByEnum(unitEnum, level) :: any).TrainCost
+-- แตะการ์ด = ฝึกหนึ่งตัว กดค้าง = ฝึกไปเรื่อยๆ; doneAt = เวลาที่ตัวถัดไปของชนิดนี้ฝึกเสร็จ
+function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, training: number, doneAt: number): Ui.Card
+	local level = UnitPage.LevelOf(self:_save(), unitEnum)
+	local data = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level) :: any
 	local noRoom = Army.NoRoom(self:_troops(), self:_buildings(), unitEnum)
-	local train = UnitPage.Ask(unitEnum, "Train")
 	local card: Ui.Card = {
 		Name = GameEnum:GetUnitTypeById(unitEnum),
 		Title = nameOf(unitEnum),
@@ -102,10 +100,27 @@ function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, trai
 		Color = Ui.unitColor(unitEnum),
 		Level = level,
 		Count = if ready > 0 then `x{ready}` else nil,
-		Badge = if training > 0 then `+{training}` else nil,
-		Info = describe(unitEnum) .. (if space > 1 then ` Takes {space} spaces.` else ""),
-		OnClick = train,
+		Info = describe(unitEnum),
+		Repeats = true,
+		OnClick = UnitPage.Ask(unitEnum, "Train"),
 	}
+	if training > 0 then
+		local left = doneAt - workspace:GetServerTimeNow()
+		card.Bar = {
+			Part = 1 - left / data.TrainTime, -- ยังไม่ถึงคิว = ว่างอยู่
+			Text = `+{training}   {Ui.time(left)}`,
+			Color = Ui.COLORS.Green,
+		}
+	end
+	if ready + training > 0 then
+		-- ที่กำลังฝึกออกก่อน ได้เงินคืน; ที่ฝึกเสร็จแล้วไม่ได้คืน จึงต้องแตะทีละตัว
+		card.Button = {
+			Text = "–",
+			Color = Ui.COLORS.Red,
+			Repeats = training > 0,
+			OnClick = UnitPage.Ask(unitEnum, if training > 0 then "Cancel" else "Dismiss"),
+		}
+	end
 	local missing = UnitPage.Missing(self:_save(), unitEnum, level)
 	if missing then
 		local _, needed = Army.Needs(unitEnum, level)
@@ -115,29 +130,32 @@ function TroopTrainingVisualize:_trainCard(unitEnum: number, ready: number, trai
 		return card
 	end
 
-	local one = Ui.buy(nil, Army.RESOURCE, cost, train)
-	local many = Ui.buy(`x{MANY}`, Army.RESOURCE, cost * MANY, function()
-		for _ = 1, MANY do
-			train()
-		end
-	end)
-	many.Amounts = nil
-	many.WhyNot = noRoom or many.WhyNot
-	card.Amounts = one.Amounts
-	card.WhyNot = noRoom or one.WhyNot
+	local price = Ui.buy(nil, Army.RESOURCE, data.TrainCost, card.OnClick)
+	local amounts = price.Amounts :: { Ui.Amount }
+	table.insert(amounts, {
+		Icon = if UnitConfig.SpellOf(unitEnum) then "Spells" else "Space",
+		Text = tostring(UnitConfig.SpaceOf(unitEnum)),
+	})
+	card.Amounts = amounts
+	card.WhyNot = noRoom or price.WhyNot
 	card.IsOff = noRoom ~= nil
-	card.Button = many
 	return card
 end
 
 function TroopTrainingVisualize:_trainRows(): { Ui.Row }
 	local now = workspace:GetServerTimeNow()
-	local ready, all = Army.CountReady(self:_troops(), now), Army.CountReady(self:_troops(), math.huge)
+	local counts = Army.Count(self:_troops(), now)
+	local doneAt: { [number]: number } = {}
+	for _, troop: Army.Troop in self:_troops() do -- เรียงตามคิวอยู่แล้ว
+		if troop.DoneAt > now and not doneAt[troop.UnitEnum] then
+			doneAt[troop.UnitEnum] = troop.DoneAt
+		end
+	end
 	local troops: { Ui.Card }, spells: { Ui.Card } = {}, {}
 	for _, unitEnum in UnitConfig.ALL do
 		if not UnitConfig.IsHero(unitEnum) then -- ฮีโร่มีอยู่แล้วตัวเดียว
-			local count = ready[unitEnum] or 0
-			local card = self:_trainCard(unitEnum, count, (all[unitEnum] or 0) - count)
+			local ready, training = counts.Ready[unitEnum] or 0, counts.Training[unitEnum] or 0
+			local card = self:_trainCard(unitEnum, ready, training, doneAt[unitEnum] or 0)
 			table.insert(if UnitConfig.SpellOf(unitEnum) then spells else troops, card)
 		end
 	end
