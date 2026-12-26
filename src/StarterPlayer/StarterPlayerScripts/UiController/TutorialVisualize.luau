@@ -301,6 +301,9 @@ function TutorialVisualize:Start()
 	panel.Position = UDim2.new(1, -14, 0, 24)
 
 	EventBus:On(Events.LOCAL_TEST_BUILDING, Ui.refreshSoon) -- ชี้ปุ่มยืนยันทันทีที่เริ่มเลือกที่วาง
+	EventBus:On(Events.S2C_PLAYER_DATA_FIRST_LOAD, function()
+		self._isHidden = false -- เล่นอยู่แล้วเริ่มใหม่ตั้งแต่ต้น (คำสั่ง restart)
+	end)
 end
 
 return TutorialVisualize.new()

@@ -343,7 +343,8 @@ function ClanService:Forget(clanId: string, userId: string, name: string)
 	assert(not problem, problem)
 end
 
-function Actions.Leave(self, player)
+-- yield; คืนข้อความ = ยังไม่ได้ออก เพราะอะไร
+function ClanService:Leave(player: Player): string?
 	local clanId = self:IdOf(player)
 	if clanId == "" then
 		return nil
@@ -355,6 +356,9 @@ function Actions.Leave(self, player)
 	self._PlayerDataService:Set(player, "ClanId", "")
 	self:_send(player)
 	return nil
+end
+function Actions.Leave(self, player)
+	return self:Leave(player)
 end
 
 -- เปลี่ยนสมาชิกอีกคน; ตำแหน่งดูจาก DataStore ไม่ใช่จากที่จำไว้

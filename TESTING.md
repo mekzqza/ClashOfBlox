@@ -35,7 +35,7 @@ Press F2 and type a command. Only admins can do this, and the list is in `src/Se
 | No shield, so others can raid you | `setdata me ShieldUntil -100000` |
 | To raid real players at once, and be raided | `setdata me Raids 3` |
 | To see your whole save | `getdata me all` |
-| To be a new player again | `resetdata me RESET_ALL_FIELD` |
+| To be a new player again, also without a clan and trophies | `restart me` |
 | To watch two troops walk, during a raid | `path` |
 
 `setdata` adds to what you have, and a minus takes away.
