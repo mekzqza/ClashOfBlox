@@ -20,6 +20,10 @@ RaidConfig.LEAGUES = {
 -- UserId ของฐานที่คอมพิวเตอร์สร้าง: มีของให้ปล้น แต่ไม่มีถ้วยเดิมพัน อันดับจะได้มาจากการตีคนจริงเท่านั้น
 RaidConfig.COMPUTER = 0
 
+-- มือใหม่ = ยังตีไม่ครบเท่านี้ครั้ง: เจอแต่ฐานของคอมพิวเตอร์ และไม่มีใครตีเขาได้
+-- นับครั้ง ไม่นับเวลา: โล่ตามเวลาหายไปตั้งแต่ raid แรก หรือถ้าไม่หาย เพื่อนที่เริ่มพร้อมกันก็ตีกันไม่ได้ทั้งวัน
+RaidConfig.BEGINNER_RAIDS = 3
+
 RaidConfig.STORAGE_SHARE = 0.2 -- ส่วนของในคลังที่เสี่ยงโดนปล้น แบ่งไปตามตึกที่เก็บ ตามความจุ
 RaidConfig.MINE_SHARE = 0.5 -- ส่วนของที่ยังไม่ได้เก็บจากเหมือง
 RaidConfig.SHIELD_SECONDS = { 4 * 3600, 8 * 3600, 12 * 3600 } -- โล่ที่ได้หลังโดนตี 1, 2, 3 ดาว
@@ -39,7 +43,13 @@ export type Target = {
 	Loot: { [string]: Bag }, -- key = id ตึก: พังหลังไหนได้ของในหลังนั้น
 	RevengeId: string?, -- แก้แค้นรายการไหนใน RaidLog
 	War: WarRef?, -- ตีในสงครามคลัน: ไม่มีของหรือถ้วยเดิมพัน ได้ดาวให้คลันแทน
+	Item: string?, -- ไอเทมที่จะเจอถ้าได้ดาว ดู ItemConfig.Find
 }
+
+-- raids = Raids ในเซฟ (เซฟเก่าอาจไม่มี)
+function RaidConfig.IsBeginner(raids: number?): boolean
+	return (raids or 0) < RaidConfig.BEGINNER_RAIDS
+end
 
 -- league ของถ้วยเท่านี้ และ league ถัดไป (nil = สูงสุดแล้ว)
 function RaidConfig.League(trophies: number): (League, League?)
@@ -66,7 +76,7 @@ function RaidConfig.LootIn(buildings: BaseStats.Buildings, owner: any, now: numb
 			end
 		end
 		local mine = BaseStats.Mine(record, now)
-		if mine then
+		if mine and bag[mine.Resource] then
 			bag[mine.Resource] += mine.Amount * RaidConfig.MINE_SHARE // 1
 		end
 		if bag.Crystals + bag.Aethers > 0 then
@@ -114,8 +124,8 @@ function RaidConfig.NewTarget(
 	}
 end
 
--- สิ่งที่คนตีได้; Trophies ติดลบ = แพ้
-export type Reward = { Stolen: Bag, Total: Bag, Trophies: number }
+-- สิ่งที่คนตีได้; Trophies ติดลบ = แพ้; Orbs ไว้สุ่มสกิล
+export type Reward = { Stolen: Bag, Total: Bag, Trophies: number, Orbs: number, Item: string? }
 function RaidConfig.Reward(target: Target, result: Simulation.Result): Reward
 	local stolen = RaidConfig.Sum(target.Loot, result.Destroyed)
 	local bonus = target.StarBonus * result.Stars
@@ -123,6 +133,8 @@ function RaidConfig.Reward(target: Target, result: Simulation.Result): Reward
 		Stolen = stolen,
 		Total = { Crystals = stolen.Crystals + bonus, Aethers = stolen.Aethers + bonus },
 		Trophies = if result.Stars > 0 then target.Win * result.Stars // 3 else -target.Lose,
+		Orbs = if target.War then 0 else result.Stars,
+		Item = if result.Stars > 0 then target.Item else nil,
 	}
 end
 

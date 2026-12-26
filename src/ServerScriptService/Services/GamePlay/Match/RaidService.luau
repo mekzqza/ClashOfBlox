@@ -9,8 +9,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Promise = require(ReplicatedStorage.Packages.Promise)
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
-local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
+local Kit = require(ReplicatedStorage.Shared.Kit)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local guard = IdempotentGuard.new("RaidService")
@@ -41,7 +43,7 @@ function RaidService.new()
 	self._lastOpponent = {} :: { [Player]: number } -- UserId
 	self._shieldUntil = {} :: { [number]: number } -- UserId ที่รู้ว่ามีโล่ จะได้ไม่อ่านเซฟซ้ำ
 	-- ตั้งแต่เริ่มหาจนฐานไปถึงจอผู้เล่น: คำขอที่กดซ้ำระหว่างนั้นต้องไม่ได้อีกฐานมาทับการรบที่เริ่มไปแล้ว
-	self._searching = {} :: { [Player]: true }
+	self._searching = {} :: { [Player]: string } -- "Busy" = กำลังหา, "Sent" = ส่งไปแล้ว รอหน้าจอตอบ
 	self._nextSearchAt = {} :: { [Player]: number }
 	return self
 end
@@ -57,7 +59,8 @@ function RaidService:_candidates(player: Player): { number }
 	-- ผู้เล่นยังน้อย DataStore ล่ม หรือเทสใน Studio
 	if #ids < CONFIG.ENOUGH_PLAYERS then
 		for _, other in Players:GetPlayers() do
-			if other ~= player and not table.find(ids, other.UserId) then
+			local isBeginner = RaidConfig.IsBeginner(self._PlayerDataService:Get(other, "Raids"))
+			if other ~= player and not isBeginner and not table.find(ids, other.UserId) then
 				table.insert(ids, other.UserId)
 			end
 		end
@@ -73,8 +76,11 @@ function RaidService:_candidates(player: Player): { number }
 	return ids
 end
 
--- yield; nil = ไม่มีใครให้ตี
+-- yield; nil = ไม่มีใครให้ตี หรือยังเป็นมือใหม่
 function RaidService:_findOpponent(player: Player): (number?, any)
+	if RaidConfig.IsBeginner(self._PlayerDataService:Get(player, "Raids")) then
+		return nil, nil
+	end
 	local triesLeft = CONFIG.MAX_TRIES
 	for _, userId: number in self:_candidates(player) do
 		if (self._shieldUntil[userId] or 0) > os.time() then
@@ -89,7 +95,7 @@ function RaidService:_findOpponent(player: Player): (number?, any)
 		end)
 		if not ok then
 			warn(`[RaidService] could not read the base of {userId}: {data}`)
-		elseif data and data.PlayerBuildings and next(data.PlayerBuildings) then
+		elseif data and next(data.PlayerBuildings or {}) and not RaidConfig.IsBeginner(data.Raids) then
 			local shieldUntil = data.ShieldUntil or 0
 			self._shieldUntil[userId] = shieldUntil
 			if shieldUntil <= os.time() then
@@ -133,7 +139,7 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 	if self._searching[player] then
 		return -- คำตอบของคำขอก่อนหน้ากำลังหา หรือกำลังเดินทาง
 	end
-	self._searching[player] = true
+	self._searching[player] = "Busy"
 
 	self._PlayerDataService
 		:WaitForData(player)
@@ -166,23 +172,25 @@ function RaidService:FoundTarget(player: Player, wanted: Wanted?)
 			end
 			local target = opponent or newComputerBase(BaseStats.LevelOf(myBuildings, "Nexus"))
 			local now = os.time()
-			local buildings: BaseStats.Buildings = {}
-			for buildingId, record in target.PlayerBuildings :: BaseStats.Buildings do
-				-- ต้นไม้กับหินไม่ขวางทางและตีไม่ได้; งานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
-				if BuildingConfig:GetCategoryByEnum(record[BaseStats.FIELD.BuildingEnum]) ~= "Obstacle" then
-					buildings[buildingId] = BaseStats.Finish(record, now) or record
-				end
-			end
+			local buildings = BaseStats.AsRaided(target.PlayerBuildings, now)
 			local trophies = self._PlayerDataService:Get(player, "Trophies") or 0
 			local war = if wanted then wanted.War else nil
 			local raidTarget =
 				RaidConfig.NewTarget(trophies, opponentId or RaidConfig.COMPUTER, target, buildings, now, war)
 			raidTarget.RevengeId = if wanted then wanted.RevengeId else nil
+			local mine = {
+				Items = self._PlayerDataService:Get(player, "Items") or {},
+				Skills = self._PlayerDataService:Get(player, "Skills") or {},
+			}
+			raidTarget.Item = if war then nil else ItemConfig.Find(mine.Items)
+			self._searching[player] = "Sent" -- ก่อนหน้านี้คำว่า "ได้รับแล้ว" จากหน้าจอยังไม่มีความหมาย
 			EventBus:Emit(Events.S2C_FOUND_RAID_TARGET, {
 				Player = player,
 				Buildings = buildings,
+				Guards = Army.Guards(buildings, target, now),
 				MapSkin = target.MapSkin or 1,
 				Troops = self._TroopService:GetArmy(player),
+				Kits = Kit.All(mine),
 				Target = raidTarget,
 			})
 			return true
@@ -220,7 +228,9 @@ function RaidService:Start()
 	end)
 
 	EventBus:On(Events.C2S_RAID_TARGET_ARRIVED, function(data)
-		self._searching[data.Player] = nil
+		if self._searching[data.Player] == "Sent" then
+			self._searching[data.Player] = nil
+		end
 	end)
 
 	EventBus:On(Events.C2S_REQUEST_FINDING_RAID, function(data)
@@ -234,7 +244,10 @@ function RaidService:Start()
 		end
 		if data.Action == "Replay" then
 			local replays = self._PlayerDataService:Get(data.Player, "_Replays") or {}
-			EventBus:Emit(Events.S2C_REPLAY, { Player = data.Player, Replay = replays[entry.Id] })
+			EventBus:Emit(
+				Events.S2C_REPLAY,
+				{ Player = data.Player, Replay = replays[entry.Id], Attacker = entry.UserId }
+			)
 		elseif not entry.IsAvenged then
 			self:FoundTarget(data.Player, { UserId = entry.UserId, Name = entry.Name, RevengeId = entry.Id })
 		end

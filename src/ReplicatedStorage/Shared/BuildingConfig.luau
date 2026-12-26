@@ -14,9 +14,12 @@ local growLevels = require(ReplicatedStorage.Shared.LevelGrowth)
 ]]
 
 local BuildingConfig = {}
--- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Trap, Obstacle)
+-- ใช้เลือกเป้าหมายของทหาร (UnitConfig.Prefers) และแยกสิ่งที่ไม่นับเป็น % ของฐาน (Wall, Trap, Obstacle, Decoration)
 -- Trap = ป้อมที่คนบุกมองไม่เห็น ยิงได้ครั้งเดียวต่อการบุก
-export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle"
+-- Obstacle (งอกเอง) กับ Decoration (ซื้อมาแต่งฐาน) ไม่ได้อยู่ในฐานที่คนบุกเจอ
+export type Category = "Army" | "Resources" | "Defence" | "Wall" | "Trap" | "Obstacle" | "Decoration"
+-- หน้าตาของการโจมตี ไม่มีผลกับการรบ (Effects.attack)
+export type Look = "Arrow" | "Cannon" | "Mortar" | "Magic" | "Zap" | "Beam" | "Slash" | "Bomb" | "Gust"
 export type ResourceType = "Crystals" | "Aethers"
 export type Dimensions = { Width: number, Length: number }
 
@@ -29,13 +32,19 @@ export type BuildingLevelData = {
 	FireRange: number?, -- ระยะยิง (ช่อง) นับจากขอบตึก
 	MinRange: number?, -- ใกล้กว่านี้ยิงไม่ได้
 	SplashRadius: number?, -- โดนทุกตัวในระยะนี้ (ช่อง) รอบเป้า
+	HeatUp: number?, -- ยิงตัวเดิมซ้ำ แรงขึ้นนัดละกี่ % (ถึง Simulation.MAX_HEAT)
+	Push: number?, -- ผลักตัวที่โดนถอยไปกี่ช่อง (ใช้กับ Targets = "Air" เท่านั้น: ตัวเดินจะไปตกกลางกำแพง)
 	Targets: ("Ground" | "Air")?, -- ไม่ใส่ = ยิงได้ทั้งพื้นและอากาศ
 	Damage: number?,
+	Look: Look?,
 	AttackCooldown: number?, -- กี่ tick ต่อการยิง 1 ครั้ง (10 tick = 1 วินาที)
 	Description: string?,
 	ProductionRate: number?,
 	Capacity: number?,
 	ArmySpace: number?, -- จำนวนทหารที่อยู่ได้
+	SpellSpace: number?, -- ที่ของเวทมนตร์ ไม่ปนกับที่ของทหาร
+	GiftSpace: number?, -- รับทหารจากคลันได้เพิ่มอีกกี่ที่
+	Faster: number?, -- อัปเกรดทหารใช้เวลาน้อยลงกี่ %
 }
 
 export type BuildingData = { [string]: { Width: number, Length: number, Category: Category?,ResourceType:string?,
@@ -91,6 +100,7 @@ local Buildings: BuildingData = {
             FireRange = 5,
             Damage = 50,
             AttackCooldown = 10,
+            Look = "Cannon",
             Targets = "Ground",
             Description = "Shoots the nearest enemy on the ground.",
         }
@@ -109,6 +119,7 @@ local Buildings: BuildingData = {
 			FireRange = 8,
 			Damage = 25,
 			AttackCooldown = 8,
+			Look = "Arrow",
 			Description = "Shoots far, at troops on the ground and in the air.",
 		},
 	},
@@ -128,6 +139,7 @@ local Buildings: BuildingData = {
 			SplashRadius = 2,
 			Damage = 30,
 			AttackCooldown = 40,
+			Look = "Mortar",
 			Targets = "Ground",
 			Description = "Slow, but hits a whole group on the ground. Cannot hit troops right next to it.",
 		},
@@ -146,9 +158,110 @@ local Buildings: BuildingData = {
 			FireRange = 9,
 			Damage = 120,
 			AttackCooldown = 12,
+			Look = "Arrow",
 			Targets = "Air",
-			Description = "Hits flying troops very hard. Cannot hit anything on the ground.",
+			Description = "Hits one flying troop very hard. Cannot hit anything on the ground.",
 		},
+	},
+
+	["MageTower"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 1200,
+			UpgradeTime = 90,
+			MaxHp = 450,
+
+			FireRange = 6,
+			SplashRadius = 1,
+			Damage = 22,
+			AttackCooldown = 13,
+			Look = "Magic",
+			Description = "Magic that hits troops standing close together, on the ground and in the air.",
+		},
+	},
+
+	["StormSpire"] = {
+		Category = "Defence",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 1500,
+			UpgradeTime = 120,
+			MaxHp = 500,
+
+			FireRange = 7,
+			SplashRadius = 2,
+			Damage = 35,
+			AttackCooldown = 15,
+			Look = "Zap",
+			Targets = "Air",
+			Description = "Lightning that hits a whole group of flying troops. Cannot hit anything on the ground.",
+		},
+	},
+
+	["EagleArtillery"] = {
+		Category = "Defence",
+		Width = 4,
+		Length = 4,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 5000,
+			UpgradeTime = 240,
+			MaxHp = 800,
+
+			FireRange = 50, -- ทั้งสนาม
+			MinRange = 6,
+			SplashRadius = 2,
+			Damage = 60,
+			AttackCooldown = 80,
+			Look = "Mortar",
+			Description = "Hits groups anywhere, on the ground and in the air. Cannot hit troops close to it.",
+		},
+	},
+
+	["EmberSpire"] = {
+		Category = "Defence",
+		Width = 2,
+		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 2000,
+			UpgradeTime = 150,
+			MaxHp = 450,
+
+			FireRange = 6,
+			Damage = 6,
+			HeatUp = 4,
+			AttackCooldown = 2,
+			Look = "Beam",
+			Description = "Burns one enemy on the ground or in the air. The longer it burns, the more it hurts.",
+		},
+	},
+
+	["WindHorn"] = {
+		Category = "Defence",
+		Width = 2,
+		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 900,
+			UpgradeTime = 80,
+			MaxHp = 450,
+
+			FireRange = 9,
+			SplashRadius = 2,
+			Push = 3,
+			AttackCooldown = 50,
+			Look = "Gust",
+			Targets = "Air",
+			Description = "Blows flying troops back. It does no damage, but it gives your towers time.",
+		},
+		[3] = { Push = 4 } :: any,
+		[5] = { Push = 5 } :: any,
 	},
 
 	["Wall"] = {
@@ -180,8 +293,48 @@ local Buildings: BuildingData = {
 			SplashRadius = 2,
 			Damage = 60,
 			AttackCooldown = 10,
+			Look = "Bomb",
 			Targets = "Ground",
 			Description = "Attackers can't see it. Explodes under troops, and is ready again for the next raid.",
+		},
+	},
+
+	["SkyMine"] = {
+		Category = "Trap",
+		Width = 1,
+		Length = 1,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 120,
+			UpgradeTime = 10,
+			MaxHp = 100,
+
+			FireRange = 1,
+			SplashRadius = 2,
+			Damage = 100,
+			AttackCooldown = 10,
+			Look = "Bomb",
+			Targets = "Air",
+			Description = "Attackers can't see it. Explodes between flying troops, once in every raid.",
+		},
+	},
+
+	["SpringTrap"] = {
+		Category = "Trap",
+		Width = 1,
+		Length = 1,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		[1] = {
+			UpgradeCost = 200,
+			UpgradeTime = 10,
+			MaxHp = 100,
+
+			FireRange = 1,
+			Damage = 500,
+			AttackCooldown = 10,
+			Look = "Gust",
+			Targets = "Ground",
+			Description = "Attackers can't see it. Throws one enemy high into the air, once in every raid.",
 		},
 	},
 
@@ -310,6 +463,76 @@ local Buildings: BuildingData = {
             Description = "Home of one builder. More builders work on more buildings at once.",
         }
 	},
+	["SpellForge"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 500,
+			UpgradeTime = 40,
+			MaxHp = 400,
+
+			SpellSpace = 5,
+			Description = "Holds your spells, so they take no space in your army.",
+		},
+		[2] = { SpellSpace = 10 } :: any,
+		[3] = { SpellSpace = 15 } :: any,
+		[4] = { SpellSpace = 20 } :: any,
+		[5] = { SpellSpace = 25 } :: any,
+	},
+	["RuneLab"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 400,
+			UpgradeTime = 40,
+			MaxHp = 400,
+
+			Faster = 10,
+			Description = "Troop upgrades take less time.",
+		},
+		[2] = { Faster = 20 } :: any,
+		[3] = { Faster = 30 } :: any,
+		[4] = { Faster = 40 } :: any,
+		[5] = { Faster = 50 } :: any,
+	},
+	["AllianceHall"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 1000,
+			UpgradeTime = 80,
+			MaxHp = 500,
+
+			GiftSpace = 3,
+			Description = "Makes room for more troops from your clan.",
+		},
+		[2] = { GiftSpace = 6 } :: any,
+		[3] = { GiftSpace = 9 } :: any,
+		[4] = { GiftSpace = 12 } :: any,
+		[5] = { GiftSpace = 15 } :: any,
+	},
+	["RewardChest"] = {
+		Category = "Resources",
+		Width = 2,
+		Length = 2,
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		CollectorType = "GemCollector",
+		[1] = {
+			UpgradeCost = 1000,
+			UpgradeTime = 60,
+			MaxHp = 300,
+
+			ProductionRate = 10 / 86400, -- วันละ 10
+			Capacity = 20,
+			Description = "Makes 10 Gems a day. Click it to collect them. Raiders can't take them.",
+		},
+	},
 	["Stump"] = {
 	    Category = "Obstacle",
 		UpgradeResourceType = UpgradeResourceType.Aethers,
@@ -384,6 +607,38 @@ local Buildings: BuildingData = {
 
 }
 
+-- ต้นไม้กับหินสี่ขนาด: กว้าง 1 ถึง 4 ช่อง ยิ่งใหญ่ยิ่งแพง
+local GROWS_FOR: { [string]: number } = { Tree = UpgradeResourceType.Aethers, Stone = UpgradeResourceType.Crystals }
+for kind, resourceType in GROWS_FOR do
+	for cells, size in { "Small", "Medium", "Large", "SuperLarge" } do
+		Buildings[kind .. size] = {
+			Category = "Obstacle",
+			UpgradeResourceType = resourceType,
+			Width = cells,
+			Length = cells,
+			[1] = { UpgradeCost = ({ 25, 75, 150, 300 })[cells], UpgradeTime = 0, MaxHp = 100 },
+		}
+	end
+end
+
+local DECORATIONS: { [string]: string } = {
+	ChristmasGlobe = "A snow globe for Christmas.",
+	NewYearClock = "Counts down to the new year.",
+	LunarDragon = "Brings luck in the Lunar New Year.",
+	SongkranElephant = "Ready for the water fights of Songkran.",
+	HalloweenPumpkin = "It watches you at Halloween.",
+	KrathongPond = "Little lights on the water for Loy Krathong.",
+}
+for name, description in DECORATIONS do
+	Buildings[name] = {
+		Category = "Decoration",
+		UpgradeResourceType = UpgradeResourceType.Crystals,
+		Width = 2,
+		Length = 2,
+		[1] = { UpgradeCost = 500, UpgradeTime = 0, MaxHp = 100, Description = description .. " Only for looking at." },
+	}
+end
+
 local MAX_LEVEL = 5
 local GROWTH: { [string]: number } = {
 	UpgradeCost = 2.5,
@@ -396,7 +651,7 @@ local GROWTH: { [string]: number } = {
 }
 
 for _, building: any in Buildings do
-	if building.Category ~= "Obstacle" then
+	if building.Category ~= "Obstacle" and building.Category ~= "Decoration" then
 		local growth = table.clone(GROWTH)
 		for key, factor in building.Growth or {} do
 			growth[key] = factor

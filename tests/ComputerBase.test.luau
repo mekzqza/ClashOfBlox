@@ -10,7 +10,9 @@ local Harness = require("./harness")
 
 local h = Harness.new()
 local newComputerBase = h:require("ServerScriptService.Services.GamePlay.Match.ComputerBase")
+local Army = h:require("ReplicatedStorage.Shared.Army")
 local BaseStats = h:require("ReplicatedStorage.Shared.BaseStats")
+local BuildingConfig = h:require("ReplicatedStorage.Shared.BuildingConfig")
 local GameEnum = h:require("ReplicatedStorage.Shared.GameEnum")
 local RaidConfig = h:require("ReplicatedStorage.Shared.RaidConfig")
 local Simulation = h:require("ReplicatedStorage.Shared.Simulation")
@@ -50,15 +52,22 @@ testkit.test(
 					end
 				end
 
-				local buildingEnum = 1
-				while GameEnum:GetBuildingTypeById(buildingEnum) ~= "Unknown" do
+				for buildingEnum = 1, GameEnum.BUILDINGS do
 					local kind = GameEnum:GetBuildingTypeById(buildingEnum)
-					if kind ~= "Wall" then -- ล้อมครบก่อนกำแพงหมดได้
+					local category = BuildingConfig:GetCategoryByEnum(buildingEnum)
+					if category == "Decoration" then
+						testkit.isNil(counts[kind], kind)
+					elseif category ~= "Wall" then -- ล้อมครบก่อนกำแพงหมดได้
 						testkit.eq(counts[kind] or 0, TownHallConfig.MaxCount(kind, nexusLevel), kind)
 					end
-					buildingEnum += 1
 				end
 				testkit.eq(BaseStats.LevelOf(base.PlayerBuildings, "Nexus"), nexusLevel)
+				local guards = Army.Guards(base.PlayerBuildings, base, 0)
+				local camp = BaseStats.LevelOf(base.PlayerBuildings, "HeroCamp")
+				testkit.eq(#guards, if camp >= 4 then 2 elseif camp >= 2 then 1 else 0, "heroes")
+				for _, guard in guards do
+					testkit.eq(guard.UnitLevel, camp - 1, "as strong as the camp")
+				end
 
 				for cell = 0, LAST_CELL do
 					for _, spot in { { 0, cell }, { LAST_CELL, cell }, { cell, 0 }, { cell, LAST_CELL } } do
@@ -102,5 +111,45 @@ testkit.test("raid แรกของบทเรียน: Goblin 15 ตัว�
 		testkit.ok(Simulation.runMathc(state, deployments, Simulation.MATCH_TICKS).Stars >= 1)
 	end
 end)
+
+-- ป้อมใหม่ใน TownHallConfig มาอยู่ในฐานนี้เอง: ถ้าเติมจนแทบไม่มีใครชนะได้ เทสนี้ต้องฟ้อง
+testkit.test(
+	"Nexus 5: กองทัพเต็มค่ายที่วางเรียงกันง่ายๆ ทำลายได้ราวครึ่งฐานโดยเฉลี่ย",
+	function()
+		local GAMES, BARBARIAN, BOMBER, ARCHER, KNIGHT = 6, 2, 4, 5, 11
+		local space = BuildingConfig:GetBuildingData("HeroCamp", 5).ArmySpace
+		math.randomseed(5)
+		local total = 0
+		for _ = 1, GAMES do
+			local base = newComputerBase(5)
+			local state = Simulation.Load(base.PlayerBuildings, Army.Guards(base.PlayerBuildings, base, 0))
+			local edge = {} -- ช่องที่ชิดฐานที่สุดเท่าที่วางได้ ทางด้านซ้าย
+			for z = 10, 40 do
+				for x = 0, LAST_CELL do
+					if not Simulation.CanDeploy(state, x + 1, z) then
+						table.insert(edge, { GridX = x, GridZ = z })
+						break
+					end
+				end
+			end
+			local deployments = {}
+			for index = 0, space do
+				table.insert(deployments, {
+					Tick = index,
+					UnitEnum = if index == 0
+						then KNIGHT
+						elseif index % 12 == 0 then BOMBER
+						elseif index < space * 0.4 then BARBARIAN
+						else ARCHER,
+					UnitLevel = 5,
+					Position = edge[index * 5 % #edge + 1],
+				})
+			end
+			state.TroopsLeft = #deployments
+			total += Simulation.runMathc(state, deployments, Simulation.MATCH_TICKS).DestroyedPercent
+		end
+		testkit.ok(total / GAMES >= 45, `{total / GAMES}%`)
+	end
+)
 
 process.exit(testkit.run())

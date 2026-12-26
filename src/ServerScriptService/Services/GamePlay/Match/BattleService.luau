@@ -10,9 +10,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 
+local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Kit = require(ReplicatedStorage.Shared.Kit)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
@@ -25,6 +28,8 @@ export type BuildingRecord = { number }
 
 export type MatchData = {
 	Buildings: { [string]: BuildingRecord }, -- ฐานตอนเริ่ม ไว้เล่นย้อนหลัง (State เปลี่ยนไประหว่างรบ)
+	Guards: { Simulation.Guard },
+	Kits: Kit.Kits, -- ไอเทมและสกิลของคนตี ณ ตอนที่เจอฐานนี้
 	TroopCount: number, -- ทั้งกองทัพ รวมที่ไม่ได้วาง
 	State: Simulation.State, -- ฐาน ณ ตอนที่ส่งให้ client เจ้าของย้ายตึกทีหลังไม่มีผล
 	Troops: { [number]: TroopEntry }, -- key = UnitEnum, TroopCount = ที่ยังไม่ได้วาง
@@ -52,6 +57,7 @@ function BattleService.new()
 	-- Dependencies
 	self._ResourceService = nil
 	self._TroopService = nil
+	self._KitService = nil
 	self._ExperienceService = nil
 	self._PlayerDataService = nil
 	self._TrophyService = nil
@@ -76,24 +82,20 @@ local function lastDeployTick(match: MatchData): number
 	return if last then last.Tick else 0
 end
 
+local function isPossible(match: MatchData, tick: number): boolean
+	return tick >= lastDeployTick(match) and tick <= latestTick(match)
+end
+
 function BattleService:RegisterMatch(
 	player: Player,
 	buildings: { [string]: BuildingRecord },
 	troops: { TroopEntry },
-	target: RaidConfig.Target
+	target: RaidConfig.Target,
+	guards: { Simulation.Guard },
+	kits: Kit.Kits
 )
 	self:_abandon(player)
-	local buildingStates: { Simulation.BuildingState } = {}
-	for buildingId, record in buildings do
-		-- nil = ไม่มีใน BuildingConfig ฝั่ง client ก็ข้ามเหมือนกัน
-		local building =
-			Simulation.RegisterBuilding(buildingId, record[1], record[2], record[3], record[4], record[5], record[6])
-		if building then
-			table.insert(buildingStates, building)
-		end
-	end
-
-	local state = Simulation.NewState(buildingStates)
+	local state = Simulation.Load(buildings, guards, kits)
 	local troopsByEnum: { [number]: TroopEntry } = {}
 	local total = 0
 	for _, troop in troops do
@@ -104,6 +106,8 @@ function BattleService:RegisterMatch(
 
 	self._PlayerInmatch[player] = {
 		Buildings = buildings,
+		Guards = guards,
+		Kits = kits,
 		TroopCount = total,
 		State = state,
 		Troops = troopsByEnum,
@@ -135,7 +139,7 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		warn(`[BattleService] {player.Name} has no unit {unitEnum} left to deploy`)
 		return
 	end
-	if tick < lastDeployTick(match) or tick > latestTick(match) then
+	if not isPossible(match, tick) then
 		warn(`[BattleService] {player.Name} deployed at impossible tick {tick}`)
 		return
 	end
@@ -156,6 +160,30 @@ function BattleService:DeployTroop(player: Player, unitEnum: number, gridx: numb
 		UnitLevel = troop.TroopLevel,
 		Position = { GridX = gridx, GridZ = gridz },
 	})
+end
+
+-- ฮีโร่ที่วางไปแล้วใช้สกิลที่พกมา ครั้งเดียวต่อ raid (ยังยืนอยู่ไหม รู้ตอนเล่นซ้ำ)
+function BattleService:UseSkill(player: Player, name: string, tick: number)
+	local match: MatchData? = self._PlayerInmatch[player]
+	local caster = SkillConfig.CasterOf(name)
+	local kit = if match and caster then match.Kits[caster] else nil
+	if not match or not kit or match.EndTick or not isPossible(match, tick) then
+		warn(`[BattleService] {player.Name} can't use a skill now`)
+		return
+	end
+	local isCarried, isDeployed = false, false
+	for _, skill in kit.Skills do
+		isCarried = isCarried or skill.Name == name
+	end
+	for _, deployment in match.Deployments do
+		if deployment.Skill == name then
+			return
+		end
+		isDeployed = isDeployed or deployment.UnitEnum == GameEnum:GetUnitTypeIdByName(caster :: string)
+	end
+	if isCarried and isDeployed then
+		table.insert(match.Deployments, { Tick = tick, Skill = name } :: any)
+	end
 end
 
 -- ทหารตัวแรกลงสนาม: ถอยไม่ได้แล้ว
@@ -181,14 +209,34 @@ function BattleService:_begin(player: Player, target: RaidConfig.Target)
 end
 
 -- เล่นซ้ำทั้งแมตช์ โดยแบ่งทำหลายเฟรม server จะได้ไม่ค้าง
-local function replay(match: MatchData, endTick: number): Simulation.Result
+-- คนตีออกจากเกมก่อนเสร็จ: คิดที่เหลือให้จบเดี๋ยวนั้น รางวัลจะได้ทันลงเซฟก่อนมันปิด
+local function replay(player: Player, match: MatchData, endTick: number): Simulation.Result
+	local thread = coroutine.running()
+	local isPaused, isLeaving = false, false
+	local function wake()
+		if isPaused then
+			isPaused = false
+			task.spawn(thread)
+		end
+	end
+	local closing = EventBus:On(Events.LOCAL_SAVE_CLOSING, function(who: Player)
+		if who == player then
+			isLeaving = true
+			wake()
+		end
+	end)
+
 	local frameStart = os.clock()
-	return Simulation.runMathc(match.State, match.Deployments, endTick, function()
-		if os.clock() - frameStart >= CONFIG.REPLAY_BUDGET then
-			task.wait()
+	local result = Simulation.runMathc(match.State, match.Deployments, endTick, function()
+		if not isLeaving and os.clock() - frameStart >= CONFIG.REPLAY_BUDGET then
+			isPaused = true
+			task.delay(0, wake)
+			coroutine.yield()
 			frameStart = os.clock()
 		end
 	end)
+	closing:Disconnect()
+	return result
 end
 
 function BattleService:EndRaid(player: Player, tick: number)
@@ -207,7 +255,7 @@ function BattleService:EndRaid(player: Player, tick: number)
 	self._PlayerDataService:Increment(player, "Raids", 1)
 	self._raidFreeAt[player] = startTime(match) + endTick / Simulation.TICKS_PER_SECOND
 
-	local result = replay(match, endTick)
+	local result = replay(player, match, endTick)
 	match.Result = result
 	print(
 		`[BattleService] {player.Name} raid: {result.Stars} stars, {result.DestroyedPercent}% destroyed, {result.Reason} at tick {match.State.Tick}, {#match.Deployments} troops`
@@ -223,6 +271,7 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 	end
 	local reward: RaidConfig.Reward = RaidConfig.Reward(target, result)
 	self:PayLoot(player, reward.Total :: any)
+	self._KitService:Reward(player, reward)
 	if target.UserId == RaidConfig.COMPUTER then
 		return -- ถ้วยไม่เปลี่ยน และไม่มีเจ้าของฐานให้แจ้ง
 	end
@@ -230,7 +279,7 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 		self._PlayerDataService:Increment(player, "Trophies", target.Lose + reward.Trophies)
 	end
 	local trophies: number? = self._PlayerDataService:Get(player, "Trophies")
-	if trophies then -- nil = ออกจากเกมไประหว่างคิดผล
+	if trophies then -- nil = เซฟปิดไประหว่างคิดผล
 		self._TrophyService:Submit(player.UserId, trophies)
 	end
 
@@ -254,6 +303,8 @@ function BattleService:_settle(player: Player, match: MatchData, target: RaidCon
 			Replay = {
 				Version = Simulation.VERSION,
 				Buildings = match.Buildings,
+				Guards = match.Guards,
+				Kits = match.Kits,
 				Deployments = match.Deployments,
 				EndTick = match.EndTick,
 				TroopCount = match.TroopCount,
@@ -282,6 +333,7 @@ function BattleService:Init()
 
 	self._ResourceService = ServiceLocator:Get("ResourceService")
 	self._TroopService = ServiceLocator:Get("TroopService")
+	self._KitService = ServiceLocator:Get("KitService")
 	self._ExperienceService = ServiceLocator:Get("ExperienceService")
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
 	self._TrophyService = ServiceLocator:Get("TrophyService")
@@ -295,11 +347,15 @@ function BattleService:Start()
 
 	-- ใช้ข้อมูลก้อนเดียวกับที่ส่งให้ client → สองฝั่งเริ่มจากฐานเดียวกันแน่นอน
 	EventBus:On(Events.S2C_FOUND_RAID_TARGET, function(data)
-		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.Target)
+		self:RegisterMatch(data.Player, data.Buildings, data.Troops, data.Target, data.Guards, data.Kits)
 	end)
 
 	EventBus:On(Events.C2S_DEPLOY_TROOP, function(data)
 		self:DeployTroop(data.Player, data.UnitEnum, data.Gridx, data.Gridz, data.Tick)
+	end)
+
+	EventBus:On(Events.C2S_USE_SKILL, function(data)
+		self:UseSkill(data.Player, data.Skill, data.Tick)
 	end)
 
 	EventBus:On(Events.C2S_RAID_ENDED, function(data)

@@ -1,16 +1,52 @@
+--!strict
+--[[
+    ตัวทหารที่เห็นบนจอ: หยิบจาก pool คืน pool และขยับท่าทาง
+    ท่าของแต่ละสถานะเลือกตามลำดับนี้ อันแรกที่มีชนะ:
+        1. id ที่อัปโหลดแล้ว ใน AnimationId ของ UnitConfig
+        2. คลิปใน Assets.UnitsAnimations.<ชนิดทหาร> ชื่อ Idle, Moving, Attacking, Dead
+        3. คลิปชื่อเดียวกันใน Assets.UnitsAnimations.Default
+        4. กระโดดกับพุ่งจากโค้ด (Motion)
+    แม่ทัพใช้ร่างและท่าของอวตาร ดู Avatar.luau
+]]
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
+local Avatar = require(ReplicatedStorage.Utils.Avatar)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
+local Poses = require(ReplicatedStorage.Utils.Poses)
 
 local PLACEHOLDER_SIZE = Vector3.new(2, 4, 2)
 local HERO_SCALE = 1.5
 
--- 1 = IDLE, 2 = MOVING, 3 = ATTACKING, 4 = DYING
-local MOVING, ATTACKING = 2, 3
+local STATE = Simulation.UNIT_STATE
+local CLIP_NAMES = {
+	[STATE.IDLE] = "Idle",
+	[STATE.MOVING] = "Moving",
+	[STATE.ATTACKING] = "Attacking",
+	[STATE.DIED] = "Dead",
+}
+local BLEND_SPEED = 25 -- ยิ่งมากยิ่งเปลี่ยนท่าไว (หน่วยเป็น 1/วินาที)
+local OUT_OF_STEP = 2 -- วินาที; เริ่มท่าวนไม่พร้อมกัน ทั้งกองทัพจะได้ไม่ขยับเป็นจังหวะเดียว
+
 local HOP_HEIGHT = 1 --stud
 local LUNGE_DISTANCE = 1.5 --stud
 local LUNGE_TIME = 0.25 -- วินาที
+
+type Joint = { Motor: Motor6D, Name: string, Pose: CFrame }
+type Body = {
+	Tracks: { [number]: AnimationTrack? }, -- key = STATE
+	Slash: AnimationTrack?, -- เล่นใหม่ทุกครั้งที่หมัดลง (อวตาร)
+	Clips: { [number]: Poses.Clip },
+	Joints: { Joint },
+	IsFlying: boolean,
+	Scale: number,
+	State: number?,
+	Since: number, -- os.clock ที่เข้าสถานะนี้
+	StruckAt: number, -- os.clock ที่ตีครั้งล่าสุด
+}
 
 local UnitController = {}
 UnitController.__index = UnitController
@@ -18,131 +54,200 @@ function UnitController.new()
 	local self = setmetatable({}, UnitController)
 	self._unitAvaliable = {} :: { [string]: { [number]: { Model } } }
 
-	self._pool_Unit_Floder = nil
-	self._pool_Position_Floder = nil
-	self._UnitsTemplate = nil
+	self._pool_Unit_Floder = nil :: Instance?
+	self._pool_Position_Floder = Vector3.zero
+	self._UnitsTemplate = nil :: Instance?
+	self._animations = nil :: Instance?
 
-	self._tracks = {} :: { [Model]: { [number]: AnimationTrack } }
-	self._currentAnimationState = {} :: { [Model]: number }
+	self._clips = {} :: { [Instance]: Poses.Clip } -- อ่านคลิปละครั้งพอ
+	self._bodies = {} :: { [Model]: Body }
+	self._awake = {} :: { [Model]: Body } -- เฉพาะตัวที่อยู่นอก pool
 	return self
 end
 
-function UnitController:LoadAnimatioTracks(model: Model)
-	if self._tracks[model] then
-		return -- โหลดไปแล้ว เรียกซ้ำจาก GetUnit ได้ไม่พัง
-	end
-
-	local unitType = model:GetAttribute("UnitType") :: string
-
-	local animationController = model:FindFirstChild("AnimationController", true)
-	if not animationController then
-		warn("[UnitController] AnimationController not found in model: " .. model.Name)
-		return
-	end
-
-	local animator = animationController:FindFirstChildOfClass("Animator")
-	if not animator then
-		warn("[UnitController] Animator not found in AnimationController for model: " .. model.Name)
-		return
-	end
-
-	local unitAnimationId = UnitConfig:GetAnimationId(unitType)
-	if not unitAnimationId then
-		warn("[UnitController] Animation ID not found for unit type: " .. unitType)
-		return
-	end
-
+-- ── ท่าทาง ───────────────────────────────────────────────────────
+local function loadTracks(model: Model, unitType: string): { [number]: AnimationTrack }
 	local tracks: { [number]: AnimationTrack } = {}
-	for state, id in unitAnimationId do
-		local animation = Instance.new("Animation")
-		animation.AnimationId = id
-		tracks[state] = animator:LoadAnimation(animation)
-	end
-	self._tracks[model] = tracks
-end
-
--- คืน track ที่กำลังเล่นอยู่ ให้ผู้เรียกอ่าน .Length ได้ (เช่นรอท่าตายจบก่อน recycle)
--- คืน nil เมื่อ model ไม่มี track หรือไม่มีท่าของ state นั้น
-function UnitController:PlayAnimation(model: Model, state: number): AnimationTrack?
-	-- เงียบไว้: ถูกเรียกทุก tick และท่าที่ยังไม่มีเป็นเรื่องปกติจนกว่าจะทำครบ
-	local tracks = self._tracks[model]
-	local trackToPlay = tracks and tracks[state]
-	if not trackToPlay then
-		return nil
-	end
-
-	-- อยู่ท่านี้อยู่แล้วก็ข้ามไป อย่ารีสตาร์ท แต่ยังคืน track ตัวเดิมให้ผู้เรียก
-	local currentState = self._currentAnimationState[model]
-	if currentState ~= state then
-		local currTrack = if currentState then tracks[currentState] else nil
-		if currTrack then
-			currTrack:Stop(0.1)
+	local animator = model:FindFirstChildWhichIsA("Animator", true)
+	for state, id in UnitConfig:GetAnimationId(unitType) or {} :: UnitConfig.AnimationId do
+		if animator then
+			local animation = Instance.new("Animation")
+			animation.AnimationId = id
+			tracks[state] = animator:LoadAnimation(animation)
+		else
+			warn(`[UnitController] {unitType} has an animation id but no Animator`)
 		end
-
-		trackToPlay:Play(0.1)
-		self._currentAnimationState[model] = state
 	end
-
-	return trackToPlay
+	return tracks
 end
 
--- @TODO Unitpolling
-function UnitController:GetUnit(unitType: string, unitLevel: number): Model
-	if not self._unitAvaliable[unitType] then
-		self._unitAvaliable[unitType] = {}
+-- ข้อต่อที่ขยับได้ และปล่อยให้ชิ้นส่วนขยับตามได้: ตรึงไว้แค่ HumanoidRootPart (ไม่มีชื่อนี้ = PrimaryPart)
+-- ชิ้นที่ไม่ได้ต่อกับใครไม่ถูกแตะ ไม่งั้นมันร่วงหายไปจากแมพ
+local function freeJoints(model: Model): { Joint }
+	local joints: { Joint } = {}
+	local root = model:FindFirstChild("HumanoidRootPart", true) or model.PrimaryPart
+	if not root then
+		return joints
 	end
+	for _, joint: any in model:GetDescendants() do
+		if not joint:IsA("JointInstance") and not joint:IsA("WeldConstraint") then
+			continue
+		end
+		for _, part in { joint.Part0, joint.Part1 } do
+			part.Anchored = part == root
+		end
+		if joint:IsA("Motor6D") and joint.Part1 then
+			table.insert(joints, { Motor = joint, Name = joint.Part1.Name, Pose = CFrame.identity })
+		end
+	end
+	return joints
+end
 
-	if not self._unitAvaliable[unitType][unitLevel] then
-		self._unitAvaliable[unitType][unitLevel] = {}
+-- nil = ไม่มีคลิปของสถานะนี้ที่ขยับข้อต่อของตัวนี้ได้สักข้อ
+function UnitController:_findClip(unitType: string, state: number, joints: { Joint }): Poses.Clip?
+	for _, folderName in { unitType, "Default" } do
+		local folder = if self._animations then self._animations:FindFirstChild(folderName) else nil
+		local sequence = if folder then folder:FindFirstChild(CLIP_NAMES[state]) else nil
+		if not sequence or not sequence:IsA("KeyframeSequence") then
+			continue
+		end
+		local clip: Poses.Clip = self._clips[sequence] or Poses.read(sequence)
+		self._clips[sequence] = clip
+		for _, joint in joints do
+			if clip.Tracks[joint.Name] then
+				return clip
+			end
+		end
 	end
+	return nil
+end
 
-	local model = table.remove(self._unitAvaliable[unitType][unitLevel], 1)
-	if not model then
-		return self:CreateUnit(unitType, unitLevel)
+-- เปลี่ยนสถานะ สั่งซ้ำได้ทุก tick สถานะเดิมไม่เริ่มท่าใหม่
+-- คืนความยาวของท่า (วินาที) ให้ผู้เรียกรอท่าตายจบได้; nil = ไม่มีท่านี้
+function UnitController:PlayAnimation(model: Model, state: number): number?
+	local body: Body = self._bodies[model]
+	local track, clip = body.Tracks[state], body.Clips[state]
+	if body.State ~= state then
+		local old = if body.State then body.Tracks[body.State] else nil
+		if old then
+			old:Stop(0.1)
+		end
+		if track then
+			track:Play(0.1)
+		end
+		body.State = state
+		body.Since = os.clock() - (if state == STATE.DIED then 0 else math.random() * OUT_OF_STEP)
 	end
-	model:SetAttribute("UnitType", unitType)
-	model:SetAttribute("UnitLevel", unitLevel)
-	-- unit ที่ใช้ซ้ำจาก pool track ยังอยู่ครบ ไม่ต้องโหลดใหม่
-	-- ท่าเริ่มต้นให้ BattleController สั่งเองตอน SpawnUnit (มันรู้ state จาก simulation)
+	return if track then track.Length elseif clip then clip.Length else nil
+end
+
+-- หมัดลงตอนนี้: ท่าตีเริ่มนับจากตรงนี้
+function UnitController:Strike(model: Model)
+	local body: Body = self._bodies[model]
+	body.StruckAt = os.clock()
+	if body.Slash then
+		body.Slash:Play(0.05)
+	end
+end
+
+-- ต้องทำทุกเฟรมก่อนฟิสิกส์: Motor6D.Transform มีผลแค่เฟรมเดียวและโดน Animator เขียนทับก่อนหน้านี้
+function UnitController:_animate(deltaTime: number)
+	local now = os.clock()
+	local blend = 1 - math.exp(-BLEND_SPEED * deltaTime)
+	for _, body: Body in self._awake do
+		local state, at = body.State or STATE.IDLE, now - body.Since
+		if state == STATE.ATTACKING then
+			at = now - body.StruckAt
+			local strike = body.Clips[state]
+			if body.IsFlying and strike and at > strike.Length then
+				state, at = STATE.IDLE, at - strike.Length -- ระหว่างหมัดยังต้องกระพือปีก ไม่งั้นค้างกลางอากาศ
+			end
+		end
+		if body.Tracks[state] then
+			continue
+		end
+		local clip = body.Clips[state]
+		-- ท่าตายของตัวบินตกถึงพื้นพอดี ไม่ว่าตัวจะใหญ่ขึ้นแค่ไหน
+		local scale = if body.IsFlying and state == STATE.DIED then 1 else body.Scale
+		for _, joint in body.Joints do
+			local pose = if clip then Poses.sample(clip, joint.Name, at) else CFrame.identity
+			joint.Pose = joint.Pose:Lerp(pose.Rotation + pose.Position * scale, blend)
+			joint.Motor.Transform = joint.Pose
+		end
+	end
+end
+
+-- ท่าสำรองของสถานะที่ไม่มีทั้ง id และคลิป: กระโดดทีละช่องตอนเดิน พุ่งเข้าใส่ตอนตี
+-- step = เดินก้าวนี้ไปแล้วเท่าไหร่ 0-1 (nil = ยืนอยู่)
+function UnitController:Motion(model: Model, step: number?): CFrame
+	local body: Body = self._bodies[model]
+	local state = if step then STATE.MOVING else STATE.ATTACKING
+	if body.Tracks[state] or body.Clips[state] then
+		return CFrame.identity
+	end
+	if step then
+		return CFrame.new(0, math.sin(step * math.pi) * HOP_HEIGHT, 0)
+	end
+	local progress = math.min((os.clock() - body.StruckAt) / LUNGE_TIME, 1)
+	return CFrame.new(0, 0, -math.sin(progress * math.pi) * LUNGE_DISTANCE)
+end
+
+-- ── pool ─────────────────────────────────────────────────────────
+function UnitController:_poolOf(unitType: string, unitLevel: number): { Model }
+	local byLevel = self._unitAvaliable[unitType] or {}
+	self._unitAvaliable[unitType] = byLevel
+	byLevel[unitLevel] = byLevel[unitLevel] or {}
+	return byLevel[unitLevel]
+end
+
+-- userId = เจ้าของกองทัพ (nil = เรา) มีผลกับแม่ทัพเท่านั้น
+function UnitController:GetUnit(unitType: string, unitLevel: number, userId: number?): Model
+	local unitData = UnitConfig:GetUnitData(unitType)
+	local isGuest = unitData and unitData.IsPlayer and userId and userId ~= Players.LocalPlayer.UserId
+	local pooled = if isGuest then nil else table.remove(self:_poolOf(unitType, unitLevel))
+	local model: Model = pooled or self:CreateUnit(unitType, unitLevel, if isGuest then userId else nil)
+	self._awake[model] = self._bodies[model]
 	return model
 end
 
 function UnitController:RecycleUnit(unitModel: Model)
-	local unitType = unitModel:GetAttribute("UnitType")
-	local unitLevel = unitModel:GetAttribute("UnitLevel")
-
-	if not unitType or not unitLevel then
-		warn("[UnitController] Unit model missing UnitType or UnitLevel attributes")
+	if unitModel:GetAttribute("IsGuest") then -- หน้าของคนอื่นใช้ครั้งเดียว
+		self._awake[unitModel], self._bodies[unitModel] = nil, nil
+		unitModel:Destroy()
 		return
 	end
-
-	if not self._unitAvaliable[unitType] then
-		self._unitAvaliable[unitType] = {}
+	local body: Body = self._bodies[unitModel]
+	local track = if body.State then body.Tracks[body.State] else nil
+	if track then
+		track:Stop()
 	end
-
-	if not self._unitAvaliable[unitType][unitLevel] then
-		self._unitAvaliable[unitType][unitLevel] = {}
+	body.State = nil
+	body.StruckAt = 0
+	for _, joint in body.Joints do
+		joint.Pose = CFrame.identity
+		joint.Motor.Transform = CFrame.identity
 	end
-
-	-- หยุดท่าที่ค้างอยู่ก่อนโยนเข้า pool แล้วล้าง state ทิ้ง
-	-- (ต้องล้าง ไม่งั้น PlayAnimation ตอนถูกหยิบไปใช้ใหม่จะเห็นว่า state เดิมแล้ว return ทันที = ยืนแข็ง)
-	local currentState = self._currentAnimationState[unitModel]
-	local tracks = self._tracks[unitModel]
-	if currentState and tracks and tracks[currentState] then
-		tracks[currentState]:Stop()
+	self._awake[unitModel] = nil
+	local outline = unitModel:FindFirstChildOfClass("Highlight")
+	if outline then
+		outline:Destroy()
 	end
-	self._currentAnimationState[unitModel] = nil
 
 	unitModel.Parent = self._pool_Unit_Floder
 	unitModel:PivotTo(CFrame.new(self._pool_Position_Floder))
-	table.insert(self._unitAvaliable[unitType][unitLevel], unitModel)
+	table.insert(
+		self:_poolOf(unitModel:GetAttribute("UnitType") :: string, unitModel:GetAttribute("UnitLevel") :: number),
+		unitModel
+	)
 end
 
-function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
+-- guest = UserId ของแม่ทัพที่ไม่ใช่เรา
+function UnitController:CreateUnit(unitType: string, unitLevel: number, guest: number?): Model
 	local unitData = UnitConfig:GetUnitData(unitType)
 	local isHero = unitData and unitData.IsHero
+	local isPlayer = unitData and unitData.IsPlayer
 	local newUnitModel = Placeholder.forLevel(
-		self._UnitsTemplate:FindFirstChild(unitType),
+		if self._UnitsTemplate and not isPlayer then self._UnitsTemplate:FindFirstChild(unitType) else nil,
 		unitType,
 		unitLevel,
 		PLACEHOLDER_SIZE * (if isHero then HERO_SCALE else 1)
@@ -151,24 +256,58 @@ function UnitController:CreateUnit(unitType: string, unitLevel: number): Model
 	newUnitModel:PivotTo(CFrame.new(self._pool_Position_Floder))
 	newUnitModel:SetAttribute("UnitType", unitType)
 	newUnitModel:SetAttribute("UnitLevel", unitLevel)
+	newUnitModel:SetAttribute("IsGuest", if guest then true else nil)
 
-	self:LoadAnimatioTracks(newUnitModel)
+	for _, part in newUnitModel:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanQuery = false -- แตะทะลุตัวทหารไปโดนตึกข้างหลังได้
+		end
+	end
 
+	local joints = freeJoints(newUnitModel)
+	local clips: { [number]: Poses.Clip } = {}
+	for state in CLIP_NAMES do
+		clips[state] = self:_findClip(unitType, state, joints)
+	end
+	self._bodies[newUnitModel] = {
+		Tracks = loadTracks(newUnitModel, unitType),
+		Clips = clips,
+		Joints = joints,
+		IsFlying = unitData ~= nil and unitData.IsFlying == true,
+		Scale = newUnitModel:GetScale(),
+		State = nil,
+		Since = 0,
+		StruckAt = 0,
+	}
+	if isPlayer then
+		task.spawn(function()
+			self:_dress(newUnitModel, guest or Players.LocalPlayer.UserId)
+		end)
+	end
 	return newUnitModel
 end
 
--- ท่าจากโค้ด: กระโดดทีละช่องตอนเดิน พุ่งเข้าใส่ตอนตี; ใส่ id ของท่านั้นใน UnitConfig เมื่อไหร่ก็เลิกใช้
--- step = เดินก้าวนี้ไปแล้วเท่าไหร่ 0-1 (nil = ยืนอยู่), sinceAttack = วินาทีตั้งแต่ตีครั้งล่าสุด
-function UnitController:Motion(model: Model, step: number?, sinceAttack: number): CFrame
-	local tracks = self._tracks[model]
-	if tracks and tracks[if step then MOVING else ATTACKING] then
-		return CFrame.identity
+-- อวตารมาถึงเมื่อไหร่ก็ทำท่าที่ควรทำอยู่ตอนนั้นต่อ
+function UnitController:_dress(model: Model, userId: number)
+	local tracks, isReal = Avatar.dress(model, userId)
+	if not isReal then
+		model:SetAttribute("IsGuest", true) -- ไม่เก็บใน pool: คราวหน้าลองโหลดหน้าจริงใหม่
 	end
-	if step then
-		return CFrame.new(0, math.sin(step * math.pi) * HOP_HEIGHT, 0)
+	local body: Body? = self._bodies[model]
+	if not tracks or not body then
+		return
 	end
-	local progress = math.min(sinceAttack / LUNGE_TIME, 1)
-	return CFrame.new(0, 0, -math.sin(progress * math.pi) * LUNGE_DISTANCE)
+	body.Tracks = {
+		[STATE.IDLE] = tracks.Idle,
+		[STATE.MOVING] = tracks.Walk,
+		[STATE.ATTACKING] = tracks.Idle, -- ระหว่างหมัด; ตัวหมัดคือ Slash
+	}
+	body.Slash = tracks.Slash
+	local state = body.State
+	body.State = nil
+	if state then
+		self:PlayAnimation(model, state)
+	end
 end
 
 function UnitController:Init()
@@ -183,6 +322,7 @@ function UnitController:Init()
 		warn("[UnitController] Units template not found in Assets")
 		return
 	end
+	self._animations = Assets:WaitForChild("UnitsAnimations", 5) -- ไม่มี = ใช้ท่าจากโค้ด
 
 	local poolFolder = Workspace:WaitForChild("Pool", 30)
 	if not poolFolder then
@@ -197,17 +337,17 @@ function UnitController:Init()
 	end
 
 	local positionPart = poolFolder:WaitForChild("Position", 30)
-	if not positionPart then
+	if not positionPart or not positionPart:IsA("BasePart") then
 		warn("[UnitController] Positions part not found in Pool")
 		return
 	end
-	self._pool_Position_Floder =
-		Vector3.new(positionPart.Position.X, positionPart.Position.Y + 10, positionPart.Position.Z)
+	self._pool_Position_Floder = positionPart.Position + Vector3.new(0, 10, 0)
 end
 
 function UnitController:Start()
-
-	-- @TODO ในอนาคต ดึง playLoadUnit player data มาใช้ในการ spawn unit
+	RunService.PreSimulation:Connect(function(deltaTime: number)
+		self:_animate(deltaTime)
+	end)
 end
 
 return UnitController.new()

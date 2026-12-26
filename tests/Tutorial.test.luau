@@ -8,14 +8,23 @@ local testkit = require("./testkit")
 local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
-local GOBLIN, NEXUS, TURRET, SIPHON, MINE = 1, 1, 2, 9, 10
+local GOBLIN, NEXUS, TURRET, CAMP, SIPHON, MINE = 1, 1, 2, 7, 9, 10
 
--- ชื่อปุ่มที่ถูกล้อมกรอบอยู่; ต้องมีไม่เกินหนึ่ง
+-- ชื่อปุ่มที่เห็นอยู่และถูกล้อมกรอบ หรือ id ของตึกที่มีมือชี้; ต้องมีไม่เกินหนึ่ง
 local function pointed(me): string?
 	local names = {}
-	for _, instance in me.gui:GetDescendants() do
-		if instance.Name == "TutorialHint" then
-			table.insert(names, instance.Parent.Name)
+	for _, button in me:buttons() do
+		if button:FindFirstChild("TutorialHint") then
+			table.insert(names, button.Name)
+		end
+	end
+	for _, screen in me.gui:GetChildren() do
+		if screen.Name == "TutorialHand" then
+			for id, building in me:controller("BuildingStore"):GetBuildings() do
+				if screen.Adornee:IsDescendantOf(building.BuildingModel) then
+					table.insert(names, id)
+				end
+			end
 		end
 	end
 	ok(#names <= 1, table.concat(names, ", "))
@@ -30,30 +39,39 @@ test(
 		local me = world:server():join({ UserId = 7, Name = "Me" })
 		eq(me:data().Gems, 50)
 
-		-- 1: ตึกจากร้าน
-		ok(me:sees("Getting started 1/5"))
+		-- 1: เหมืองที่มีมาตั้งแต่แรก
+		ok(me:sees("Getting started 1/9", "Tap the Crystal Mine"))
+		eq(pointed(me), "n4")
+		me:clickBuilding("n4")
+		world:step(0.5)
+		eq(me:data().Crystals, 600, "the first mine is full")
+
+		-- 2: ตึกจากร้าน
+		ok(me:sees("Getting started 2/9"))
 		eq(pointed(me), "BuildingShop")
 		me:press("BuildingShop")
 		world:step(0.1)
 		eq(pointed(me), "AetherSiphon", "the shop is open")
-		me:press("MainButton", "AetherSiphon")
+		me:press("AetherSiphon", "Shop")
 		world:step(0.1)
 		eq(pointed(me), "ConfirmBnt", "choosing the place")
 		me:controller("BuildingController"):_moveTo(5, 5)
 		me:press("ConfirmBnt")
 		world:step(0.5)
 
-		-- 2: ทหาร
-		ok(me:sees("Getting started 2/5"))
+		-- 3: ทหาร
+		ok(me:sees("Getting started 3/9"))
 		eq(pointed(me), "Army")
-		me:press("Army")
+		me:press("Army", "Menu")
+		world:step(0.1)
+		eq(pointed(me), "Goblin")
 		for _ = 1, 15 do
-			me:pressRow("Goblin", "5 Aethers")
+			me:press("Goblin", "Your Army")
 			world:step(0.2)
 		end
 
-		-- 3: raid
-		ok(me:sees("Getting started 3/5"))
+		-- 4: raid
+		ok(me:sees("Getting started 4/9"))
 		eq(pointed(me), "RaidButton")
 		world:step(35)
 		me:search()
@@ -70,20 +88,43 @@ test(
 		end
 		world:step(1)
 		eq(me:data().Raids, 1)
-		me:press("Return Home")
+		me:press("Return home")
 
-		-- 4: ป้อม
-		ok(me:sees("Getting started 4/5"))
+		-- 5: ไอเทมที่เพิ่งเจอ
+		ok(me:sees("Getting started 5/9"))
+		eq(pointed(me), "Bag")
+		me:press("Bag", "Menu")
+		world:step(0.1)
+		eq(pointed(me), "Give Goblin")
+		me:press("Give Goblin")
+		world:step(0.5)
+		me:press("Close", "Your Bag")
+
+		-- 6: ป้อม
+		ok(me:sees("Getting started 6/9"))
 		me:place("ArcaneTurret", 30, 30)
 		world:step(0.5)
 
-		-- 5: Nexus
-		ok(me:sees("Getting started 5/5"))
+		-- 7: Nexus ชี้เมื่อเงินพอแล้วเท่านั้น และเลิกชี้เมื่อกดไปแล้ว
+		ok(me:sees("Getting started 7/9"))
+		me:give("Crystals", 500)
 		eq(pointed(me), nil)
 		me:give("Crystals", 1500)
+		eq(pointed(me), "n2")
 		me:clickBuilding("n2")
 		me:press("Upgrade")
+		world:step(1)
+		eq(pointed(me), nil)
 		world:step(130)
+
+		-- 8: ค่ายฮีโร่
+		ok(me:sees("Getting started 8/9", "Knight"))
+		me:give("Aethers", 2000)
+		eq(pointed(me), "n1")
+		me:clickBuilding("n1")
+		me:press("Upgrade")
+		world:step(60)
+		eq(me:data().PlayerBuildings.n1[4], 2)
 		eq(me:sees("Getting started"), nil)
 		eq(pointed(me), nil)
 		local wins = 0
@@ -91,6 +132,22 @@ test(
 			wins += if sound.Name == "Win" then 1 else 0
 		end
 		eq(wins, 2, "one for the raid, one for finishing")
+
+		-- 9: มาทีหลัง เมื่อเป็นแม่ทัพแล้ว
+		me:give("PlayerBuildings.n1", { 18, 24, CAMP, 3, 0, 0 })
+		world:step(0.1)
+		ok(me:sees("Getting started 9/9", "Commander"))
+		eq(pointed(me), "Army")
+		me:press("Army", "Menu")
+		me:press("My army", "Your Army")
+		world:step(0.1)
+		eq(pointed(me), "Big Commander")
+		me:press("Big Commander")
+		world:step(0.1)
+		eq(pointed(me), "Roll")
+		me:press("Roll")
+		world:step(3)
+		eq(me:sees("Getting started"), nil)
 		world:check()
 	end
 )
@@ -104,6 +161,8 @@ test(
 				nexus = { 20, 20, NEXUS, 2, 0, 0 },
 				turret = { 5, 5, TURRET, 1, 0, 0 },
 				siphon = { 5, 10, SIPHON, 1, 0, 0 },
+				camp = { 10, 30, CAMP, 2, 0, 0 },
+				n4 = { 26, 26, MINE, 1, 0, 0 }, -- เหมืองแรกที่เคยเก็บแล้ว
 			},
 		})
 		eq(me:sees("Getting started"), nil)
@@ -118,16 +177,16 @@ test(
 	function()
 		local world = World.new()
 		world:rival(8, { PlayerBuildings = { mine = { 20, 20, MINE, 1, 0, 0 } } })
-		world:save(7, { Troops = World.army(3) })
+		world:save(7, { Troops = World.army(3), Raids = 0 })
 		local me = world:server():join({ UserId = 7, Name = "Me" })
-		ok(me:sees("Getting started 1/5"))
+		ok(me:sees("Getting started 1/9"))
 		me:search()
 		world:step(1.5)
 		eq(me:sees("Getting started"), nil, "step 1 has nothing to do with raids")
 		eq(pointed(me), nil)
-		me:press("Btn", "GiveUpframe")
+		me:giveUp()
 		world:step(0.1)
-		ok(me:sees("Getting started 1/5"))
+		ok(me:sees("Getting started 1/9"))
 		eq(me:data().Raids, 0, "only looked at the base")
 
 		me:press("Hide")

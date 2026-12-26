@@ -10,7 +10,7 @@
 		local me = server:join({ UserId = 7, Name = "Me" })
 		me:press("Open")
 		world:step(5)
-		testkit.ok(me:sees("Train Troops"))
+		testkit.ok(me:sees("Your Army"))
 		world:check() -- ไม่มี error ค้างที่ไหนเลย
 ]]
 
@@ -145,7 +145,7 @@ function World:_taskLibrary()
 	end
 	function task.delay(seconds, fn, ...)
 		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
-		world:_push(task, world.now + (seconds or 0), thread, ...)
+		world:_push(task, world.now + math.max(seconds or 0, world:frameTime()), thread, ...)
 		return thread
 	end
 	function task.wait(seconds)
@@ -261,7 +261,7 @@ for class, names in
 		GuiButton = { "Activated", "MouseButton1Click" },
 		TextBox = { "FocusLost" },
 		Sound = { "Ended" },
-		Folder = { "DescendantAdded" }, -- PlayerGui ปลอมเป็น Folder; Client:press เป็นคนยิงให้
+		Folder = { "ChildAdded", "DescendantAdded" }, -- PlayerGui ปลอมเป็น Folder; Client เป็นคนยิงให้
 	}
 do
 	for _, name in names do
@@ -270,6 +270,12 @@ do
 		end, function() end)
 	end
 end
+-- Lune ไม่รู้จัก property ที่ไม่ถูกบันทึกลงไฟล์
+roblox.implementProperty("Motor6D", "Transform", function(motor)
+	return motor:GetAttribute("Transform") or CFrame.new()
+end, function(motor, value)
+	motor:SetAttribute("Transform", value)
+end)
 local implemented = {
 	Instance = {
 		WaitForChild = function(self, name)
@@ -312,8 +318,8 @@ local implemented = {
 		SetPrimaryPartCFrame = function(self, cframe)
 			self:SetAttribute("Pivot", cframe)
 		end,
-		GetBoundingBox = function()
-			return CFrame.new(), Vector3.one
+		GetBoundingBox = function(self)
+			return self:GetPivot(), Vector3.one
 		end,
 		GetExtentsSize = function()
 			return Vector3.one
@@ -327,6 +333,7 @@ local implemented = {
 		end,
 	},
 	ParticleEmitter = { Emit = function() end },
+	Trail = { Clear = function() end },
 	Sound = {
 		Play = function(self)
 			self:SetAttribute("Played", (self:GetAttribute("Played") or 0) + 1)
@@ -385,15 +392,27 @@ local GRID_SIZES = { "1*1Grid", "2*2Grid", "3*3Grid", "4*4Grid" }
 local function gridModel(parent, name)
 	local model = make("Model", name, parent)
 	local part = make("Part", "Base", model)
-	make("Attachment", "Attachment", part)
+	make("Attachment", "Attachment", part, { Position = roblox.Vector3.new(0, 8, 0) })
 	model.PrimaryPart = part
 end
 
-local function makeAssets(buildings: { string }, units: { string })
+-- clips: ชนิดทหาร (หรือ Default) → ชื่อคลิป → { { วินาที, ท่าของ Torso }, ... }
+local function makeAssets(buildings: { string }, units: { string }, clips: any?)
 	local assets = make("Folder", "Assets")
 	local structure = make("Folder", "Structure", assets)
 	for _, name in buildings do
 		gridModel(make("Folder", name, structure), "1")
+	end
+	-- ป้อมที่หันได้: ฐาน → แท่นหมุน (Aim) → ลำกล้อง (Recoil)
+	local turret = structure:FindFirstChild("ArcaneTurret")
+	if turret then
+		local base = turret["1"].PrimaryPart
+		local deck, barrel = make("Part", "Deck", base.Parent), make("Part", "Barrel", base.Parent)
+		local still = CFrame.new()
+		make("Motor6D", "Aim", base, { Part0 = base, Part1 = deck, C0 = still, C1 = still })
+		local recoil = make("Motor6D", "Recoil", deck, { Part0 = deck, Part1 = barrel, C0 = still, C1 = still })
+		recoil:SetAttribute("Kick", 1)
+		recoil:SetAttribute("Muzzle", roblox.Vector3.new(0, 0, -4))
 	end
 	local footprints = make("Folder", "FootPrints", structure)
 	for _, size in GRID_SIZES do
@@ -409,87 +428,59 @@ local function makeAssets(buildings: { string }, units: { string })
 	local unitFolder = make("Folder", "Units", assets)
 	for _, name in units do
 		local model = make("Model", "1", make("Folder", name, unitFolder))
-		model.PrimaryPart = make("Part", "HumanoidRootPart", model)
+		local root = make("Part", if name == "Golem" then "Base" else "HumanoidRootPart", model) -- เหมือนในไฟล์จริง
+		model.PrimaryPart = root
+		local torso = make("Part", "Torso", model, { Anchored = true })
+		make("Motor6D", "RootJoint", root, { Part0 = root, Part1 = torso })
 		make("Animator", "Animator", make("AnimationController", "AnimationController", model))
 	end
+	local animations = make("Folder", "UnitsAnimations", assets)
+	for name, byState in clips or {} do
+		local folder = make("Folder", name, animations)
+		for state, keys in byState do
+			local isLoop = state == "Idle" or state == "Moving"
+			local sequence = make("KeyframeSequence", state, folder, { Loop = isLoop })
+			for _, key in keys do
+				local frame = make("Keyframe", "Keyframe", sequence, { Time = key[1] })
+				local root = make("Pose", "HumanoidRootPart", frame, { Weight = 0, CFrame = CFrame.new(9, 9, 9) })
+				local style = roblox.Enum.PoseEasingStyle[key[3] or "Linear"]
+				make("Pose", "Torso", root, { Weight = 1, CFrame = key[2], EasingStyle = style })
+			end
+		end
+	end
+
+	-- ลูกธนูสี่หน้าตาและแสงดาบ ที่ CombatEffects ใช้
+	local vfx = make("Folder", "VFX", assets)
+	local arrows = make("Folder", "Arrow", vfx)
+	for level = 1, 4 do
+		local arrow = make("Model", tostring(level), arrows)
+		arrow.PrimaryPart = make("Part", "Root", arrow)
+		make("Trail", "Trail", arrow.PrimaryPart)
+	end
+	local slash = make("Model", "SwordSlash", vfx)
+	slash.PrimaryPart = make("Part", "Root", slash)
+	make("Part", "Blade", slash):SetAttribute("Order", 0.5)
 
 	local skin = make("Model", "Default", make("Folder", "MapSkin", assets))
 	skin.PrimaryPart = make("Part", "Ground", skin)
-
-	local ui = make("Folder", "UI", assets)
-	local card = make("Frame", "Troopcard", ui)
-	make("TextLabel", "Troopcount", card)
-	make("TextLabel", "TroopLevel", card)
-	make("TextButton", "Btn", card)
-	make("UIStroke", "UIStroke", card)
-	local status = make("Frame", "MainFrame", make("BillboardGui", "BuilderStatus", ui))
-	make("Frame", "Fill", make("Frame", "ProgressiveBar", status))
-	make("TextLabel", "Counter", make("TextLabel", "TimeCountDown", status))
 	return assets
 end
 
-local function makePlayerGui(shopCards: { string })
-	local gui = make("Folder", "PlayerGui")
-
-	local input = make("Frame", "MainFrame", make("ScreenGui", "MainInPut", gui))
-	make("TextButton", "BuildingShop", input)
-	make("TextButton", "Test_Raid", input)
-
-	local display = make("ScreenGui", "MainDisPlay", gui)
-	local main = make("Frame", "MainFrame", display)
-	local resources = make("Frame", "ResourceFrame", main)
-	for _, name in { "Crystals", "Aethers", "Gems" } do
-		local frame = make("Frame", name, resources)
-		make("TextLabel", "Value", frame)
-		make("Frame", "Fill", frame)
-		make("TextLabel", "MaxValue", frame)
+-- หน้าจอที่เคยวาดใน Studio: ยังอยู่ใน StarterGui แต่โค้ดต้องปิดไว้ (MainDisplayController)
+local OLD_SCREENS = {
+	ScreenGui = { "MainDisPlay", "MainInPut", "Shop", "RaidScreen" },
+	BillboardGui = { "BuildingData", "PlaceBillderboards" },
+}
+local function makeOldScreens(gui): { any }
+	local screens = {}
+	for class, names in OLD_SCREENS do
+		for _, name in names do
+			local screen = make(class, name, gui, { ResetOnSpawn = true })
+			make("TextLabel", "Old", screen, { Text = `old {name}` })
+			table.insert(screens, screen)
+		end
 	end
-	local profile = make("Frame", "ProfileContainer", make("Frame", "ProfileFrame", main))
-	make("TextLabel", "Value", make("Frame", "LevelCount", profile))
-	local bar = make("Frame", "LevelFillBar", profile)
-	make("TextLabel", "PlayerName", bar, { AbsolutePosition = roblox.Vector2.new(120, -8) })
-	make("Frame", "Fill", bar)
-	make("TextLabel", "Value", make("Frame", "Frame", make("Frame", "BuilderHutSlotFrame", main)))
-
-	local bill = make("Frame", "MainFrame", make("BillboardGui", "BuildingData", gui), { Visible = false })
-	make("TextLabel", "BuildingLevel", bill)
-	make("TextLabel", "BuildingName", bill)
-	local place = make("Frame", "MainFrame", make("BillboardGui", "PlaceBillderboards", gui, { Enabled = false }))
-	make("TextButton", "ConfirmBnt", make("Frame", "Confirm", place))
-	make("TextButton", "CancelBnt", make("Frame", "Cancel", place))
-
-	local shop = make("Frame", "MainFrame", make("ScreenGui", "Shop", gui), { Visible = false })
-	local shopResources = make("Frame", "DisplayFrame", make("Frame", "Resource", shop))
-	for _, name in { "Crystals", "Aethers", "Gems" } do
-		make("TextLabel", "Value", make("Frame", name, shopResources))
-	end
-	local top = make("Frame", "CloseContrain", shop)
-	make("TextButton", "CloseBtn", make("Frame", "CloseFrame", top))
-	make("TextLabel", "Cuurent_Category", top, { Text = "Cuurent Category" })
-	local page = make("Frame", "MainFrame2", shop)
-	local tabs = make("Frame", "Category Frame", page)
-	for _, name in { "Army", "Resources", "Defrens", "Trap" } do
-		local tab = make("TextButton", name, tabs, { Text = name, TextSize = 24 })
-		make("TextLabel", "TextLabel", make("Frame", "Frame", tab), { Text = "5" })
-	end
-	local cards = make("ScrollingFrame", "BuildingContrainer", make("Frame", "MainShop", page))
-	for _, name in shopCards do
-		local card = make("Frame", name, cards)
-		make("ViewportFrame", "Viewport", make("TextButton", "MainButton", card))
-		local detail = make("Frame", "DetailFrame", card)
-		make("TextLabel", "Time", make("Frame", "TimeFrame", detail))
-		local cost = make("Frame", "CostFrame", detail)
-		make("TextLabel", "Cost", cost, { TextColor3 = roblox.Color3.new(1, 1, 1) })
-		make("ImageLabel", "Currencry", cost)
-		local name_ = make("Frame", "NameContainer", card)
-		make("TextLabel", "BuildingName", name_)
-		make("TextButton", "DetailBtn", name_)
-	end
-
-	local raid = make("Frame", "MainFrame", make("ScreenGui", "RaidScreen", gui), { Visible = false })
-	make("TextButton", "Btn", make("Frame", "GiveUpframe", make("Frame", "Frame", raid)))
-	make("Frame", "TroopContrain", make("Frame", "BottomFrame", raid))
-	return gui
+	return screens
 end
 
 local function makeMap(zones: number)
@@ -709,6 +700,8 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 	service("RunService", {
 		Heartbeat = heartbeat,
 		RenderStepped = heartbeat,
+		PreSimulation = heartbeat,
+		PreRender = heartbeat,
 		IsStudio = function()
 			return world.studio == true
 		end,
@@ -738,6 +731,11 @@ function World:_side(isServer: boolean, label: string, clockSkew: number)
 	service("Workspace", {
 		GetServerTimeNow = function()
 			return world:_wallTime()
+		end,
+		BulkMoveTo = function(_, parts, places)
+			for index, part in parts do
+				part.CFrame = places[index]
+			end
 		end,
 	})
 
@@ -803,6 +801,7 @@ end
 function World:save(userId: number, data)
 	data = table.clone(data)
 	data.ObstacleAt = data.ObstacleAt or 9e9 -- ต้นไม้กับหินไม่งอกมาขวางเทสที่ไม่เกี่ยว
+	data.Raids = data.Raids or 3 -- คนที่มีเซฟเลยช่วงมือใหม่มาแล้ว (RaidConfig.BEGINNER_RAIDS)
 	self.stores.COB_PlayerData_v1 = self.stores.COB_PlayerData_v1 or {}
 	self.stores.COB_PlayerData_v1[`Player_{userId}`] = {
 		Data = plainCopy(data, "save"),
@@ -1077,15 +1076,14 @@ function Client:_boot(options)
 		end,
 	}
 
-	local cards = options.shopCards
-		or { "ArcaneTurret", "CrystalMine", "AetherSiphon", "ArtificerHut", "ArtificerHut", "Mushroom" }
-	self.gui = makePlayerGui(cards)
+	self.gui = make("Folder", "PlayerGui")
+	makeOldScreens(self.gui)
 	local map, pool = makeMap(options.zones or 4)
 	local workspace = game:GetService("Workspace")
 	workspace.__children.Map, workspace.__children.Pool = map, pool
 	self.map, self.pool = map, pool
 	game.ReplicatedStorage.__children.Assets =
-		makeAssets(options.buildingModels or BUILDING_MODELS, options.unitModels or UNIT_MODELS)
+		makeAssets(options.buildingModels or BUILDING_MODELS, options.unitModels or UNIT_MODELS, options.clips)
 
 	side.service("Workspace", {
 		-- กล้องมองดิ่งลงมาตรงกลางจอ: จุดบนจอ (x, y) = จุดบนพื้น (x, z) เลื่อนตามจุดที่กล้องมอง
@@ -1131,6 +1129,25 @@ function Client:_boot(options)
 		end,
 	})
 	side.service("ContentProvider", { PreloadAsync = function() end })
+	side.service("TextService", {
+		-- ประมาณเอา: ตัวอักษรกว้างครึ่งหนึ่งของความสูง
+		GetTextSize = function(_, text, size, _, room)
+			local width = utf8.len(text) * size / 2
+			return roblox.Vector2.new(math.min(width, room.X), math.max(1, math.ceil(width / room.X)) * size)
+		end,
+	})
+	self.coreGui = {} -- ส่วนของจอที่ Roblox วาดเอง ซึ่งเกมสั่งเปิดปิด
+	local coreCalls = 0
+	side.service("StarterGui", {
+		SetCoreGuiEnabled = function(_, kind, isOn)
+			self.coreGui[kind.Name] = isOn
+		end,
+		SetCore = function(_, name, value)
+			coreCalls += 1
+			assert(coreCalls > 1, `{name} has not been registered by the CoreScripts`) -- เหมือนของจริง: เรียกเร็วไป
+			self.coreGui[name] = value
+		end,
+	})
 	side.service("MarketplaceService", {
 		GetProductInfoAsync = function(_, productId)
 			task.wait(0.2)
@@ -1164,6 +1181,17 @@ function Client:_boot(options)
 	self.bus = side.h:require("ReplicatedStorage.SystemsShared.EventBus")
 	self.events = side.h:require("ReplicatedStorage.Shared.Events")
 	self.zap = side.h:require("ReplicatedStorage.Shared.ZapClient")
+end
+
+-- จดทุกครั้งที่ภาพนี้ใน CombatEffects ถูกเรียกตั้งแต่ตอนนี้ (ยังวาดตามปกติ): { { ค่าที่ส่งมา... }, ... }
+function Client:watch(name: string)
+	local effects = self.side.h:require("ReplicatedStorage.Utils.CombatEffects")
+	local calls, draw = {}, effects[name] or error(`ไม่มีภาพชื่อ {name}`)
+	effects[name] = function(...)
+		table.insert(calls, { ... })
+		return draw(...)
+	end
+	return calls
 end
 
 function Client:controller(name: string)
@@ -1212,20 +1240,75 @@ local function isShown(instance): boolean
 	return true
 end
 
-function Client:texts(): { string }
-	local list = {}
-	for _, element in self.gui:GetDescendants() do
-		if (element:IsA("TextLabel") or element:IsA("TextButton")) and element.Text ~= "" and isShown(element) then
-			table.insert(list, element.Text)
+-- ทุกชิ้นที่มองเห็นอยู่ใต้ root จากบนลงล่าง
+local function eachShown(root, visit: (element: any) -> ())
+	for _, child in root:GetChildren() do
+		local isHidden = (child:IsA("GuiObject") and not child.Visible)
+			or (child:IsA("LayerCollector") and not child.Enabled)
+		if not isHidden then
+			visit(child)
+			eachShown(child, visit)
 		end
 	end
+end
+
+-- ทุกคำที่เห็นในชิ้นนี้ต่อกัน; ไอคอนอ่านเป็นชื่อของมัน (Icons.luau) เช่น "Upgrade 380 Aethers"
+local function read(element): string
+	local words = {}
+	local function add(part)
+		local text = ""
+		if part:IsA("TextLabel") and part:FindFirstChildOfClass("ImageLabel") then
+			text = part.Name
+		elseif part:IsA("TextLabel") or part:IsA("TextButton") then
+			text = part.Text
+		end
+		if text ~= "" then
+			table.insert(words, text)
+		end
+	end
+	add(element)
+	eachShown(element, add)
+	return table.concat(words, " ")
+end
+Client.read = function(_, element): string
+	return read(element)
+end
+
+-- แถวของการ์ดหรือของคอลัมน์ไม่นับเป็นหนึ่งแถว ไม่งั้นคำจากการ์ดคนละใบจะดูเหมือนอยู่ด้วยกัน
+-- (แถวถูกใช้ซ้ำ: การ์ดของแท็บก่อนอาจยังซ่อนอยู่ข้างใน)
+local function hasParts(row): boolean
+	for _, child in row:GetChildren() do
+		local isCard = child:IsA("GuiButton") and child:FindFirstChild("Strip", true)
+		if (isCard or child:IsA("ScrollingFrame")) and child.Visible then
+			return true
+		end
+	end
+	return false
+end
+
+-- ทุกอย่างที่อ่านได้บนจอ: ทั้งแถว ทั้งปุ่ม และข้อความเดี่ยวๆ
+function Client:texts(): { string }
+	local list = {}
+	eachShown(self.gui, function(element)
+		local isRow = element.Name:match("^Row%d") and not hasParts(element)
+		if element:IsA("TextLabel") or element:IsA("GuiButton") or isRow then
+			local text = read(element)
+			if text ~= "" then
+				table.insert(list, text)
+			end
+		end
+	end)
 	return list
 end
 
--- ข้อความแรกบนจอที่มี text อยู่; nil = ไม่เห็น
-function Client:sees(text: string): string?
+-- แถว การ์ด ปุ่ม หรือข้อความแรกบนจอที่มีคำที่ถามครบทุกคำ; nil = ไม่เห็น
+function Client:sees(...: string): string?
 	for _, shown in self:texts() do
-		if shown:find(text, 1, true) then
+		local hasAll = true
+		for _, text in { ... } do
+			hasAll = hasAll and shown:find(text, 1, true) ~= nil
+		end
+		if hasAll then
 			return shown
 		end
 	end
@@ -1235,32 +1318,54 @@ end
 -- ทุกปุ่มที่มองเห็นอยู่
 function Client:buttons(root): { any }
 	local list = {}
-	for _, element in (root or self.gui):GetDescendants() do
-		if element:IsA("GuiButton") and isShown(element) then
-			table.insert(list, element)
-		end
+	if not root or isShown(root) then
+		eachShown(root or self.gui, function(element)
+			if element:IsA("GuiButton") then
+				table.insert(list, element)
+			end
+		end)
 	end
 	return list
 end
 
--- กดปุ่มที่มองเห็นอยู่ หาจากชื่อ ข้อความบนปุ่ม หรือข้อความที่ขึ้นต้น (within = ชื่อกรอบที่ปุ่มอยู่ข้างใน)
+-- หน้าต่างที่เปิดอยู่ (Ui.window); nil = ไม่มี
+function Client:window()
+	for _, screen in self.gui:GetChildren() do
+		if screen.Enabled and screen:FindFirstChild("Dim", true) then
+			return screen
+		end
+	end
+	return nil
+end
+
+-- หน้าต่างบังทุกอย่างข้างหลัง: ผู้เล่นต้องแตะนอกหน้าต่างเพื่อปิดก่อน ถึงจะแตะ button (หรือพื้น) ได้
+function Client:_reach(button)
+	local window = self:window()
+	if window and not (button and button:IsDescendantOf(window)) then
+		self:_click(window:FindFirstChild("Dim", true))
+	end
+end
+
+-- กดปุ่มที่มองเห็นอยู่ หาจากชื่อ ข้อความบนปุ่ม หรือข้อความที่ขึ้นต้น (within = ชื่อจอหรือกรอบที่ปุ่มอยู่ข้างใน)
 function Client:press(label: string, within: string?)
 	currentTask = self.side.task
 	local root = if within then self.gui:FindFirstChild(within, true) else self.gui
 	assert(root, `ไม่มี {within}`)
-	local found = nil
+	local window, found, foundRank = self:window(), nil, 0
 	for _, element in self:buttons(root) do
-		local text = if element:IsA("TextButton") then element.Text else ""
-		if element.Name == label or text == label then
-			found = element
-			break
-		elseif text:sub(1, #label) == label then
-			found = found or element
+		local text = read(element)
+		local rank = if element.Name == label or text == label then 2 elseif text:sub(1, #label) == label then 1 else 0
+		if rank > 0 and window and element:IsDescendantOf(window) then
+			rank += 2 -- ปุ่มในหน้าต่างอยู่หน้าสุด
+		end
+		if rank > foundRank then
+			found, foundRank = element, rank
 		end
 	end
 	if not found then
-		error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {table.concat(self:texts(), " | ")}`, 2)
+		error(`ไม่เห็นปุ่ม "{label}"; บนจอมี: {read(self.gui)}`, 2)
 	end
+	self:_reach(found)
 	self:_click(found)
 	return found
 end
@@ -1276,29 +1381,69 @@ function Client:_click(button)
 	button.MouseButton1Click:Fire()
 end
 
--- กดปุ่มในแถวของหน้าต่าง (Ui.window) ที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว
+-- กดในแถวหรือการ์ดที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว หรือตัวการ์ดเอง
 function Client:pressRow(rowText: string, button: string?)
 	currentTask = self.side.task
-	for _, label in self.gui:GetDescendants() do
-		if label:IsA("TextLabel") and isShown(label) and label.Text:find(rowText, 1, true) then
-			local row = label.Parent
-			for _, element in if row.Name:match("^Row%d") then row:GetChildren() else {} do
-				if element:IsA("TextButton") and isShown(element) then
-					if not button or element.Text:sub(1, #button) == button then
-						self:_click(element)
-						return element
-					end
+	local function isWanted(element): boolean
+		return element:IsA("GuiButton")
+			and element.Visible
+			and (not button or element.Name == button or read(element):sub(1, #button) == button)
+	end
+	local found = nil
+	eachShown(self.gui, function(row)
+		if found or not row.Name:match("^Row%d") or not read(row):find(rowText, 1, true) then
+			return
+		end
+		local exact = if button then row:FindFirstChild(button) else nil
+		if exact and exact:IsA("GuiButton") and exact.Visible then
+			found = exact -- "Upgrade" ไม่ใช่ "Upgrade 5"
+			return
+		end
+		for _, element in row:GetChildren() do
+			local isCard = element:IsA("GuiButton") and element:FindFirstChild("Strip", true) ~= nil
+			if isCard and element.Visible and read(element):find(rowText, 1, true) then
+				found = if button then nil else element
+				for _, inside in element:FindFirstChild("Face"):GetChildren() do
+					found = found or (if isWanted(inside) then inside else nil)
+				end
+				return
+			elseif not isCard and isWanted(element) then
+				-- ปุ่มชิดขวาทั้งหมด ยิ่งอยู่ซ้าย Offset ยิ่งน้อย
+				if not found or element.Position.X.Offset < found.Position.X.Offset then
+					found = element
 				end
 			end
 		end
+	end)
+	if not found then
+		error(
+			`ไม่เห็นปุ่ม {button or ""} ในแถว "{rowText}"; บนจอมี: {read(
+				self.gui
+			)}`,
+			2
+		)
 	end
-	error(
-		`ไม่เห็นปุ่ม {button or ""} ในแถว "{rowText}"; บนจอมี: {table.concat(
-			self:texts(),
-			" | "
-		)}`,
-		2
-	)
+	self:_reach(found)
+	self:_click(found)
+	return found
+end
+
+-- เลิก raid; ระหว่างสู้เกมถามก่อนว่าแน่ใจไหม จึงกดสองครั้ง
+function Client:giveUp()
+	if self:sees("End battle") then
+		self:press("End battle")
+		self:press("End battle")
+	else
+		self:press("Go home")
+	end
+end
+
+-- ตัวละครเกิดใหม่: Roblox ก๊อปหน้าจอใน StarterGui ให้อีกชุด
+function Client:respawn()
+	for _, screen in makeOldScreens(self.gui) do
+		self.gui.ChildAdded:Fire(screen)
+	end
+	self.world:step(0.1)
 end
 
 -- พิมพ์ในช่องที่มีคำบอกใบ้ hint แล้วกด Enter
@@ -1351,6 +1496,7 @@ end
 
 -- แตะพื้นที่ช่อง (gridX, gridZ)
 function Client:tap(gridX: number, gridZ: number, kind: string?)
+	self:_reach()
 	local input = pointer(kind or "MouseButton1", (gridX + 0.5) * CELL, (gridZ + 0.5) * CELL)
 	self.input.InputBegan:Fire(input, false)
 	self.input.InputEnded:Fire(input, false)
@@ -1363,6 +1509,7 @@ end
 
 -- คลิกที่ตึกของตัวเอง
 function Client:clickBuilding(buildingId: string)
+	self:_reach()
 	local model = assert(self:buildingModel(buildingId), `ไม่มีโมเดลของ {buildingId}`)
 	self.aim = { Instance = model.PrimaryPart, Position = Vector3.zero }
 	local input = pointer("MouseButton1", 0, 0)
@@ -1391,9 +1538,9 @@ end
 
 -- เลือกการ์ดทหารใน raid แล้ววางที่ช่อง
 function Client:deploy(unitEnum: number, gridX: number, gridZ: number)
-	for card, entry in self:controller("InraidController")._cardActivated do
-		if entry.unitEnum == unitEnum then
-			card.Btn.Activated:Fire()
+	for _, card in self:controller("InraidController")._cards do
+		if card.UnitEnum == unitEnum and not card.Skill then
+			self:_click(card.Button)
 			self:tap(gridX, gridZ)
 			return
 		end

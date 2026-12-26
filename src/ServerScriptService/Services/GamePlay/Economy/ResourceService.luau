@@ -24,7 +24,7 @@ end
 
 function ResourceService:_space(player: Player, resource: string): number
 	local buildings: any = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
-	local storage = BaseStats.Storage(buildings)[resource]
+	local storage = BaseStats.Storage(buildings)[resource] or math.huge
 	local balance: any = self._PlayerDataService:Get(player, resource) or 0
 	return math.max(storage - balance, 0)
 end
@@ -59,7 +59,7 @@ function ResourceService:Collect(player: Player, collectorType: string)
 		if taken > 0 then
 			total += taken
 			local collected = table.clone(record)
-			collected[FIELD.LastCollectedTime] = now - (mine.Amount - taken) // mine.ProductionRate
+			collected[FIELD.LastCollectedTime] = now - (mine.Stored - taken) // mine.ProductionRate
 			self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, collected)
 		end
 	end

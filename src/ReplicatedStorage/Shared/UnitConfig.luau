@@ -26,7 +26,8 @@ export type UnitLevelData = {
 	RecoverTime: number?, -- วินาทีที่ต้องพักหลังถูกวาง
 }
 
--- 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
+-- แอนิเมชันที่อัปโหลดแล้ว: 1 = Idle, 2 = Moving, 3 = Attacking, 4 = Dead
+-- ไม่ใส่ = ใช้คลิปใน Assets.UnitsAnimations (ดู UnitController)
 export type AnimationId = { [number]: string }
 
 export type UnitData = {
@@ -34,6 +35,7 @@ export type UnitData = {
 	AnimationId: AnimationId,
 	Description: string,
 	IsHero: boolean?, -- มีตัวเดียว ไม่ต้องฝึก ไม่กินที่ ไม่หมดไป แค่ต้องพักฟื้น
+	IsPlayer: boolean?, -- ฮีโร่ที่เป็นตัวผู้เล่นเอง: หน้าตาคืออวตาร และเลือกสกิลเองได้
 	Spell: { Radius: number, Duration: number }?, -- มี = เป็นเวทมนตร์: วงกว้างกี่ช่อง อยู่นานกี่ tick
 
 	-- นิสัยของทหารชนิดนี้ เหมือนกันทุก level (ไม่ใส่ = ไม่มี)
@@ -43,6 +45,7 @@ export type UnitData = {
 	DiesOnAttack: boolean?, -- ตีได้ครั้งเดียว
 	Space: number?, -- ที่ในกองทัพ; ไม่ใส่ = 1
 	IsFlying: boolean?, -- บินตรงไปหาเป้า ข้ามกำแพงและตึก
+	Look: BuildingConfig.Look?, -- หน้าตาของการตี ไม่ใส่ = ชกหรือฟาดธรรมดา
 
 	[number]: UnitLevelData, -- เขียนแค่ level 1 ที่เหลือคิดจาก GROWTH
 }
@@ -53,7 +56,6 @@ local Units: { [string]: UnitData } = {
 		Description = "Runs to mines, storages and the Nexus. Double damage there.",
 		Prefers = "Resources",
 		PreferredDamage = 2,
-		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
 		AnimationId = {},
 		[1] = {
 			TrainCost = 5,
@@ -71,8 +73,7 @@ local Units: { [string]: UnitData } = {
 	["Barbarian"] = {
 		UnlockLevel = 0,
 		Description = "Attacks the nearest building.",
-		-- @TODO [ANIM] ยังมีแค่ Moving — ขาด [1] Idle, [3] Attacking, [4] Dead
-		--   ตอนนี้ใช้ id เดียวกับ Goblin ไปก่อน
+		Look = "Slash",
 		AnimationId = {},
 		[1] = {
 			TrainCost = 10,
@@ -91,9 +92,7 @@ local Units: { [string]: UnitData } = {
 		UnlockLevel = 1,
 		Description = "Tough but slow. Goes for defences first.",
 		Prefers = "Defence",
-		AnimationId = {
-			[2] = "rbxassetid://125749145", -- Moving
-		},
+		AnimationId = {},
 		[1] = {
 			TrainCost = 15,
 			TrainTime = 6,
@@ -110,6 +109,7 @@ local Units: { [string]: UnitData } = {
 	["Bomber"] = {
 		UnlockLevel = 2,
 		Description = "Blows a hole in a wall, and dies.",
+		Look = "Bomb",
 		Prefers = "Wall",
 		PreferredDamage = 40,
 		SplashRadius = 1,
@@ -132,6 +132,7 @@ local Units: { [string]: UnitData } = {
 	["Archer"] = {
 		UnlockLevel = 1,
 		Description = "Shoots from far away, also over walls.",
+		Look = "Arrow",
 		AnimationId = {},
 		[1] = {
 			TrainCost = 12,
@@ -149,6 +150,7 @@ local Units: { [string]: UnitData } = {
 	["Wizard"] = {
 		UnlockLevel = 3,
 		Description = "Hits buildings that stand close together.",
+		Look = "Magic",
 		SplashRadius = 1,
 		Space = 4,
 		AnimationId = {},
@@ -184,10 +186,92 @@ local Units: { [string]: UnitData } = {
 			AttackCooldown = 10,
 		},
 	},
+	["Ogre"] = {
+		UnlockLevel = 4,
+		Description = "Huge and very tough. Its club also hits what stands next to the target.",
+		SplashRadius = 1,
+		Space = 6,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 110,
+			TrainTime = 35,
+			UpgradeCost = 600,
+			UpgradeTime = 60,
+			MaxHp = 1500,
+
+			Damage = 100,
+			WalkSpeed = 1,
+			Range = 1,
+			AttackCooldown = 20,
+		},
+	},
+	["Airship"] = {
+		UnlockLevel = 3,
+		Description = "Flies to the defences first and drops bombs on them.",
+		Look = "Cannon",
+		Prefers = "Defence",
+		SplashRadius = 1,
+		IsFlying = true,
+		Space = 5,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 70,
+			TrainTime = 20,
+			UpgradeCost = 400,
+			UpgradeTime = 40,
+			MaxHp = 350,
+
+			Damage = 140,
+			WalkSpeed = 2,
+			Range = 0, -- ทิ้งระเบิดจากเหนือหัวเป้า
+			AttackCooldown = 30,
+		},
+	},
+	["Wyvern"] = {
+		UnlockLevel = 5,
+		Description = "Flies, and its fire burns buildings that stand close together.",
+		Look = "Beam",
+		SplashRadius = 1,
+		IsFlying = true,
+		Space = 10,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 250,
+			TrainTime = 60,
+			UpgradeCost = 800,
+			UpgradeTime = 90,
+			MaxHp = 1200,
+
+			Damage = 110,
+			WalkSpeed = 3,
+			Range = 2,
+			AttackCooldown = 15,
+		},
+	},
+	["Golem"] = {
+		UnlockLevel = 5,
+		Description = "The toughest of all. Slowly walks to the defences and lets them shoot at it.",
+		Prefers = "Defence",
+		Space = 12,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 280,
+			TrainTime = 80,
+			UpgradeCost = 1000,
+			UpgradeTime = 120,
+			MaxHp = 4500,
+
+			Damage = 60,
+			WalkSpeed = 1,
+			Range = 1,
+			AttackCooldown = 20,
+		},
+	},
 	["Knight"] = {
 		UnlockLevel = 2,
 		IsHero = true,
-		Description = "Hero: can join every raid, but needs a rest afterwards.",
+		Description = "Hero: joins your raids, rests afterwards, and always guards your base.",
+		Look = "Slash",
 		AnimationId = {},
 		[1] = {
 			TrainCost = 0,
@@ -198,6 +282,49 @@ local Units: { [string]: UnitData } = {
 			MaxHp = 800,
 
 			Damage = 60,
+			WalkSpeed = 3,
+			Range = 1,
+			AttackCooldown = 10,
+		},
+	},
+	["CrystalWarden"] = {
+		UnlockLevel = 4,
+		IsHero = true,
+		Description = "Hero: slower than the Knight, but tougher, and the sword also hits buildings next to the target.",
+		Look = "Slash",
+		SplashRadius = 1,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 0,
+			TrainTime = 0,
+			UpgradeCost = 900,
+			UpgradeTime = 90,
+			RecoverTime = 420,
+			MaxHp = 1300,
+
+			Damage = 75,
+			WalkSpeed = 2,
+			Range = 1,
+			AttackCooldown = 12,
+		},
+	},
+
+	["Commander"] = {
+		UnlockLevel = 3,
+		IsHero = true,
+		IsPlayer = true,
+		Description = "This is you! Stronger than any hero, with room for four items and the skills that you choose.",
+		Look = "Slash",
+		AnimationId = {},
+		[1] = {
+			TrainCost = 0,
+			TrainTime = 0,
+			UpgradeCost = 1000,
+			UpgradeTime = 90,
+			RecoverTime = 480,
+			MaxHp = 1500,
+
+			Damage = 90,
 			WalkSpeed = 3,
 			Range = 1,
 			AttackCooldown = 10,
@@ -241,11 +368,11 @@ local GROWTH = {
 	Boost = 1.2,
 	RecoverTime = 1.3,
 }
-local MAX_LEVEL = 5
+UnitConfig.MAX_LEVEL = 5
 
 UnitConfig.ALL = {} :: { number } -- UnitEnum ทุกชนิด เรียงตามเลข
 for unitType, unitData in Units do
-	growLevels(unitData, GROWTH, MAX_LEVEL)
+	growLevels(unitData, GROWTH, UnitConfig.MAX_LEVEL)
 	table.insert(UnitConfig.ALL, GameEnum:GetUnitTypeIdByName(unitType))
 end
 table.sort(UnitConfig.ALL)

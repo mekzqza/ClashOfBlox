@@ -21,6 +21,31 @@ local BuildingTypeById: { [number]: string } = {
 	[18] = "Mortar",
 	[19] = "SkyBallista",
 	[20] = "BombTrap",
+	[21] = "StormSpire",
+	[22] = "MageTower",
+	[23] = "EagleArtillery",
+	[24] = "TreeSmall",
+	[25] = "TreeMedium",
+	[26] = "TreeLarge",
+	[27] = "TreeSuperLarge",
+	[28] = "StoneSmall",
+	[29] = "StoneMedium",
+	[30] = "StoneLarge",
+	[31] = "StoneSuperLarge",
+	[32] = "ChristmasGlobe",
+	[33] = "NewYearClock",
+	[34] = "LunarDragon",
+	[35] = "SongkranElephant",
+	[36] = "HalloweenPumpkin",
+	[37] = "KrathongPond",
+	[38] = "SkyMine",
+	[39] = "SpringTrap",
+	[40] = "EmberSpire",
+	[41] = "WindHorn",
+	[42] = "SpellForge",
+	[43] = "RuneLab",
+	[44] = "AllianceHall",
+	[45] = "RewardChest",
 }
 
 local UnitTypeById: { [number]: string } = {
@@ -35,6 +60,12 @@ local UnitTypeById: { [number]: string } = {
 	[9] = "Healing",
 	[10] = "Rage",
 	[11] = "Knight",
+	[12] = "Ogre",
+	[13] = "Airship",
+	[14] = "Wyvern",
+	[15] = "Golem",
+	[16] = "CrystalWarden",
+	[17] = "Commander",
 }
 
 local MapSkinById: { [number]: string } = {
@@ -48,6 +79,8 @@ local BuildingTypeIdByName: { [string]: number } = {}
 for id, name in BuildingTypeById do
 	BuildingTypeIdByName[name] = id
 end
+
+GameEnum.BUILDINGS = #BuildingTypeById -- ตึกมีกี่ชนิด: วนได้ตั้งแต่ 1 ถึงเลขนี้
 
 -- ชื่อที่ผู้เล่นเห็น: "SummonAltar" → "Summon Altar"
 function GameEnum.Display(name: string): string

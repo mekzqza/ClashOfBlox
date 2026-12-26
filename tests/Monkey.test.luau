@@ -13,14 +13,16 @@ local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 local ROUNDS, ACTIONS = 12, 12 -- ตรวจทุกอย่างหลังแต่ละรอบ; การกระทำต่อรอบของแต่ละคน
 local CHEATER = 3 -- คนเดียวที่ส่งข้อความปลอมด้วย
 
--- ชื่อบนปุ่มเมนู และชื่อหน้าต่างที่มันเปิด
+-- ชื่อปุ่ม จอที่ปุ่มอยู่ และชื่อหน้าต่างที่มันเปิด
 local WINDOWS = {
-	{ "Army", "Train Troops" },
-	{ "Troop levels", "Troop Levels" },
-	{ "Raid log", "Raid log" },
-	{ "Clan", "Clan" },
-	{ "Clan", "Clan" },
-	{ "Gems", "Gems" },
+	{ "Army", "Menu", "Your Army" },
+	{ "Army", "Menu", "Your Army" },
+	{ "Raid log", "Menu", "Raid log" },
+	{ "Clan", "Menu", "Clan" },
+	{ "Clan", "Menu", "Clan" },
+	{ "BuildingShop", "Menu", "Shop" },
+	{ "Bag", "Menu", "Your Bag" },
+	{ "BuyGems", "Money", "Gems" },
 }
 
 local function randomizer(seed: number)
@@ -30,30 +32,52 @@ local function randomizer(seed: number)
 	end
 end
 
--- ข้อความที่ผ่าน Zap ได้ แต่เนื้อหามั่ว
-local function forgery(int, one): (string, any)
+-- ข้อความที่ผ่าน Zap ได้ แต่เนื้อหามั่ว; items, skills = ชื่อที่มีจริงทั้งหมด บวก "junk"
+local function forgery(int, one, items, skills): (string, any)
 	local spot = { Gridx = int(0, 60), Gridz = int(0, 60) }
+	local ids = one({ {}, { `n{int(1, 12)}` }, { `n{int(1, 12)}`, `n{int(1, 12)}`, "junk" } })
 	local messages = {
 		C2S_CLIENT_READY = {},
-		C2S_PLAYER_REQUEST_PLACE = { Gridx = spot.Gridx, Gridz = spot.Gridz, BuildingEnum = int(0, 25) },
-		C2S_UPDATE_BUILDING_POSITION = { BuildingId = `n{int(1, 12)}`, Gridx = spot.Gridx, Gridz = spot.Gridz },
+		C2S_PLAYER_REQUEST_PLACE = {
+			Gridx = spot.Gridx,
+			Gridz = spot.Gridz,
+			BuildingEnum = one({ 17, int(0, 60) }),
+			ToX = one({ spot.Gridx, int(0, 60) }),
+			ToZ = one({ spot.Gridz, int(0, 60) }),
+		},
+		C2S_UPDATE_BUILDING_POSITION = {
+			BuildingId = `n{int(1, 12)}`,
+			Gridx = spot.Gridx,
+			Gridz = spot.Gridz,
+			Others = ids,
+			IsTurned = int(1, 2) == 1,
+		},
 		C2S_BUILDING_ACTION = {
 			BuildingId = `n{int(1, 12)}`,
-			Action = one({ "Upgrade", "UpgradeAll", "FinishNow", "Clear" }),
+			Action = one({ "Upgrade", "FinishNow", "Clear" }),
+			Others = ids,
 		},
-		C2S_PLAYER_CLICK_COLLECTOR = { CollectorType = one({ "CrystalCollector", "AetherCollector", "Nothing" }) },
-		C2S_TROOP_ACTION = { UnitEnum = int(0, 13), Action = one({ "Train", "Upgrade", "FinishNow", "Recover" }) },
+		C2S_PLAYER_CLICK_COLLECTOR = {
+			CollectorType = one({ "CrystalCollector", "AetherCollector", "GemCollector", "Nothing" }),
+		},
+		C2S_TROOP_ACTION = {
+			UnitEnum = int(0, 18),
+			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
+		},
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
 		C2S_REQUEST_LEADERBOARD = {},
 		C2S_REQUEST_FINDING_RAID = {},
 		C2S_RAID_TARGET_ARRIVED = {},
 		C2S_DEPLOY_TROOP = {
-			UnitEnum = int(0, 13),
+			UnitEnum = int(0, 18),
 			Gridx = spot.Gridx,
 			Gridz = spot.Gridz,
 			Tick = int(0, 1300),
 		},
 		C2S_RAID_ENDED = { Tick = int(0, 1300) },
+		C2S_USE_SKILL = { Skill = one(skills), Tick = int(0, 1300) },
+		C2S_SKILL_ACTION = { Skill = one(skills), Action = one({ "Roll", "Upgrade", "Carry" }) },
+		C2S_WEAR_ITEM = { Item = one(items), UnitEnum = int(0, 18) },
 		C2S_REQUEST_TOP_CLANS = {},
 		C2S_CLAN_ACTION = {
 			Action = one({
@@ -108,11 +132,28 @@ local function play(seed: number)
 	local BuildingConfig = shared:require("ReplicatedStorage.Shared.BuildingConfig")
 	local ClanConfig = shared:require("ReplicatedStorage.Shared.ClanConfig")
 	local GameEnum = shared:require("ReplicatedStorage.Shared.GameEnum")
+	local RaidConfig = shared:require("ReplicatedStorage.Shared.RaidConfig")
 	local TownHallConfig = shared:require("ReplicatedStorage.Shared.TownHallConfig")
 	local Army = shared:require("ReplicatedStorage.Shared.Army")
+	local ItemConfig = shared:require("ReplicatedStorage.Shared.ItemConfig")
+	local SkillConfig = shared:require("ReplicatedStorage.Shared.SkillConfig")
+	local itemNames, skillNames = table.clone(ItemConfig.ALL), table.clone(SkillConfig.ALL)
+	table.insert(itemNames, "junk")
+	table.insert(skillNames, "junk")
 
 	local function base()
 		local nexus = int(1, 5)
+		local items, skills = {}, {}
+		for _, name in ItemConfig.ALL do
+			if int(1, 2) == 1 then
+				items[name] = { Level = int(1, ItemConfig.MAX_LEVEL) }
+			end
+		end
+		for _, name in SkillConfig.ALL do
+			if int(1, 2) == 1 then
+				skills[name] = { Level = int(1, SkillConfig.MAX_LEVEL) }
+			end
+		end
 		return {
 			PlayerBuildings = {
 				n1 = { 18, 24, 7, nexus, 0, 0 },
@@ -126,9 +167,13 @@ local function play(seed: number)
 			Aethers = int(0, 2000),
 			Gems = int(0, 300),
 			Trophies = int(0, 300),
+			Raids = int(0, 9), -- ต่ำกว่า 3 = มือใหม่
 			ShieldUntil = if seed % 3 == 0 then 2e9 else 0, -- หนึ่งในสามเกม ทุกคนมีโล่: มีแต่ฐานของคอมพิวเตอร์ให้ตี
 			ObstacleAt = 0,
 			Troops = World.army(8, 2, 2),
+			Items = items,
+			Skills = skills,
+			Orbs = int(0, 9),
 		}
 	end
 	for userId = 1, 3 do
@@ -190,12 +235,12 @@ local function play(seed: number)
 	local actions
 	actions = {
 		function(me)
-			local buttons = me:buttons()
+			local buttons = me:buttons(me:window()) -- หน้าต่างบังปุ่มที่อยู่ข้างหลัง
 			if #buttons == 0 then
 				return
 			end
 			local button = one(buttons)
-			note(`P{me.id} presses {if button:IsA("TextButton") then button.Text else button.Name}`)
+			note(`P{me.id} presses {button.Name} "{me:read(button)}"`)
 			me:_click(button)
 		end,
 		function(me)
@@ -227,7 +272,7 @@ local function play(seed: number)
 		end,
 		function(me)
 			if isHome(me) then
-				local kind = GameEnum:GetBuildingTypeById(int(1, 20))
+				local kind = GameEnum:GetBuildingTypeById(int(1, GameEnum.BUILDINGS))
 				local x, z = int(0, 47), int(0, 47)
 				note(`P{me.id} places {kind} at {x},{z}`)
 				me:place(kind, x, z)
@@ -240,17 +285,19 @@ local function play(seed: number)
 				world:step(int(0, 60) / 10)
 			end
 			for _ = 1, int(1, 6) do
-				local cards = {}
-				for _, entry in me:controller("InraidController")._cardActivated do
-					table.insert(cards, entry.unitEnum)
+				local cards = me:controller("InraidController")._cards
+				if #cards == 0 or isHome(me) then
+					break
 				end
-				table.sort(cards)
-				if #cards > 0 and not isHome(me) then
-					local unitEnum, x, z = one(cards), int(0, 49), int(0, 49)
-					note(`P{me.id} drops {unitEnum} at {x},{z}`)
-					me:deploy(unitEnum, x, z)
-					world:step(int(0, 10) / 10)
+				local card, x, z = one(cards), int(0, 49), int(0, 49)
+				if card.Skill then
+					note(`P{me.id} uses {card.Skill}`)
+					me:_click(card.Button)
+				else
+					note(`P{me.id} drops {card.UnitEnum} at {x},{z}`)
+					me:deploy(card.UnitEnum, x, z)
 				end
+				world:step(int(0, 10) / 10)
 			end
 		end,
 		function(me)
@@ -268,25 +315,25 @@ local function play(seed: number)
 		end,
 		function(me)
 			if me.id == CHEATER then
-				local name, payload = forgery(int, one)
+				local name, payload = forgery(int, one, itemNames, skillNames)
 				note(`P{me.id} forges {name}`)
 				me:forge(name, payload)
 			end
 		end,
 		function(me)
-			local label, title = table.unpack(one(WINDOWS))
+			local label, screen, title = table.unpack(one(WINDOWS))
 			local window = me.gui:FindFirstChild(title)
-			if not isHome(me) or not me.gui.Menu.Enabled then
+			if not isHome(me) or not me.gui[screen].Enabled then
 				return
 			elseif not window.Enabled then
-				me:press(label, "Menu")
+				me:press(label, screen)
 			end
 			for _ = 1, int(1, 5) do
 				world:step(int(1, 25) / 10)
 				local buttons = me:buttons(window)
 				if #buttons > 0 then
 					local button = one(buttons)
-					note(`P{me.id} presses {button.Text} in {title}`)
+					note(`P{me.id} presses {button.Name} "{me:read(button)}" in {title}`)
 					me:_click(button)
 				end
 			end
@@ -387,9 +434,23 @@ local function play(seed: number)
 			end
 		end
 
-		local own, gifts = Army.Space(save.Troops)
-		ok(own <= BaseStats.ArmySpace(buildings), "army is too big")
-		ok(gifts <= ClanConfig.GIFT_SPACE, "too many gifts")
+		local level = Army.LevelOf(save.TroopLevels, GameEnum:GetUnitTypeIdByName("Commander"), world:time())
+		ok(SkillConfig.CountOn(save.Skills) <= SkillConfig.Slots(level), "carries too many skills")
+		local worn = {}
+		for name, item in save.Items do
+			ok(item.Level <= ItemConfig.MAX_LEVEL, `{name} is level {item.Level}`)
+			if item.On then
+				local place = `{item.On}: {ItemConfig.SlotOf(item.On, name)}`
+				eq(worn[place], nil, `two items in one place ({place})`)
+				worn[place] = name
+			end
+		end
+
+		local used = Army.Space(save.Troops, buildings)
+		ok(used.Camp <= BaseStats.ArmySpace(buildings), "army is too big")
+		ok(used.Gifts <= ClanConfig.GiftSpace(buildings), "too many gifts")
+		-- เซิร์ฟเวอร์ล่มก่อนเซฟ: จำนวน raid ย้อนกลับได้ แต่บันทึกที่คนอื่นส่งมายังอยู่
+		ok(hasCrashed or #save.RaidLog == 0 or not RaidConfig.IsBeginner(save.Raids), "somebody raided a beginner")
 	end
 
 	-- จอของผู้เล่นตรงกับ server (ให้เวลาข้อความที่ยังเดินทางอยู่)
@@ -409,14 +470,40 @@ local function play(seed: number)
 				wrong = difference(onClient:split(" | "), onServer:split(" | "), `P{me.id} base on screen / real`)
 			end
 			if wrong == "" then
-				return
+				break
 			end
 			world:step(0.1)
 		end
-		error(wrong, 0)
+		eq(wrong, "")
+
+		local open = 0
+		for _, screen in me.gui:GetChildren() do
+			open += if screen.Enabled and screen:FindFirstChild("Dim", true) then 1 else 0
+		end
+		ok(open <= (if isHome(me) then 1 else 0), `{open} windows are open`)
+		eq(me.gui.Menu.Enabled, isHome(me), "the menu is for home only")
+
+		if isHome(me) then
+			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่ที่เดินอยู่ในบ้าน: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
+			local awake, heroes = me:controller("UnitController")._awake, me:controller("HomeHeroController")._heroes
+			local expected = Army.Guards(me:data().PlayerBuildings, me:data(), world:time())
+			for _, guard in expected do
+				local hero = heroes[guard.UnitEnum]
+				ok(hero and awake[hero.Model], `P{me.id} has no hero at home`)
+				ok(hero.Model:IsDescendantOf(me.map), "the hero is not in the world")
+				local x, z = hero.Cell.GridX, hero.Cell.GridZ
+				ok(me:controller("GridController"):CanPlaceAt(x, z, 1, 1), `the hero stands on something at {x},{z}`)
+			end
+			local count = 0
+			for _ in awake do
+				count += 1
+			end
+			eq(count, #expected, "models outside of the pool")
+		end
 	end
 
 	-- raid ล่าสุดที่เพิ่งจบ: server คิดได้ผลเดียวกับที่เห็น; คนโกงส่งทหารที่จอไม่รู้จัก จึงไม่ต้องตรง
+	local compared, onPlayers = 0, 0 -- ตรวจไปกี่ครั้ง และในนั้นตีคนจริงกี่ครั้ง
 	local function compareRaid(me)
 		local shown = me.ended[#me.ended]
 		if me.compared == #me.ended then
@@ -433,9 +520,14 @@ local function play(seed: number)
 			`{shown.Stars} stars {shown.DestroyedPercent}% {shown.Reason}`,
 			"raid result"
 		)
+		local target, raidsBefore = match.Target, me:data().Raids - 1
+		ok(
+			target.UserId == RaidConfig.COMPUTER or target.War or not RaidConfig.IsBeginner(raidsBefore),
+			"a beginner met a real player"
+		)
+		onPlayers += if target.UserId == RaidConfig.COMPUTER then 0 else 1
 	end
 
-	local compared = 0
 	local fine, problem = pcall(function()
 		for userId = 1, 3 do
 			join(userId)
@@ -487,7 +579,7 @@ local function play(seed: number)
 	if not fine then
 		error(`seed {seed}: {problem}\n      {table.concat(log, "\n      ")}`, 0)
 	end
-	local reached = { `{compared} raids compared` }
+	local reached = { `{compared} raids compared, {onPlayers} on real players` }
 	local function count(name: string, list)
 		local total = 0
 		for _ in list or {} do

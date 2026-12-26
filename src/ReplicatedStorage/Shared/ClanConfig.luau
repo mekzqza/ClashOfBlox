@@ -1,5 +1,8 @@
 --!strict
 -- ตัวเลขและกติกาของคลันที่ server กับหน้าจอต้องเห็นตรงกัน
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+
 export type Role = "Leader" | "Elder" | "Member"
 export type Member = {
 	Name: string,
@@ -27,7 +30,7 @@ local ClanConfig = {
 	NAME_MIN = 3,
 	NAME_MAX = 20,
 	LOG_SIZE = 30,
-	GIFT_SPACE = 10, -- รับทหารจากคลันได้เกินค่ายตัวเองกี่ที่
+	GIFT_SPACE = 10, -- รับทหารจากคลันได้เกินค่ายตัวเองกี่ที่ ถ้ายังไม่มี Alliance Hall
 	ASK_SECONDS = 600, -- ขอทหารได้ครั้งละกี่วินาที
 
 	-- แชทของผู้เล่นใน Roblox ต้องผ่าน TextChatService ซึ่งไปไม่ถึงคนที่อยู่คนละเซิร์ฟเวอร์
@@ -43,6 +46,10 @@ local ClanConfig = {
 		"See you later!",
 	},
 }
+
+function ClanConfig.GiftSpace(buildings: BaseStats.Buildings): number
+	return ClanConfig.GIFT_SPACE + BaseStats.Sum(buildings, "AllianceHall", "GiftSpace")
+end
 
 -- ข้อความเดิมซ้ำติดกันเหลือบรรทัดเดียว
 function ClanConfig.AddLog(clan: Clan, text: string)

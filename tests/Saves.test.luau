@@ -46,6 +46,7 @@ end
 local function join(data)
 	local world = World.new()
 	world:save(7, data)
+	world:saved(7).Raids = data.Raids -- world:save เติมให้ แต่เซฟเก่าจริงๆ ไม่มี
 	local before = text(world:saved(7))
 	local server = world:server()
 	return server:join({ UserId = 7, Name = "Me" }), world, server, before
@@ -65,7 +66,7 @@ test(
 		ok(me:buildingModel("n5"))
 		me:give("Aethers", 500)
 		me:press("Army")
-		me:pressRow("Goblin", "5 Aethers")
+		me:pressRow("Goblin 5 Aethers")
 		world:step(1)
 		eq(#me:data().Troops, 1)
 

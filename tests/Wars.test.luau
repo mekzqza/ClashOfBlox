@@ -28,6 +28,7 @@ local function clans(sizes: { [string]: number }, options)
 			world:save(userId, {
 				ClanId = name,
 				Trophies = userId,
+				Raids = 0, -- มือใหม่ก็ตีและโดนตีในสงครามได้
 				PlayerBuildings = ONE_MINE,
 				Troops = World.army(20),
 			})
@@ -101,9 +102,9 @@ end
 
 local function attack(me, enemyName: string, troops: number)
 	openWar(me)
-	me:pressRow(`{enemyName}\n`, "Attack")
+	me:pressRow(enemyName, "Attack")
 	me.world:step(4)
-	ok(me:sees(`War attack on {enemyName}`), "the base is on screen")
+	ok(me:sees(enemyName, "War attack: win stars for"), "the base is on screen")
 	for index = 1, troops do
 		me:deploy(GOBLIN, 17, 18 + index % 5)
 		me.world:step(0.1)
@@ -177,8 +178,10 @@ test(
 		dragon:give("ShieldUntil", world:time() + 9999)
 		local trophies, crystals = bear:data().Trophies, bear:data().Crystals
 		local lost = dragon:data().Crystals
+		local loot = bear:watch("loot")
 		attack(bear, "P2", 15)
-		ok(bear:sees("War attack: 3 stars for Bears"))
+		eq(#loot, 0, "it does not look like stealing either")
+		ok(bear:sees("100% destroyed", "War attack for Bears. Star Star Star"))
 		eq(bear:data().Trophies, trophies)
 		eq(bear:data().Crystals, crystals)
 		ok(#bear:data().Troops <= 5, "troops are used up")
@@ -193,7 +196,7 @@ test(
 		world:step(25)
 		openWar(dragon)
 		ok(dragon:sees("Dragons 0 : 3 Bears"))
-		ok(dragon:sees("P2\n3 stars, 100% by P1"))
+		ok(dragon:sees("P2 Best attack: P1 3/3, 100% Star"))
 		world:check()
 	end
 )
@@ -211,9 +214,9 @@ test(
 		end
 
 		openWar(bear)
-		bear:pressRow("P2\n", "Attack")
+		bear:pressRow("P2", "Attack")
 		world:step(4)
-		bear:press("Leave")
+		bear:press("Go home")
 		world:step(3)
 		eq(left(), 2, "looking is free")
 		attack(bear, "P2", 12)
@@ -221,7 +224,7 @@ test(
 		eq(warOf(world, "Bears").Sides.Dragons["2"].Stars, 3)
 
 		openWar(bear)
-		bear:pressRow("P2\n", "Attack")
+		bear:pressRow("P2", "Attack")
 		world:step(4)
 		bear:deploy(GOBLIN, 17, 20)
 		world:step(1)
@@ -279,7 +282,7 @@ test(
 		eq(#world.stores.COB_Clans_v1.Bears.Log, 2)
 
 		openWar(bear)
-		ok(bear:sees("Your clan won!\n900 Crystals and Aethers for you"))
+		ok(bear:sees("Your clan won!", "900 Crystals and Aethers for you"))
 		bear:press("Collect")
 		world:step(3)
 		eq(bear:data().Crystals, 1400)

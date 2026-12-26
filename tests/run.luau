@@ -19,19 +19,25 @@ if not sourcemap.ok then
 	process.exit(1)
 end
 
-local files = {}
-for _, name in fs.readDir("tests") do
-	if name:match("%.test%.luau$") then
-		table.insert(files, "tests/" .. name)
+-- ไฟล์ที่ช้าแบ่งเป็นกี่ process: ไฟล์ที่ช้าที่สุดกำหนดว่าทั้งหมดใช้เวลาเท่าไหร่
+local PARTS: { [string]: number } = { Raids = 4, Studio = 3, Monkey = 4, Wars = 2, Clans = 2, Defence = 2 }
+
+type Run = { File: string, Part: string }
+local runs: { Run } = {}
+local names = fs.readDir("tests")
+table.sort(names)
+for _, name in names do
+	local test = name:match("^(.+)%.test%.luau$")
+	for part = 1, if test then PARTS[test] or 1 else 0 do
+		table.insert(runs, { File = `tests/{name}`, Part = `{part}/{PARTS[test] or 1}` })
 	end
 end
-table.sort(files)
 
-local results: { [string]: any } = {}
-local running = #files
-for _, file in files do
+local results: { [Run]: any } = {}
+local running = #runs
+for _, run in runs do
 	task.spawn(function()
-		results[file] = process.exec("lune", { "run", file })
+		results[run] = process.exec("lune", { "run", run.File }, { env = { TEST_PART = run.Part } })
 		running -= 1
 	end)
 end
@@ -39,16 +45,16 @@ while running > 0 do
 	task.wait(0.05)
 end
 
-local failedFiles = 0
-for _, file in files do
-	local result = results[file]
-	stdio.write(`\n══════ {file} ══════\n{result.stdout}`)
+local failed = 0
+for _, run in runs do
+	local result = results[run]
+	stdio.write(`\n══════ {run.File} ══════\n{result.stdout}`)
 	stdio.ewrite(result.stderr)
 	if not result.ok then
-		failedFiles += 1
+		failed += 1
 	end
 end
 
 stdio.write(`\n════════════════════════════\n`)
-stdio.write(`รวม {#files} ไฟล์, ล้มเหลว {failedFiles} ไฟล์\n`)
-process.exit(if failedFiles > 0 then 1 else 0)
+stdio.write(`รวม {#runs} process, ล้มเหลว {failed}\n`)
+process.exit(if failed > 0 then 1 else 0)

@@ -16,7 +16,11 @@ local TARGET: any =
 
 local function setup(): any
 	local h = Harness.new()
-	h:mock("ReplicatedStorage.SystemsShared.EventBus", {})
+	h:mock("ReplicatedStorage.SystemsShared.EventBus", {
+		On = function()
+			return { Disconnect = function() end }
+		end,
+	})
 	local service = h:require("ServerScriptService.Services.GamePlay.Match.BattleService").new()
 	service.paid = { Crystals = 0, Aethers = 0 }
 	service.used, service.owned = 0, math.huge
@@ -36,6 +40,12 @@ local function setup(): any
 		return true
 	end
 	service._TrophyService = { Submit = function() end }
+	service.rewards = {}
+	service._KitService = {
+		Reward = function(_, _, reward)
+			table.insert(service.rewards, reward)
+		end,
+	}
 	service._ResourceService = {
 		Add = function(_, _, resource: string, amount: number): number
 			service.paid[resource] += amount

@@ -20,6 +20,9 @@ event C2S_PLAYER_REQUEST_PLACE = {
         Gridx: u16,
         Gridz: u16,
         BuildingEnum: u8,
+        -- กำแพงทั้งแถว: ช่องสุดท้ายของแถว
+        ToX: u16?,
+        ToZ: u16?,
     }
 }
 
@@ -31,6 +34,8 @@ event C2S_UPDATE_BUILDING_POSITION = {
         BuildingId: string.utf8,
         Gridx: u16,
         Gridz: u16,
+        Others: string.utf8(..40)[..49]?,
+        IsTurned: boolean?,
     }
 }
 
@@ -40,7 +45,8 @@ event C2S_BUILDING_ACTION = {
     call: SingleAsync,
     data: struct {
         BuildingId: string.utf8,
-        Action: enum { Upgrade, UpgradeAll, FinishNow, Clear },
+        Action: enum { Upgrade, FinishNow, Clear },
+        Others: string.utf8(..40)[..124]?,
     }
 }
 
@@ -68,7 +74,27 @@ event C2S_TROOP_ACTION = {
     call: SingleAsync,
     data: struct {
         UnitEnum: u8,
-        Action: enum { Train, Upgrade, FinishNow, Recover },
+        Action: enum { Train, Upgrade, FinishNow, Recover, Cancel, Dismiss },
+    }
+}
+
+event C2S_WEAR_ITEM = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Item: string.utf8(..40),
+        UnitEnum: u8,
+    }
+}
+
+event C2S_SKILL_ACTION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Action: enum { Roll, Upgrade, Carry },
+        Skill: string.utf8(..40),
     }
 }
 
@@ -108,6 +134,16 @@ event C2S_DEPLOY_TROOP = {
         UnitEnum: u8,
         Gridx: u8,
         Gridz: u8,
+        Tick: u16,
+    }
+}
+
+event C2S_USE_SKILL = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Skill: string.utf8(..40),
         Tick: u16,
     }
 }

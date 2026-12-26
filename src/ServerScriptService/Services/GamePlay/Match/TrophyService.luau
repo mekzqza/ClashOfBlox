@@ -10,6 +10,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local guard = IdempotentGuard.new("TrophyService")
@@ -149,7 +150,10 @@ function TrophyService:Start()
 		self._PlayerDataService
 			:WaitForData(player)
 			:andThen(function()
-				self:Submit(player.UserId, self._PlayerDataService:Get(player, "Trophies") or 0)
+				-- มือใหม่ตีไม่ได้ แต่ถ้วย 0 ของเขาจะเบียดคนที่ตีได้ออกจาก NEAR_COUNT คนแรก
+				if not RaidConfig.IsBeginner(self._PlayerDataService:Get(player, "Raids")) then
+					self:Submit(player.UserId, self._PlayerDataService:Get(player, "Trophies") or 0)
+				end
 			end)
 			:catch(function() end) -- โหลดเซฟไม่ได้ PlayerDataService แจ้งแล้ว
 	end

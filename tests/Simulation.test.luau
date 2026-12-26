@@ -9,13 +9,16 @@ local testkit = require("./testkit")
 local Harness = require("./harness")
 
 local NEXUS, TURRET, TREE, HERO_CAMP, MINE, LOG, WALL = 1, 2, 4, 7, 10, 16, 17
-local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP = 3, 18, 19, 20
+local ARCHER_TOWER, MORTAR, SKY_BALLISTA, TRAP, STORM_SPIRE, MAGE_TOWER, EAGLE = 3, 18, 19, 20, 21, 22, 23
 local GOBLIN, BARBARIAN, ZOMBIE, BOMBER, ARCHER, WIZARD, GARGOYLE = 1, 2, 3, 4, 5, 6, 7 -- Goblin: Hp 100
-local LIGHTNING, HEALING, RAGE = 8, 9, 10
+local LIGHTNING, HEALING, RAGE, KNIGHT, OGRE, AIRSHIP, WYVERN = 8, 9, 10, 11, 12, 13, 14
+local SKY_MINE, SPRING_TRAP, EMBER_SPIRE, WIND_HORN = 38, 39, 40, 41
 
 local Simulation = Harness.new():require("ReplicatedStorage.Shared.Simulation")
 local BuildingConfig = Harness.new():require("ReplicatedStorage.Shared.BuildingConfig")
+local GameEnum = Harness.new():require("ReplicatedStorage.Shared.GameEnum")
 local UnitConfig = Harness.new():require("ReplicatedStorage.Shared.UnitConfig")
+local SkillConfig = Harness.new():require("ReplicatedStorage.Shared.SkillConfig")
 local EVENT = Simulation.EVENT
 local FULL_TIME = Simulation.MATCH_TICKS
 
@@ -162,7 +165,7 @@ end)
 local DEPLOYS = {
 	{ 0, 1, 16, 21 }, -- ห่างจาก a กับ b เท่ากัน → ลำดับตึกเป็นคนเลือกเป้า
 	{ 0, 1, 16, 22 },
-	{ 7, 2, 5, 22 },
+	{ 7, 2, 35, 26 }, -- เจอฮีโร่ที่เฝ้าฐาน
 	{ 7, 3, 30, 30 },
 	{ 40, 1, 16, 5 },
 }
@@ -174,8 +177,10 @@ local function newBase(): { any }
 		building("t", TURRET, 15, 12),
 		building("n", NEXUS, 24, 30),
 		building("tree", TREE, 15, 25),
+		building("camp", HERO_CAMP, 28, 24),
 	}
 end
+local GUARDS = { { UnitEnum = KNIGHT, UnitLevel = 1 } }
 
 -- เล่นจนจบ แล้วคืนบันทึกของทุก tick (ตำแหน่ง/เลือด/เป้า/event ทั้งหมด)
 local function play(buildingOrder: { number }): (string, any, any)
@@ -185,7 +190,7 @@ local function play(buildingOrder: { number }): (string, any, any)
 		table.insert(buildings, base[i])
 	end
 
-	local state = Simulation.NewState(buildings)
+	local state = Simulation.NewState(buildings, GUARDS)
 	local log, nextDeploy = {}, 1
 	local reason
 	repeat
@@ -196,8 +201,10 @@ local function play(buildingOrder: { number }): (string, any, any)
 		end
 		state.TroopsLeft = #DEPLOYS - nextDeploy + 1
 		local _, events = Simulation.stepTick(state)
-		for _, u in state.Units do
-			table.insert(log, `{u.UnitId}:{u.Position.GridX},{u.Position.GridZ} hp{u.Hp} s{u.state} >{u.TargetId}`)
+		for _, units in { state.Units, state.Guards } do
+			for _, u in units do
+				table.insert(log, `{u.UnitId}:{u.Position.GridX},{u.Position.GridZ} hp{u.Hp} s{u.state} >{u.TargetId}`)
+			end
 		end
 		for _, e in events do
 			table.insert(log, `e{e.Type} {e.UnitId} {e.BuildingId} {e.TargetId}`)
@@ -213,7 +220,7 @@ local function replay(deploys: { { number } }, endTick: number, army: number): (
 	for _, d in deploys do
 		table.insert(list, { Tick = d[1], UnitEnum = d[2], UnitLevel = 1, Position = { GridX = d[3], GridZ = d[4] } })
 	end
-	local state = Simulation.NewState(newBase())
+	local state = Simulation.NewState(newBase(), GUARDS)
 	state.TroopsLeft = army
 	return Simulation.runMathc(state, list, endTick), state
 end
@@ -227,6 +234,8 @@ local function sameFight(state: any, expected: any)
 		testkit.eq(unit.Position.GridX, other.Position.GridX, unit.UnitId)
 		testkit.eq(unit.Position.GridZ, other.Position.GridZ, unit.UnitId)
 	end
+	testkit.eq(state.Guards[1].Hp, expected.Guards[1].Hp)
+	testkit.ok(state.Guards[1].Hp < 800, "ฮีโร่ได้สู้ด้วย")
 	for i, b in state.Buildings do
 		testkit.eq(b.Hp, expected.Buildings[i].Hp, b.BuildingId)
 	end
@@ -235,12 +244,12 @@ end
 testkit.test(
 	"ลำดับตึกที่ได้รับมาไม่มีผลกับการรบ",
 	function()
-		local expected, result = play({ 1, 2, 3, 4, 5 })
+		local expected, result = play({ 1, 2, 3, 4, 5, 6 })
 		testkit.ok(
 			result.DestroyedPercent > 0,
 			"ต้องมีตึกพัง ไม่งั้นเทสนี้ไม่ได้วัดอะไร"
 		)
-		for _, order in { { 1, 2, 3, 4, 5 }, { 5, 4, 3, 2, 1 }, { 2, 1, 4, 5, 3 }, { 3, 5, 2, 1, 4 } } do
+		for _, order in { { 1, 2, 3, 4, 5, 6 }, { 6, 5, 4, 3, 2, 1 }, { 2, 1, 4, 5, 6, 3 }, { 3, 6, 5, 2, 1, 4 } } do
 			testkit.ok(
 				play(order) == expected,
 				`ลำดับ {table.concat(order, ",")} ให้ผลต่าง`
@@ -250,7 +259,7 @@ testkit.test(
 )
 
 testkit.test("runMathc ได้ผลเดียวกับที่ผู้เล่นเห็น", function()
-	local _, expected, live = play({ 1, 2, 3, 4, 5 })
+	local _, expected, live = play({ 1, 2, 3, 4, 5, 6 })
 	local result, state = replay(DEPLOYS, live.Tick, #DEPLOYS)
 	sameFight(state, live)
 	testkit.eq(result.Reason, expected.Reason)
@@ -261,7 +270,7 @@ end)
 testkit.test(
 	"runMathc ข้ามทหารที่วางผิดช่อง แต่ทหารตัวนั้นหายไปจากกองทัพ",
 	function()
-		local _, _, live = play({ 1, 2, 3, 4, 5 })
+		local _, _, live = play({ 1, 2, 3, 4, 5, 6 })
 		local cheated = {
 			{ 0, 1, 11, 21 }, -- บนตึก a
 			DEPLOYS[1],
@@ -690,20 +699,326 @@ testkit.test(
 	end
 )
 
+-- ── ฮีโร่ที่เฝ้าฐาน ──────────────────────────────────────────────
+-- ค่ายอยู่ที่ (20,20) ฮีโร่ยืนรอที่มุมข้างนอก (19,19) และเฝ้ารัศมี 8 ช่อง
+local function guarded(others: { any }, camp: any?): (any, any)
+	table.insert(others, camp or building("camp", HERO_CAMP, 20, 20))
+	local state = Simulation.NewState(others, GUARDS)
+	return state, state.Guards[1]
+end
+
+local function at(unit: any): string
+	return `{unit.Position.GridX},{unit.Position.GridZ}`
+end
+
+testkit.test(
+	"ฮีโร่เฝ้าฐาน: รออยู่ข้างค่าย ออกไปตีคนที่เข้ามาใกล้ แล้วเดินกลับ",
+	function()
+		local state, guard = guarded({})
+		run(state, 30)
+		testkit.eq(at(guard), "19,19")
+		testkit.eq(guard.state, Simulation.UNIT_STATE.IDLE)
+
+		local intruder = Simulation.DeployUnit(state, BARBARIAN, 1, { GridX = 12, GridZ = 19 })
+		run(state, 15)
+		testkit.eq(guard.TargetId, intruder.UnitId)
+		testkit.ok(at(guard) ~= "19,19", "ออกไปหา")
+		local events = run(state, 60)
+		testkit.eq(events[EVENT.Unit_Died], 1)
+		testkit.eq(intruder.Hp, 0)
+		testkit.ok(guard.Hp < 800, "คนบุกสู้กลับ")
+		testkit.eq(state.Buildings[1].Hp, state.Buildings[1].MaxHp, "ยังไม่ถึงค่าย")
+		run(state, 40)
+		testkit.eq(at(guard), "19,19")
+		testkit.eq(guard.state, Simulation.UNIT_STATE.IDLE)
+	end
+)
+
+testkit.test(
+	"ฮีโร่เฝ้าฐาน: ไม่สนใจคนที่อยู่ไกลหรือบินอยู่ และไม่ตามออกไปนอกเขต",
+	function()
+		local state, guard = guarded({ building("far", MINE, 5, 19) })
+		local far = Simulation.DeployUnit(state, BARBARIAN, 1, { GridX = 4, GridZ = 19 })
+		local flying = Simulation.DeployUnit(state, GARGOYLE, 1, { GridX = 19, GridZ = 18 })
+		run(state, 50)
+		testkit.eq(at(guard), "19,19")
+		testkit.eq(guard.Hp, 800)
+		testkit.eq(far.Hp, far.MaxHp)
+		testkit.eq(flying.Hp, flying.MaxHp)
+
+		-- วิ่งผ่านเขตไป: ไล่ได้แค่ในเขต
+		local runner = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 14, GridZ = 14 })
+		runner.Hp, runner.MaxHp = 100000, 100000
+		local wasChased = false
+		for _ = 1, 200 do
+			Simulation.stepTick(state)
+			wasChased = wasChased or guard.TargetId == runner.UnitId
+			local dx, dz = guard.Position.GridX - 19, guard.Position.GridZ - 19
+			testkit.ok(math.max(math.abs(dx), math.abs(dz)) <= 8, at(guard))
+		end
+		testkit.ok(wasChased)
+	end
+)
+
+testkit.test(
+	"ฮีโร่เฝ้าฐาน: ข้ามกำแพงตัวเองได้ แต่เดินอ้อมตึก",
+	function()
+		local buildings = { building("mine", MINE, 15, 18) } -- ขวางทางตรงไปหาคนบุก
+		for x = 17, 25 do
+			for z = 17, 25 do
+				if x == 17 or x == 25 or z == 17 or z == 25 then
+					if x ~= 17 or z < 18 or z > 20 then
+						table.insert(buildings, building(`w{x}_{z}`, WALL, x, z))
+					end
+				end
+			end
+		end
+		local state, guard = guarded(buildings)
+		local intruder = Simulation.DeployUnit(state, ARCHER, 1, { GridX = 12, GridZ = 19 })
+		intruder.Damage = 0
+		for _ = 1, 60 do
+			Simulation.stepTick(state)
+			local x, z = guard.Position.GridX, guard.Position.GridZ
+			testkit.ok(x < 15 or x > 17 or z < 18 or z > 20, `ทะลุเหมือง {x},{z}`)
+		end
+		testkit.eq(intruder.Hp, 0)
+		testkit.eq(standingWalls(state), 29)
+	end
+)
+
+testkit.test(
+	"ฮีโร่เฝ้าฐาน: ตัวที่มีเป้าในใจไม่หยุดสู้ด้วย",
+	function()
+		local state, guard = guarded({ building("mine", MINE, 15, 18) })
+		local goblin = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 14, GridZ = 19 })
+		run(state, 60)
+		testkit.eq(goblin.Hp, 0)
+		testkit.eq(guard.Hp, 800)
+		testkit.ok(state.Buildings[2].Hp < 400, "ตีเหมืองไปเรื่อยๆ จนตาย")
+	end
+)
+
+testkit.test(
+	"ฮีโร่เฝ้าฐาน: ตายแล้วประกาศครั้งเดียว ไม่มีผลกับดาวและการจบ",
+	function()
+		local state, guard = guarded({})
+		state.TroopsLeft = 0
+		guard.Hp = 1
+		Simulation.DeployUnit(state, BARBARIAN, 1, { GridX = 18, GridZ = 19 }).Hp = 1000
+		testkit.eq(run(state, 100)[EVENT.Unit_Died], 1)
+		testkit.eq(guard.state, Simulation.UNIT_STATE.DIED)
+		testkit.eq(Simulation.GetEndReason(state), nil)
+		testkit.eq(Simulation.GetResult(state, "GiveUp").DestroyedPercent, 0)
+
+		state, guard = guarded({})
+		state.Buildings[1].Hp = 0
+		testkit.eq(Simulation.GetEndReason(state), "AllDestroyed", "ยังยืนอยู่ก็แพ้")
+	end
+)
+
+testkit.test("ฮีโร่เฝ้าฐาน: ที่ยืนรอ", function()
+	testkit.eq(
+		#Simulation.NewState({ building("mine", MINE, 20, 20) }, GUARDS).Guards,
+		0,
+		"ไม่มีค่าย"
+	)
+	local _, guard = guarded({}, building("camp", HERO_CAMP, 0, 0))
+	testkit.ok(guard.Position.GridX >= 0 and guard.Position.GridZ >= 0, at(guard))
+	testkit.ok(at(guard) ~= "0,0", "ไม่ทับค่าย")
+
+	local size = BuildingConfig:GetBuildingDimensionByEnum(HERO_CAMP).Length
+	local walls = {}
+	for x = 19, 20 + size do
+		for z = 19, 20 + size do
+			if x == 19 or z == 19 or x == 20 + size or z == 20 + size then
+				table.insert(walls, building(`w{x}_{z}`, WALL, x, z))
+			end
+		end
+	end
+	local _, squeezed = guarded(walls)
+	testkit.eq(at(squeezed), "20,20", "ล้อมมิด = ยืนบนค่าย")
+end)
+
+-- ── ทหารและป้อมชุดใหม่ ───────────────────────────────────────────
+testkit.test("Airship ไปลอยเหนือป้อมแล้วทิ้งระเบิด", function()
+	local mine, turret, beside = building("a", MINE, 10, 10), building("t", TURRET, 30, 10), building("w", WALL, 29, 11)
+	local state = newState({ mine, turret, beside }, {})
+	local airship = Simulation.DeployUnit(state, AIRSHIP, 1, { GridX = 8, GridZ = 11 })
+	run(state, 150)
+	testkit.eq(
+		at(airship),
+		"30,11",
+		"ข้ามเหมืองที่อยู่ใกล้กว่าไป"
+	)
+	testkit.eq(mine.Hp, mine.MaxHp)
+	testkit.ok(turret.Hp < turret.MaxHp)
+	testkit.ok(beside.Hp < beside.MaxHp, "โดนของข้างๆ ด้วย")
+	testkit.eq(airship.Hp, airship.MaxHp, "ป้อมพื้นยิงไม่ถึง")
+end)
+
+testkit.test(
+	"Storm Spire โดนทั้งฝูงที่บิน ไม่โดนตัวบนพื้น",
+	function()
+		local spire = building("s", STORM_SPIRE, 10, 10)
+		local state = newState({ spire, building("m", MINE, 40, 40) }, {})
+		local units = {}
+		for index, enum in { GARGOYLE, WYVERN, AIRSHIP, OGRE } do
+			units[index] = Simulation.DeployUnit(state, enum, 1, { GridX = 16, GridZ = 10 + index })
+			units[index].WalkSpeed = 0
+		end
+		local far = Simulation.DeployUnit(state, GARGOYLE, 1, { GridX = 16, GridZ = 16 })
+		far.WalkSpeed = 0
+		run(state, 1)
+		for index = 1, 3 do
+			testkit.eq(units[index].Hp, units[index].MaxHp - spire.Damage, `{index}`)
+		end
+		testkit.eq(units[4].Hp, units[4].MaxHp)
+		testkit.eq(far.Hp, far.MaxHp)
+	end
+)
+
+testkit.test(
+	"Mage Tower โดนทั้งกลุ่ม ทั้งบนพื้นและที่บินอยู่",
+	function()
+		local tower = building("t", MAGE_TOWER, 10, 10)
+		local state = newState({ tower, building("m", MINE, 40, 40) }, {})
+		local units = {}
+		-- สองตัวแรกอยู่ช่องติดกัน ตัวที่สามห่างจากเป้าสองช่อง
+		for index, enum in { OGRE, WYVERN, OGRE } do
+			units[index] = Simulation.DeployUnit(state, enum, 1, { GridX = 18, GridZ = 10 + index })
+			units[index].WalkSpeed = 0
+		end
+		run(state, 1)
+		testkit.eq(units[1].Hp, units[1].MaxHp - tower.Damage)
+		testkit.eq(units[2].Hp, units[2].MaxHp - tower.Damage)
+		testkit.eq(units[3].Hp, units[3].MaxHp)
+	end
+)
+
+testkit.test(
+	"Eagle Artillery ยิงถึงมุมสนาม ทั้งพื้นและฟ้า แต่ไม่โดนตัวที่เข้ามาใกล้",
+	function()
+		local close, far, beside = goblin("close", 18, 11), goblin("far", 49, 49), goblin("beside", 48, 48)
+		local above = Simulation.RegisterUnit("above", GARGOYLE, 1, { GridX = 49, GridZ = 48 })
+		above.WalkSpeed = 0
+		run(newState({ building("e", EAGLE, 10, 10) }, { close, far, beside, above }), 1)
+		testkit.eq(close.Hp, 100)
+		testkit.eq(far.Hp, 40)
+		testkit.eq(beside.Hp, 40)
+		testkit.eq(above.Hp, 90)
+	end
+)
+
+testkit.test(
+	"กับดักสปริงดีดตัวเดินตัวเดียว ทุ่นลอยฟ้าโดนทั้งฝูงที่บิน อย่างละครั้ง",
+	function()
+		local spring, mine = building("spring", SPRING_TRAP, 10, 10), building("sky", SKY_MINE, 10, 10)
+		local walkers, flyers = {}, {}
+		local units = {}
+		for index = 1, 2 do
+			walkers[index] = Simulation.RegisterUnit(`w{index}`, OGRE, 1, { GridX = 10, GridZ = 10 })
+			flyers[index] = Simulation.RegisterUnit(`f{index}`, GARGOYLE, 1, { GridX = 10, GridZ = 10 })
+			walkers[index].WalkSpeed, flyers[index].WalkSpeed = 0, 0
+			table.insert(units, walkers[index])
+			table.insert(units, flyers[index])
+		end
+		local events = run(newState({ spring, mine, building("m", MINE, 40, 40) }, units), 30)
+		testkit.eq(events[EVENT.Building_Attack], 2)
+		testkit.eq(walkers[1].Hp, 1500 - 500)
+		testkit.eq(walkers[2].Hp, 1500)
+		testkit.eq(flyers[1].Hp, 50)
+		testkit.eq(flyers[2].Hp, 50)
+	end
+)
+
+testkit.test(
+	"Ember Spire แรงขึ้นเรื่อยๆ ใส่ตัวเดิม ถึงเพดาน แล้วเริ่มใหม่เมื่อเปลี่ยนเป้า",
+	function()
+		local spire = building("s", EMBER_SPIRE, 10, 10)
+		local first, second = goblin("first", 13, 10), goblin("second", 14, 10)
+		first.Hp, second.Hp = 1e6, 1e6
+		local state = newState({ spire, building("m", MINE, 40, 40) }, { first, second })
+		local function hits(unit: any, count: number): { number }
+			local damages = {}
+			while #damages < count do
+				local before = unit.Hp
+				Simulation.stepTick(state)
+				if unit.Hp < before then
+					table.insert(damages, before - unit.Hp)
+				end
+			end
+			return damages
+		end
+		local damages = hits(first, 60)
+		testkit.eq(damages[1], 6)
+		testkit.eq(damages[26], 12, "สองเท่าหลังยิงไป 25 นัด")
+		testkit.eq(damages[60], 18, "ไม่เกินสามเท่า")
+		testkit.eq(second.Hp, 1e6, "ทีละตัว")
+		first.Hp = 0
+		testkit.eq(hits(second, 1)[1], 6, "เป้าใหม่เริ่มเย็น")
+	end
+)
+
+testkit.test(
+	"Wind Horn ผลักทั้งฝูงที่บินถอยไปทางที่มา ไม่เจ็บ ไม่พ้นสนาม และไม่โดนตัวบนพื้น",
+	function()
+		local horn = building("h", WIND_HORN, 10, 10)
+		local state = newState({ horn, building("m", MINE, 40, 40) }, {})
+		local units = {}
+		for name, at in
+			{
+				target = { 14, 10 },
+				beside = { 15, 11 },
+				alone = { 14, 17 },
+				walker = { 14, 10 },
+			}
+		do
+			local unit = Simulation.RegisterUnit(
+				name,
+				if name == "walker" then OGRE else GARGOYLE,
+				1,
+				{ GridX = at[1], GridZ = at[2] }
+			)
+			unit.WalkSpeed = 0
+			units[name] = unit
+		end
+		state.Units = { units.target, units.beside, units.alone, units.walker }
+		testkit.eq(run(state, 49)[EVENT.Building_Attack], 1)
+		testkit.eq(at(units.target), "17,10")
+		testkit.eq(at(units.beside), "18,11")
+		testkit.eq(at(units.alone), "14,17", "ไกลจากเป้าเกินไป")
+		testkit.eq(at(units.walker), "14,10")
+		testkit.eq(units.target.Hp, units.target.MaxHp)
+
+		-- ป้อมที่ x, z เป่าตัวที่ flyerX, flyerZ แล้วไปอยู่ที่ไหน
+		local function blownTo(x: number, z: number, flyerX: number, flyerZ: number, endTime: number): string
+			local tower = Simulation.RegisterBuilding("h", x, z, WIND_HORN, 1, endTime, 0)
+			local flyer = Simulation.RegisterUnit("f", GARGOYLE, 1, { GridX = flyerX, GridZ = flyerZ })
+			flyer.WalkSpeed = 0
+			run(newState({ tower, building("m", MINE, 25, 25) }, { flyer }), 1)
+			return at(flyer)
+		end
+		testkit.eq(blownTo(1, 1, 0, 3, 0), "0,6", "ไม่พ้นขอบซ้าย")
+		testkit.eq(blownTo(3, 1, 5, 0, 0), "8,0", "ไม่พ้นขอบล่าง")
+		testkit.eq(blownTo(47, 47, 50, 49, 0), "50,50", "ไม่พ้นมุมบน")
+		testkit.eq(blownTo(10, 10, 14, 10, 2e9), "14,10", "ยังสร้างไม่เสร็จ")
+	end
+)
+
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v5: tick 311, AllDestroyed, 100%, 564300"
+	local GOLDEN = "v11: tick 348, AllDestroyed, 100%, 512837"
 
-	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด
+	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด พร้อมทุกสกิลและโบนัสทุกอย่างจากไอเทม
 	local buildings, deployments = {}, {}
-	for enum = 1, 60 do
+	for enum = 1, GameEnum.BUILDINGS do
 		for _, level in { 1, 5 } do
 			local index = #buildings
 			local found = BuildingConfig:GetBuildingDataByEnum(enum, level)
 				and Simulation.RegisterBuilding(
 					`{enum}_{level}`,
-					5 + index % 7 * 6,
-					5 + index // 7 * 6,
+					2 + index % 9 * 5,
+					5 + index // 9 * 5,
 					enum,
 					level,
 					0,
@@ -730,12 +1045,26 @@ testkit.test("กติกาเปลี่ยน ต้องบวก Simulat
 		end
 	end
 
-	local state = Simulation.NewState(buildings)
-	state.TroopsLeft = #deployments
+	local bonus = { Hp = 12, Damage = 9, Speed = 18, Haste = 14 }
+	local kits, troops = {}, #deployments
+	for index, name in SkillConfig.ALL do
+		local caster = SkillConfig.CasterOf(name)
+		kits[caster] = kits[caster] or { Bonus = bonus, Skills = {} }
+		table.insert(kits[caster].Skills, { Name = name, Level = 1 + index % 5 })
+		table.insert(deployments, { Tick = #UnitConfig.ALL * 10 + index * 7, Skill = name })
+	end
+	local state = Simulation.NewState(
+		buildings,
+		{ { UnitEnum = KNIGHT, UnitLevel = 1 }, { UnitEnum = KNIGHT, UnitLevel = 5, Bonus = bonus } },
+		kits
+	)
+	state.TroopsLeft = troops
 	local hash = 0
 	local result = Simulation.runMathc(state, deployments, FULL_TIME, function(events)
-		for _, unit in state.Units do
-			hash = (hash * 31 + unit.Hp * 7 + unit.Position.GridX * 3 + unit.Position.GridZ) % 1000003
+		for _, units in { state.Units, state.Guards } do
+			for _, unit in units do
+				hash = (hash * 31 + unit.Hp * 7 + unit.Position.GridX * 3 + unit.Position.GridZ) % 1000003
+			end
 		end
 		hash = (hash * 31 + #events) % 1000003
 	end)

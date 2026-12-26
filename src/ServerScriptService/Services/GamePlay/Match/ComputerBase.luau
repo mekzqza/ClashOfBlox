@@ -4,11 +4,13 @@
     จำนวนและ level ของตึกมาจาก TownHallConfig: เพิ่มตึกชนิดใหม่ในเกม มันก็โผล่ในฐานพวกนี้เอง
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Pathfinding = require(ReplicatedStorage.Shared.Pathfinding)
 local TownHallConfig = require(ReplicatedStorage.Shared.TownHallConfig)
+local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 
 local CONFIG = {
 	-- ตาม level ของ Nexus
@@ -22,9 +24,11 @@ local CONFIG = {
 
 -- เซฟเท่าที่การ raid ต้องอ่าน
 type ComputerBase = {
+	IsComputer: true, -- ไม่มีตัวผู้เล่นออกมาเฝ้าฐาน ดู Army.Guards
 	Name: string,
 	Level: number,
 	PlayerBuildings: BaseStats.Buildings,
+	TroopLevels: Army.TroopLevels,
 	Crystals: number,
 	Aethers: number,
 }
@@ -105,19 +109,17 @@ return function(nexusLevel: number): ComputerBase
 
 	-- ลงป้อมกับคลังก่อน แล้วล้อมกำแพง ที่เหลือลงตรงไหนที่ยังว่างก็ได้
 	local core: { string }, others: { string }, traps: { string } = {}, {}, {}
-	local buildingEnum = 1
-	while GameEnum:GetBuildingTypeById(buildingEnum) ~= "Unknown" do
+	for buildingEnum = 1, GameEnum.BUILDINGS do
 		local buildingType = GameEnum:GetBuildingTypeById(buildingEnum)
 		local category = BuildingConfig:GetCategoryByEnum(buildingEnum)
 		local data: any = BuildingConfig:GetBuildingData(buildingType, 1)
 		local isStorage = data.Capacity and not data.ProductionRate
 		local group = if category == "Trap" then traps elseif category == "Defence" or isStorage then core else others
-		if buildingType ~= "Nexus" and category ~= "Wall" then
+		if buildingType ~= "Nexus" and category ~= "Wall" and category ~= "Decoration" then
 			for _ = 1, TownHallConfig.MaxCount(buildingType, nexusLevel) do
 				table.insert(group, math.random(#group + 1), buildingType) -- แทรกแบบสุ่ม = สับลำดับไปในตัว
 			end
 		end
-		buildingEnum += 1
 	end
 
 	add("Nexus", 1, 1)
@@ -156,11 +158,22 @@ return function(nexusLevel: number): ComputerBase
 		add(buildingType, 1, 1)
 	end
 
+	-- ฮีโร่ที่เฝ้าฐานเก่งตามค่ายของมัน
+	local heroLevel = math.max(BaseStats.LevelOf(buildings, "HeroCamp") - 1, 1)
+	local troopLevels: Army.TroopLevels = {}
+	for _, unitEnum in UnitConfig.ALL do
+		if UnitConfig.IsHero(unitEnum) then
+			troopLevels[GameEnum:GetUnitTypeById(unitEnum)] = { Level = heroLevel, DoneAt = 0 }
+		end
+	end
+
 	local storage = BaseStats.Storage(buildings)
 	return {
+		IsComputer = true,
 		Name = CONFIG.NAMES[nexusLevel],
 		Level = nexusLevel,
 		PlayerBuildings = buildings,
+		TroopLevels = troopLevels,
 		Crystals = storage.Crystals * CONFIG.FULL,
 		Aethers = storage.Aethers * CONFIG.FULL,
 	}

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local GemShop = require(ReplicatedStorage.Shared.GemShop)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local IdempotentGuard = require(ServerScriptService.Utils.IdempotentGuard)
 local ServiceLocator = require(ServerScriptService.Utils.ServiceLocator)
 local guard = IdempotentGuard.new("GemService")
@@ -45,7 +46,9 @@ Offers.Aethers = fill("Aethers")
 
 function Offers.Shield(data: any, player: Player)
 	local now = os.time()
-	if (data:Get(player, "ShieldUntil") or 0) > now then
+	if RaidConfig.IsBeginner(data:Get(player, "Raids")) then
+		tell(player, "You don't need a shield yet, nobody can raid you")
+	elseif (data:Get(player, "ShieldUntil") or 0) > now then
 		tell(player, "You already have a shield")
 	elseif data:Spend(player, "Gems", GemShop.SHIELD.Price) then
 		data:Set(player, "ShieldUntil", now + GemShop.SHIELD.Seconds)

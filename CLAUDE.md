@@ -50,8 +50,8 @@ Both server and client follow the same **Init → Start** two-phase lifecycle wi
 ```
 Layer 1 (Core):     CmdrService, ServerNetWorkHandler
 Layer 2 (Data):     PlayerDataService, FirstLoadService
-Layer 3 (GamePlay): BattleService, RaidService, TroopService, TrophyService, GridService, BuildingService,
-                    ClanService, WarService
+Layer 3 (GamePlay): BattleService, RaidService, TroopService, KitService, TrophyService, GridService,
+                    BuildingService, ClanService, WarService
 Layer 4 (Economy):  ResourceService, ExperienceService, GemService
 ```
 
@@ -115,6 +115,7 @@ local guard = IdempotentGuard.new("ServiceName", true)
 - `_version` is an internal field — never call `Increment` on it.
 - `Set` / `Increment` also send the changed field to its owner, nested keys included (`Set(player, "PlayerBuildings.n5", nil)` = the building is gone). Fields that start with `_` stay on the server.
 - `Spend(player, "Crystals", 100)` takes the money and returns `true`, or tells the player "Not enough Crystals" and returns `false`.
+- When a player leaves, the server emits `LOCAL_SAVE_CLOSING` just before the save closes. Whoever still has something to write does it there, without waiting. `BattleService` finishes a running replay this way, so the reward isn't lost.
 - To refuse a request, emit `S2C_NOTICE { Player, Text }`: the player sees the text for 3 seconds.
 - A new field needs only a default in `_DEFAULT_DATA`. To change the shape of old saves, add a function at the end of `MIGRATIONS`; never edit or remove one that players already had.
 - Things paid with Robux go through `GrantOnce(player, receiptId, key, amount)`: once per receipt, and `true` only after it is really saved. Product ids are in `GemShop.luau`; an `Id` of 0 hides the button.
@@ -126,26 +127,45 @@ On the client, `PlayerDataController` holds a read-only copy and emits `LOCAL_DA
 
 ### UI in code
 
-`ReplicatedStorage/Utils/Ui.luau` (client only) draws windows, side-menu buttons and short messages without Studio templates. A window is one function that returns its rows; it is called again every second and on every data change:
+`ReplicatedStorage/Utils/Ui.luau` (client only) draws every screen, so they all look the same and all of it is in git. A window is one function that returns its rows. It is called again every second and on every data change, so it can simply read the current numbers:
 
 ```lua
-local window = Ui.window("Army", function()
-	return { { Text = "Goblin: 3", Buttons = { { Text = "Train", OnClick = train } } } }
+local window = Ui.window("Example", function()
+	return {
+		{
+			Picture = Ui.picture("Units", "Goblin", 1),
+			Title = "Goblin",
+			Buttons = { Ui.buy("Train", "Aethers", 5, train) },
+		},
+	}
 end)
-Ui.menuButton(1, "🛡️", "Army", window.Toggle)
+Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour are in the table MENU in Ui.luau
 ```
 
-Colours, the font and sizes are at the top of `Ui.luau`; change them there, not in a window. A row can have a `Picture`: a folder with models (`Assets.Units.Goblin`), or an emoji in `Icon` until the model exists.
+- The types at the top of `Ui.luau` say what a row, a button and a card can show. Colours, fonts and sizes are there too: change them there, not in a window. Words are dark on paper (`Text`, `Soft`), light on wood (`Row`), and white with a dark outline on buttons. `Gold` is for the one main button of a screen.
+- An icon is a name from `Icons.luau`, like `Crystals` or `Time`. Behind the name is an image id or an emoji.
+- `Ui.buy` makes a button with a price, and shows it in red when there is too little. `WhyNot` turns any button grey and is the answer to a tap on it. `Sure` asks first, for things that cannot be undone.
+- Things that can be tapped have a dark outline and a thick bottom edge. Things that cannot be tapped have neither.
+- Sizes are written for a screen of 1000 x 480 and scale with the real one. A window is 660 x 440; the last argument of `Ui.window` makes it wider. Give an icon a fixed size: Roblox measures emoji wrong.
+- A row can hold `Cards` (normal, `Small` or `Tall`; only a tall one has `Slots`), and `Well` puts them in a dark frame. `Columns` puts lists next to each other, and each one scrolls by itself.
+- `Ui.actionBar` is the bar at the bottom for the thing that is selected. It is a row too, but its buttons are big and show their `Icon`.
+- What covers what is the `DisplayOrder`: menu and money 5, panels and raid screens 6, windows 20, messages 50. Only one window is open at a time.
+- When something changes that is not in the save, call `Ui.refreshSoon()`. It draws everything once, at the end of the frame.
+- `UnitPage.luau` draws the page of one troop, spell or hero inside the army window, and `ItemUi.luau` draws an item wherever it is shown.
+- The old screens from Studio are still in `StarterGui`, but no code uses them. `MainDisplayController` removes the copies that a player gets.
 
-The shop, the bars at the top, the raid cards and the label above a building are drawn in Studio (`StarterGui`), which is not in git. Code fills in their texts and says when they show; their colours and sizes belong in Studio. What covers what is the `DisplayOrder`: Studio screens 0, menu 5, bars 6, shop 10, windows 20, messages 50.
-
-The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved.
+The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done when `IsDone(save)` says so, so nothing extra is saved. `Targets` are the names of buttons and cards, so two of them that can be visible together need different names. `Building` points at a building in the village instead, for example when the player can pay for its upgrade.
 
 ### Effects and sound
 
 - Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own.
-- `ReplicatedStorage/Utils/Effects.luau` draws parts that disappear by themselves. They are only for looking at and may never change a battle.
-- A troop without an animation for a state hops and lunges in code (`UnitController:Motion`). Put the id in `AnimationId` in `UnitConfig.luau` and the code version stops for that state.
+- `Effects.attack` (`ReplicatedStorage/Utils/Effects.luau`) draws every attack and plays its sound. The field `Look` in `BuildingConfig` and `UnitConfig` picks the picture: `Arrow`, `Cannon`, `Mortar`, `Magic`, `Zap`, `Beam`, `Slash`, `Bomb` or `Gust`. Without `Look` it is a punch.
+- The pictures are in `ReplicatedStorage/Utils/CombatEffects.luau` (client only, two models in `Assets.VFX`), together with spells, flying loot, level up and fireworks. They are only for looking at and may never change a battle: the damage is already done when they start. `CombatEffects.clear()` removes all of them at once.
+- `ReplicatedStorage/Utils/Motion.luau` moves the parts of a building. Every `Motor6D` in a building model moves by its own attributes: `Spin` (radians per second), and `Bob` (studs), `Turn`, `Sway` (radians) as a wave with `Speed` and `Phase`. A waving flag needs no code.
+- In a tower, the joint `Aim` turns its -Z side to the target. `Kick` (studs) is the recoil, and `Muzzle` (Vector3, seen from the joint) is where the shot leaves. Only the parts that stand still are anchored; the rest hangs on them by joints and welds.
+- A troop uses the first animation that exists for its state: the id in `AnimationId` in `UnitConfig.luau`, the clip in `Assets.UnitsAnimations.<troop>`, the clip in `Default`, and else it hops and lunges in code (`UnitController:Motion`). A unit model stands on its `HumanoidRootPart`, or on its `PrimaryPart` when it has none (the Golem).
+
+- The light over the village is the `ColorCorrectionEffect` `Tone`, under `Lighting` in `default.project.json`. It changes the 3D world and not the screens.
 
 ### Grid & Building Systems
 
@@ -157,7 +177,13 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - Write only level 1 of a building or a troop: `LevelGrowth.luau` computes levels 2 to 5 from the level before (`GROWTH` in `BuildingConfig` and `UnitConfig`). To set a value yourself, add `[3] = { UpgradeCost = 4000 }`.
 - Timers are saved as the time they end, never counted down. `Army.LevelOf` and `Army.CountReady` compare that time with now, so things also finish while the owner is offline.
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
-- A level without its own model in `Assets.Structure` or `Assets.Units` uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
+- A new building needs three things: a number in `GameEnum`, an entry in `BuildingConfig` and a line in `TownHallConfig`. The shop, the panel and the computer's bases then have it by themselves.
+- The category `Decoration` is for things that are only for looking at, and `Obstacle` for trees and stones that grow. Neither is part of a raid.
+- Some buildings change a number that is written elsewhere: the Spell Forge (space for spells), the Rune Lab (time of a troop upgrade) and the Alliance Hall (space for clan troops). So ask `Army.Space`, `Army.FreeSpace`, `Army.LevelData` and `ClanConfig.GiftSpace`, on both sides.
+- The Reward Chest is a mine that makes Gems. Gems have no storage, and nobody can steal them.
+- A building has five models in `Assets`, named after their level: 1 medieval, 2 stone age, 3 iron age, 4 lava, 5 gold and crystal. A troop has two: `1` and `4`. A level without its own model uses the one below it, slightly bigger. Without any model it becomes a box with its name on it (`Utils/Placeholder.luau`), so features can be played before the art exists.
+- Models are in the place and not in git. When one is replaced, the old one is kept in `ServerStorage.OldModels`.
+- Walls can go by the row in one request: `ToX` and `ToZ` place a new row, `Others` moves or upgrades more of them, and `IsTurned` turns them around the first one. A move is all or nothing. Placing and upgrading stop at the first wall that is refused, so the player reads the reason once.
 
 ### Battle Rules
 
@@ -166,11 +192,22 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - What a troop likes to attack, its splash damage and its army space are fields in `UnitConfig.luau`.
 - A spell is an entry in `UnitConfig` with a `Spell` field: trained, stored and deployed like a troop, but it can land anywhere and leaves no unit behind.
 - A trap is a defence with the category `Trap`: attackers cannot see it, it fires once, and it is not part of the no-drop zone (that would give it away).
+- `HeatUp` makes a tower stronger with every shot at the same target (`Simulation.MAX_HEAT` is the limit). `Push` throws a troop back, and is only for towers with `Targets = "Air"`: a troop on the ground could land inside a wall.
 - Everything that stands in the way costs 12 extra steps. A troop walks around it, or breaks it when the way around is longer. Walls, traps and obstacles give no stars.
 - Troops cannot be dropped within 2 cells of a building or wall.
-- A hero (`UnitConfig.IsHero`) is not trained and takes no army space. After a raid it rests for `RecoverTime` seconds (`HeroReadyAt` in the save).
+- A hero (`UnitConfig.IsHero`) is not trained and takes no army space. After a raid it rests for `RecoverTime` seconds (`HeroReadyAt` in the save). At home it guards the base, with its items but without skills.
 - When there is nobody to raid, `ComputerBase.luau` makes a base as strong as the raider's Nexus allows (`Target.UserId` is `RaidConfig.COMPUTER`). It gives loot but no trophies, and the raider keeps their shield. The buildings come from `TownHallConfig`, so a new kind of building shows up in it by itself.
+- A beginner (`RaidConfig.IsBeginner`: fewer than `BEGINNER_RAIDS` finished raids) only meets the computer, and nobody finds them. Clan wars ignore this. It counts raids and not hours, because raiding a player ends a shield.
 - `RaidService` ignores raid requests until the player's screen answers `C2S_RAID_TARGET_ARRIVED`. Otherwise a second request on a slow connection could replace a fight that has already started.
+
+### The Commander, items and skills
+
+- The Commander (`IsPlayer` in `UnitConfig`) is a hero with the player's own avatar (`Utils/Avatar.luau`). The joints of an avatar are `AnimationConstraint`s and no `Motor6D`s, so only animations can move it.
+- A new item is one entry in `ItemConfig.luau`, and a new skill one in `SkillConfig.luau`, both with an icon of the same name in `Icons.luau`. The bag, the odds, the rewards and the battle then have it by themselves.
+- A skill is a spell that a hero casts where it stands, once per raid (`Simulation.UseSkill`). With `Hero` it belongs to that hero from the start; with `Rarity` the Commander has to roll it first.
+- `Kit.luau` says what a troop takes into a raid: the bonus of its items, and its skills. The server computes it once at the start and everybody uses that copy, so a change during a fight does nothing.
+- `KitService` is the only writer of `Items`, `Skills` and `Orbs`.
+- Orbs pay for the rolls and only come from raids. Never sell them, or anything that gives them: Roblox has extra rules for random things that people pay for.
 
 ### Clans
 

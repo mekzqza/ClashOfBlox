@@ -25,14 +25,6 @@ export type Occupied = {
 
 local Pathfinding = {}
 
--- ใช้สร้าง field (BFS 4 ทิศ → เลขคือจำนวนก้าวแนวตรง, ห้ามใส่ทแยงไม่งั้นน้ำทะลุมุมกำแพง)
-local NEIGHBORS = {
-	{ GridX = 0, GridZ = -1 }, -- Up
-	{ GridX = 0, GridZ = 1 }, -- Down
-	{ GridX = -1, GridZ = 0 }, -- Left
-	{ GridX = 1, GridZ = 0 }, -- Right
-}
-
 -- ใช้ตอนเดิน (8 ทิศ) ลำดับคือ tie-breaker ห้ามสลับ → deterministic
 local MOVE_NEIGHBORS = {
 	{ GridX = 0, GridZ = -1 }, -- Up
@@ -47,13 +39,18 @@ local MOVE_NEIGHBORS = {
 
 local STRIDE = 100 -- ponytail: bounds เป็น 0-based (พิกัด 0..99/แกน) เลยไม่ต้อง offset; ถ้าวันไหน Min ติดลบ ใช้ (x-MinX)
 
+-- + 1: array ของ Luau เริ่มที่ 1; key 0 ตัวเดียวก็ทำให้ทั้งตารางถูกย้ายไปส่วนที่ช้ากว่า
 function Pathfinding.key(gridX: number, gridZ: number): number
-	return gridX * STRIDE + gridZ
+	return gridX * STRIDE + gridZ + 1
 end
 
 function Pathfinding.decode(hash: number): (number, number)
-	return math.floor(hash / STRIDE), hash % STRIDE
+	return (hash - 1) // STRIDE, (hash - 1) % STRIDE
 end
+
+-- ใช้สร้าง field (BFS 4 ทิศ → เลขคือจำนวนก้าวแนวตรง, ห้ามใส่ทแยงไม่งั้นน้ำทะลุมุมกำแพง)
+-- เก็บเป็นผลต่างของ key: บน ล่าง ซ้าย ขวา
+local NEIGHBORS = { -1, 1, -STRIDE, STRIDE }
 
 local function key(position: GridPosition): number
 	return Pathfinding.key(position.GridX, position.GridZ)
@@ -69,10 +66,20 @@ function Pathfinding.buildFlowField(
 	occupied: Occupied,
 	breakSteps: number
 ): FlowField
-	-- ทำงานหลายพันช่องต่อครั้ง และสร้างใหม่ทุกครั้งที่ตึกพัง: จองขนาดไว้ก่อน, คิวเก็บ key แทน table,
-	-- คิด key ตรงนี้แทนการเรียก Pathfinding.key → เร็วขึ้นราว 2.5 เท่า
+	-- ทำงานหลายพันช่องต่อครั้ง และสร้างใหม่ทุกครั้งที่ตึกพัง จึงคิดเป็น key ล้วน ไม่มี table ต่อช่อง
 	local minX, maxX, minZ, maxZ = bounds.MinX, bounds.MaxX, bounds.MinZ, bounds.MaxZ
 	local flow: FlowField = table.create((maxX + 1) * STRIDE) :: any
+	-- ซ้ายสุดกับขวาสุดดูจาก key ได้เลย ส่วนบนกับล่างล้อมไว้ชั่วคราว จะได้ไม่ต้องคิดพิกัดกลับทุกช่อง
+	local first, last = Pathfinding.key(minX, minZ), Pathfinding.key(maxX, maxZ)
+	local function fence(value: number?)
+		for x = minX, maxX do
+			flow[Pathfinding.key(x, maxZ + 1)] = value :: any
+			if x > minX then
+				flow[Pathfinding.key(x, minZ - 1)] = value :: any
+			end
+		end
+	end
+	fence(0)
 
 	-- ช่องที่รอขยาย แยกตามระยะ: ระยะใกล้ทำก่อนเสมอ
 	local rings: { [number]: { number } } = { [0] = {} }
@@ -87,31 +94,30 @@ function Pathfinding.buildFlowField(
 	while waiting > 0 do
 		local ring = rings[dist]
 		if ring then
-			waiting -= #ring
+			local free, blocked = dist + 1, dist + 1 + breakSteps
+			local freeRing, blockedRing = rings[free] or {}, rings[blocked] or {}
+			rings[free], rings[blocked], rings[dist] = freeRing, blockedRing, nil :: any
+			waiting -= #ring + #freeRing + #blockedRing
 			for _, cur in ring do
-				local curX, curZ = cur // STRIDE, cur % STRIDE
-				for _, dir in NEIGHBORS do
-					local Gx = curX + dir.GridX
-					local Gz = curZ + dir.GridZ
-					local Nkey = Gx * STRIDE + Gz
-					if Gx >= minX and Gx <= maxX and Gz >= minZ and Gz <= maxZ and flow[Nkey] == nil then
-						local nextDist = if occupied[Nkey] then dist + 1 + breakSteps else dist + 1
-						flow[Nkey] = nextDist
-						waiting += 1
-						local nextRing = rings[nextDist]
-						if nextRing then
-							table.insert(nextRing, Nkey)
+				for _, step in NEIGHBORS do
+					local Nkey = cur + step
+					if flow[Nkey] == nil and Nkey >= first and Nkey <= last then
+						if occupied[Nkey] then
+							flow[Nkey] = blocked
+							table.insert(blockedRing, Nkey)
 						else
-							rings[nextDist] = { Nkey }
+							flow[Nkey] = free
+							table.insert(freeRing, Nkey)
 						end
 					end
 				end
 			end
-			rings[dist] = nil :: any
+			waiting += #freeRing + #blockedRing
 		end
 		dist += 1
 	end
 
+	fence(nil)
 	return flow
 end
 

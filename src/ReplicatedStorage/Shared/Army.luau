@@ -2,7 +2,10 @@
 -- กติกากองทัพที่ server กับ client ต้องเห็นตรงกัน
 -- (ราคาและเวลาฝึกอยู่ใน UnitConfig, จำนวนสูงสุดรวมตัวที่กำลังฝึกคือ BaseStats.ArmySpace)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local Kit = require(ReplicatedStorage.Shared.Kit)
+local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 
 local Army = {
@@ -11,7 +14,8 @@ local Army = {
 
 -- DoneAt = os.time ที่ฝึกเสร็จ; เรียงตามคิว ตัวที่ฝึกเสร็จก่อนอยู่หน้า
 -- IsGift = เพื่อนในคลันให้มา: ไม่กินที่ในค่าย อยู่หน้าแถวเสมอ (ท้ายแถวคือคิวฝึก) จึงถูกใช้ก่อน
-export type Troop = { UnitEnum: number, DoneAt: number, IsGift: boolean? }
+-- Paid = ราคาตอนสั่งฝึก ได้คืนเท่านี้ถ้ายกเลิก (ราคาตอนนี้อาจแพงขึ้นแล้วเพราะอัปเกรด)
+export type Troop = { UnitEnum: number, DoneAt: number, IsGift: boolean?, Paid: number? }
 
 -- key = ชื่อทหาร; Level มีผลเมื่อถึง DoneAt ก่อนหน้านั้นยังเป็น Level - 1 จึงไม่ต้องมีใครคอยปิดงาน
 export type TroopLevels = { [string]: { Level: number, DoneAt: number } }
@@ -27,17 +31,42 @@ function Army.CountReady(troops: { Troop }, now: number): { [number]: number }
 	return ready
 end
 
--- ที่ที่ใช้ไปในค่าย รวมตัวที่กำลังฝึก; ค่าที่สองคือที่ของทหารที่คลันให้มา
-function Army.Space(troops: { Troop }): (number, number)
-	local own, gifts = 0, 0
+-- จำนวนแยกตาม UnitEnum: ที่ฝึกเองและพร้อมรบแล้ว ที่กำลังฝึก และที่คลันให้มา
+export type Counts = { [number]: number }
+function Army.Count(troops: { Troop }, now: number): { Ready: Counts, Training: Counts, Gifts: Counts }
+	local counts = { Ready = {} :: Counts, Training = {} :: Counts, Gifts = {} :: Counts }
 	for _, troop in troops do
-		if troop.IsGift then
-			gifts += UnitConfig.SpaceOf(troop.UnitEnum)
-		else
-			own += UnitConfig.SpaceOf(troop.UnitEnum)
-		end
+		local group = if troop.DoneAt > now then "Training" elseif troop.IsGift then "Gifts" else "Ready"
+		counts[group][troop.UnitEnum] = (counts[group][troop.UnitEnum] or 0) + 1
 	end
-	return own, gifts
+	return counts
+end
+
+-- ที่ที่ใช้ไป รวมตัวที่กำลังฝึก: ในค่าย, ใน Spell Forge, และที่ของทหารที่คลันให้มา
+export type Space = { Camp: number, Spells: number, Gifts: number }
+function Army.Space(troops: { Troop }, buildings: BaseStats.Buildings): Space
+	local used = { Camp = 0, Spells = 0, Gifts = 0 }
+	for _, troop in troops do
+		local place = if troop.IsGift then "Gifts" elseif UnitConfig.SpellOf(troop.UnitEnum) then "Spells" else "Camp"
+		used[place] += UnitConfig.SpaceOf(troop.UnitEnum)
+	end
+	-- เวทมนตร์ที่ Spell Forge รับไม่ไหวกินที่ในค่าย
+	local overflow = math.max(0, used.Spells - Army.SpellSpace(buildings))
+	used.Camp += overflow
+	used.Spells -= overflow
+	return used
+end
+
+function Army.SpellSpace(buildings: BaseStats.Buildings): number
+	return BaseStats.Sum(buildings, "SpellForge", "SpellSpace")
+end
+
+-- ที่ว่างสำหรับทหารหรือเวทมนตร์ชนิดนี้
+function Army.FreeSpace(troops: { Troop }, buildings: BaseStats.Buildings, unitEnum: number): number
+	local used = Army.Space(troops, buildings)
+	return BaseStats.ArmySpace(buildings)
+		- used.Camp
+		+ if UnitConfig.SpellOf(unitEnum) then Army.SpellSpace(buildings) - used.Spells else 0
 end
 
 function Army.LevelOf(levels: TroopLevels, unitEnum: number, now: number): number
@@ -59,6 +88,40 @@ function Army.Needs(unitEnum: number, level: number): (string, number)
 	local unitData = UnitConfig:GetUnitData(GameEnum:GetUnitTypeById(unitEnum))
 	return if UnitConfig.IsHero(unitEnum) then "HeroCamp" else "SummonAltar",
 		math.max(if unitData then unitData.UnlockLevel else math.huge, if level > 1 then level else 0)
+end
+
+-- ตัวเลขของ level นี้; nil = ไม่มี level นี้ (UpgradeTime คิด Rune Lab ของฐานนี้แล้ว)
+function Army.LevelData(unitEnum: number, level: number, buildings: BaseStats.Buildings): UnitConfig.UnitLevelData?
+	local data = UnitConfig:GetUnitLevelDataByEnum(unitEnum, level)
+	if data then
+		data = table.clone(data)
+		data.UpgradeTime = math.ceil(data.UpgradeTime * (100 - BaseStats.Sum(buildings, "RuneLab", "Faster")) / 100)
+	end
+	return data
+end
+
+function Army.IsUnlocked(buildings: BaseStats.Buildings, unitEnum: number): boolean
+	local buildingType, needed = Army.Needs(unitEnum, 1)
+	return needed <= BaseStats.LevelOf(buildings, buildingType)
+end
+
+-- ฮีโร่ที่เฝ้าฐานนี้ตอนโดนบุก: ทุกตัวที่ค่ายสูงพอ แม้กำลังพักฟื้นจากการไปบุกคนอื่น
+-- owner = เซฟของเจ้าของฐาน (เซฟเก่าอาจขาดบาง field); IsComputer = ไม่มีเจ้าของ จึงไม่มีแม่ทัพ
+function Army.Guards(buildings: BaseStats.Buildings, owner: any, now: number): { Simulation.Guard }
+	local guards: { Simulation.Guard } = {}
+	for _, unitEnum in UnitConfig.ALL do
+		local unitType = GameEnum:GetUnitTypeById(unitEnum)
+		local unitData: any = UnitConfig:GetUnitData(unitType)
+		local isHere = unitData.IsHero and not (unitData.IsPlayer and owner.IsComputer)
+		if isHere and Army.IsUnlocked(buildings, unitEnum) then
+			table.insert(guards, {
+				UnitEnum = unitEnum,
+				UnitLevel = Army.LevelOf(owner.TroopLevels or {}, unitEnum, now),
+				Bonus = Kit.Of(owner, unitType).Bonus, -- ไม่มีสกิล: ตัวที่เฝ้าฐานไม่มีใครกดให้
+			})
+		end
+	end
+	return guards
 end
 
 return Army

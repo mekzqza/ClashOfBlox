@@ -27,14 +27,16 @@ test(
 	"เติมคลังให้เต็มพอดี ราคาตรงกับที่ปุ่มบอก",
 	function()
 		local me, world = World.solo({ Crystals = 510, Aethers = 2000, Gems = 40 })
-		me:press("Gems")
+		me:press("BuyGems")
 		ok(me:sees("You have 40 Gems"))
-		ok(me:sees("+1,490 Crystals"))
+		me:pressRow("Storage full")
 		ok(me:sees("Your Aethers storage is full"))
-		me:pressRow("Fill your Crystals storage", "15 Gems")
+		me:pressRow("+1,490 15 Gems")
 		world:step(0.5)
 		eq(me:data().Crystals, 2000)
 		eq(me:data().Gems, 25)
+		eq(me:sees("+1,490"), nil)
+		me:pressRow("Storage full")
 		ok(me:sees("Your Crystals storage is full"))
 
 		me:forge("C2S_BUY_WITH_GEMS", { Offer = "Aethers" })
@@ -48,8 +50,11 @@ test(
 	"Gems ไม่พอ: ปุ่มกดไม่ได้ และ server ไม่ยอมถึงจะส่งคำขอเอง",
 	function()
 		local me, world = World.solo({ Crystals = 0, Aethers = 0, Gems = 19 })
-		me:press("Gems")
-		me:pressRow("Fill your Crystals storage")
+		me:press("BuyGems")
+		me:pressRow("20 Gems") -- เติม Crystals ให้เต็ม
+		ok(me:sees("Not enough Gems"))
+		world:step(5)
+		eq(me:sees("Not enough Gems"), nil)
 		me:forge("C2S_BUY_WITH_GEMS", { Offer = "Crystals" })
 		me:forge("C2S_BUY_WITH_GEMS", { Offer = "Shield" })
 		world:step(0.5)
@@ -63,13 +68,13 @@ test(
 
 test("โล่: กันได้หนึ่งวัน ซื้อซ้อนไม่ได้", function()
 	local me, world = World.solo({ Gems = 250 })
-	me:press("Gems")
-	me:pressRow("Shield for 1d", "100 Gems")
+	me:press("BuyGems")
+	me:pressRow("Shield 1d 100 Gems")
 	world:step(0.5)
 	local shieldUntil = me:data().ShieldUntil
 	ok(math.abs(shieldUntil - (world:time() + DAY)) <= 2)
 	eq(me:data().Gems, 150)
-	ok(me:sees("nobody can raid you for"))
+	ok(me:sees("1d left"))
 	me:forge("C2S_BUY_WITH_GEMS", { Offer = "Shield" })
 	world:step(0.5)
 	eq(me:data().Gems, 150)
@@ -77,20 +82,37 @@ test("โล่: กันได้หนึ่งวัน ซื้อซ้�
 	world:check()
 end)
 
+test(
+	"มือใหม่ยังไม่มีใครตีได้: ไม่ขายโล่ให้",
+	function()
+		local me, world = World.solo({ Gems = 250, Raids = 2 })
+		me:press("BuyGems")
+		eq(me:sees("100 Gems"), nil, "no price")
+		me:pressRow("Not needed yet")
+		ok(me:sees("You don't need a shield yet"))
+		me:forge("C2S_BUY_WITH_GEMS", { Offer = "Shield" })
+		world:step(0.5)
+		eq(me:data().Gems, 250)
+		eq(me:data().ShieldUntil, 0)
+		ok(me:sees("nobody can raid you"))
+		world:check()
+	end
+)
+
 -- ── จ่ายด้วย Robux ───────────────────────────────────────────────
 test(
 	"ยังไม่ได้ใส่ Id: ไม่มีปุ่ม Robux; ใส่แล้วซื้อได้ และตอบ Roblox หลังลงเซฟแล้วเท่านั้น",
 	function()
 		local me, world, server = World.solo({ Gems = 5 })
-		me:press("Gems")
+		me:press("BuyGems")
 		eq(me:sees("Robux"), nil)
 		eq(me:sees("Buy"), nil)
 		me:press("Close", "Gems")
 
 		sell(me, server)
-		me:press("Gems")
+		me:press("BuyGems")
 		world:step(1)
-		me:pressRow("80 Gems", "49 Robux")
+		me:pressRow("80 Gems 49 Robux")
 		world:step(0.05)
 		eq(me:data().Gems, 5 + PACK, "at once")
 		eq(savedGems(world), 5)

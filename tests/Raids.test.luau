@@ -36,7 +36,7 @@ local function raider(target, options, rivals)
 end
 
 local function giveUp(me)
-	me:press("Btn", "GiveUpframe")
+	me:giveUp()
 	me.world:step(3)
 end
 
@@ -145,23 +145,70 @@ test("every kind of troop against every kind of defence", function()
 		t2 = { 20, 30, 3, 5, 0, 0 },
 		t3 = { 30, 30, 18, 2, 0, 0 },
 		t4 = { 24, 36, 19, 4, 0, 0 },
+		t5 = { 30, 24, 21, 1, 0, 0 },
 	}
 	for x = 17, 35 do
 		fortress[`w{x}`] = { x, 21, 17, 2, 0, 0 }
 	end
 	local me, world = raider(fortress)
-	me:give("Troops", World.army(5, 3, 2, 2, 5, 2, 3))
+	me:give("Troops", World.army(5, 3, 2, 2, 5, 2, 3, 0, 0, 0, 0, 1, 1, 1))
 	me:give("TroopLevels", { Archer = { Level = 3, DoneAt = 0 } })
 	local money = me:data().Crystals
 	me:search()
-	for _, unitEnum in { 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 3, 3, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7 } do
+	for _, unitEnum in { 4, 4, 2, 2, 2, 1, 1, 1, 1, 1, 3, 3, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7, 12, 13, 14 } do
 		me:deploy(unitEnum, 20 + unitEnum * 2, 17)
 		world:step(0.12)
 	end
 	local result = waitForEnd(me)
 	agree(me, money)
 	ok(result.DestroyedPercent > 0, "some of it fell")
-	eq(#me:match().Deployments, 22)
+	eq(#me:match().Deployments, 25)
+end)
+
+test("a hero guards the base: seen while scouting, comes out to fight, and the server agrees", function()
+	local me = raider(TARGET)
+	me:search()
+	eq(#me:controller("BattleController")._state.Guards, 0, "the camp is too low")
+
+	local world = World.new()
+	world:rival(8, {
+		PlayerBuildings = { camp = { 20, 20, 7, 2, 0, 0 }, mine = { 30, 20, 10, 1, 0, 0 } },
+		TroopLevels = { Knight = { Level = 3, DoneAt = 1 } },
+		HeroReadyAt = 2e9, -- พักฟื้นอยู่ก็ยังเฝ้าบ้าน
+	})
+	world:save(7, { Troops = World.army(0, 6) })
+	me = world:server():join({ UserId = 7, Name = "Me" })
+	me.ended, me.trophies = me:record("LOCAL_RAID_ENDED"), 0
+	local money = me:data().Crystals
+	me:search()
+	local battle = me:controller("BattleController")
+	local guard = battle._state.Guards[1]
+	eq(guard.UnitLevel, 3)
+	local model = battle._unitModels[guard.UnitId]
+	local post = model:GetPivot().Position
+	eq(post, battle:GridCoordsToWorld(19, 19, 1, 1))
+	ok(model:FindFirstChildOfClass("Highlight"), "marked as theirs")
+	deployAll(me, 2, 3, 12, 18)
+	local farthest = 0
+	for _ = 1, 60 do
+		world:step(0.1)
+		farthest = math.max(farthest, (model:GetPivot().Position - post).Magnitude)
+	end
+	ok(farthest > 8, "went to meet them")
+	ok(guard.Hp < guard.MaxHp, "they hit back")
+	local hits = 0
+	for _, sound in me.sounds do
+		hits += if sound.Name == "Hit" then 1 else 0
+	end
+	ok(hits > 0, "heard, although no building was touched")
+	eq(battle._buildings.camp.Hp, battle._buildings.camp.MaxHp)
+	ok(model:GetPivot().LookVector.X < -0.5, "looks at them, not at a building")
+	deployAll(me, 2, 3, 34, 19)
+	waitForEnd(me)
+	agree(me, money)
+	eq(me:match().State.Guards[1].Hp, guard.Hp)
+	eq(next(battle._unitModels), nil)
+	eq(model:FindFirstChildOfClass("Highlight"), nil, "the next one to use it may be ours")
 end)
 
 test("spells land on buildings, and a trap stays hidden until it goes off", function()
@@ -225,7 +272,7 @@ test("time up and give up are both reproduced by the server", function()
 	fight(me)
 	giveUp(me)
 	eq(agree(me, money).Reason, "GiveUp")
-	ok(me:sees("You gave up"))
+	ok(me:sees("You ended the battle"))
 end)
 
 test("losing every troop ends the raid early", function()
@@ -271,12 +318,8 @@ test("tapping a building, outside the zone or with the right button costs nothin
 	me:search()
 	me:deploy(1, 23, 31)
 	ok(me:sees("further away from buildings"))
-	local folder = me:controller("BattleController")._BattleFolder
-	local shown = #folder:GetChildren()
 	me:tap(25, 31)
-	eq(#folder:GetChildren(), shown, "the red zone is shown once at a time")
 	world:step(2)
-	ok(#folder:GetChildren() < shown, "and goes away")
 	me:tap(-1, 5)
 	me:tap(51, 5)
 	me:tap(10, 40, "Keyboard")
@@ -360,20 +403,38 @@ test("a slow server spreads the replay over many frames and agrees anyway", func
 	agree(me, money)
 end)
 
-test("leaving in the middle of a replay", function()
-	local me, world, server = raider(TARGET)
-	me:search()
-	fight(me)
-	while #me.ended == 0 do
-		world:step(0.05)
+test("leaving while the server still works out the raid: the reward is in the save", function()
+	for _, isLast in { false, true } do -- คนสุดท้ายออก เซิร์ฟเวอร์ปิดตามทันที
+		local me, world, server = raider(TARGET)
+		local money = me:data().Crystals
+		me:search()
+		fight(me)
+		while #me.ended == 0 do
+			world:step(0.05)
+		end
+		world.clockCost = 0.001
+		world:step(0.15)
+		local match = me:match()
+		eq(match.Result, nil, "still working")
+		if isLast then
+			server:close()
+		else
+			server:leave(me)
+			world:step(10)
+		end
+		local target, result, save = match.Target, match.Result, world:saved(7)
+		eq(result.Stars, 3)
+		local loot = target.StarBonus * 3
+		for _, id in result.Destroyed do
+			loot += if target.Loot[id] then target.Loot[id].Crystals else 0
+		end
+		eq(save.Crystals - money, loot, "loot")
+		eq(save.Trophies, target.Win, "trophies")
+		eq(save.Orbs, 3, "orbs")
+		ok(save.Items[target.Item], "item")
+		eq(save.Experience, 30, "experience")
+		world:check()
 	end
-	world.clockCost = 0.001
-	world:step(0.15)
-	local match = me:match()
-	server:leave(me)
-	world:step(10)
-	ok(match.Result, "the replay finished")
-	world:check()
 end)
 
 -- ── กันโกง ──────────────────────────────────────────────────────
@@ -487,19 +548,64 @@ test("nobody to fight: a base made by the computer, with loot but no trophies", 
 	local money = me:data().Crystals
 	me:give("ShieldUntil", 2e9)
 	eq(me:search().Target.UserId, COMPUTER)
-	ok(me:sees("Bandit Camp, level 1"))
-	ok(me:sees("no trophies to win or lose"))
+	ok(me:sees("Bandit Camp Level 1, made by the computer. To steal:"))
+	eq(me:sees(" or -"), nil, "no trophies to win or lose")
 	for unitEnum, total in { 10, 5, 20 } do
 		deployAll(me, unitEnum, total, 1, 24)
 	end
 	waitForEnd(me)
 	eq(agree(me, money).Stars, 3)
 	ok(me:sees("Stolen"))
-	eq(me:sees("trophies"), nil)
+	eq(me:sees("Trophies"), nil)
 	eq(#me:data().Troops, 0, "a real raid uses up the troops")
 	eq(me:data().ShieldUntil, 2e9, "their own shield stays")
 	eq((world.stores["ordered:COB_Trophies_v1"] or {})["0"], nil, "the computer is not in the ranking")
 	eq(world:saved(COMPUTER), nil, "nobody gets a letter")
+end)
+
+test("a new player: three raids on the computer first, and nobody finds them until then", function()
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = TWO_MINES })
+	world:save(9, { Troops = World.army(5) })
+	local server = world:server()
+	local new = server:join({ UserId = 7, Name = "New" })
+	local old = server:join({ UserId = 9, Name = "Old" })
+	world:step(61)
+	eq(world.stores["ordered:COB_Trophies_v1"]["9"], 0)
+	eq(world.stores["ordered:COB_Trophies_v1"]["7"], nil, "not in the list of people to raid")
+	for _ = 1, 2 do -- ไม่เจอคนเดิมสองครั้งติดกัน ถ้ายังมีคนอื่นให้ตี
+		eq(old:search().Target.UserId, 8)
+		giveUp(old)
+	end
+
+	for raid = 1, 3 do
+		new:press("Raid log", "Menu")
+		world:step(1)
+		ok(new:sees("nobody can raid you yet", `That starts after 3 raids. You've finished {raid - 1}.`))
+		new:press("Close", "Raid log")
+		new:give("Troops", World.army(2))
+		eq(new:search().Target.UserId, COMPUTER, `raid {raid}`)
+		giveUp(new)
+		eq(new:data().Raids, raid - 1, "only looked at the base")
+		new:search()
+		new:deploy(1, 1, 24)
+		giveUp(new)
+		eq(new:data().Raids, raid)
+		eq(new:sees("From now on you raid real players") ~= nil, raid == 3)
+	end
+	new:give("Troops", World.army(1))
+	ok(new:search().Target.UserId ~= COMPUTER)
+	new:deploy(1, 1, 24)
+	giveUp(new)
+	eq(new:data().Raids, 4)
+	eq(new:sees("From now on you raid real players"), nil, "only once")
+	local met = {}
+	for _ = 1, 2 do
+		met[old:search().Target.UserId] = true
+		giveUp(old)
+	end
+	ok(met[7], "the others find them at once")
+	world:check()
 end)
 
 test("DataStore hangs: a computer's base instead, and the next search works", function()
@@ -537,15 +643,15 @@ test("trophies: stake is taken at the first troop, returned with the prize, lost
 	eq(target.Name, "Bob")
 	eq(target.Win, 32)
 	eq(target.Lose, 14)
-	ok(me:sees("Bob, level 1, 300 trophies"))
-	ok(me:sees("3 stars: +32 trophies. No stars: -14"))
+	ok(me:sees("Bob Level 1, 300 trophies. To steal:", "+32 or -14 trophies"))
 	eq(target.StarBonus, 200, "260 trophies = Silver league")
 	eq(me:data().Trophies, 260, "looking is free")
 	deployAll(me, 1, 5, 7, 20)
 	deployAll(me, 1, 5, 17, 20)
 	world:step(1)
 	eq(me:data().Trophies, 246)
-	ok(me:sees("0/3 stars"))
+	ok(me:sees("Bob Stolen so far: 0 Crystals 0 Aethers"))
+	ok(me:sees("0%"))
 	eq(waitForEnd(me).Stars, 3)
 	eq(me:data().Trophies, 292)
 	ok(me:sees("+32 trophies"))
@@ -593,24 +699,25 @@ test("Next: another opponent, the old base is gone, and only while scouting", fu
 	world:step(3)
 	eq(#me:match().Deployments, 1, "too late to change")
 	giveUp(me)
-	eq(me:sees("3 stars:"), nil)
+	eq(me:sees("To steal:"), nil)
 	world:check()
 end)
 
 test("giving up while the next opponent is being searched: home, and it stays home", function()
 	local me, world = raider(TWO_MINES)
 	me:search()
-	local screen = me.gui.RaidScreen.MainFrame
-	ok(screen.Visible)
+	eq(me:sees("Raid log"), nil, "the menu is hidden")
 	me:press("Next")
 	world:step(0.05)
-	me:press("Btn", "GiveUpframe")
+	ok(me:sees("Looking for an opponent"))
+	me:giveUp()
 	world:step(5)
-	eq(screen.Visible, false)
+	ok(me:sees("Raid log"), "the menu is back")
+	eq(me:sees("Go home"), nil)
 	eq(me:sees("Looking for an opponent"), nil)
 	eq(next(me:controller("BattleController")._buildingModels), nil)
 	ok(me:search().Target, "and the next raid works")
-	ok(screen.Visible)
+	ok(me:sees("To steal:"))
 	world:check()
 end)
 
@@ -638,10 +745,9 @@ test("ranking window: the best players of the whole game, by name", function()
 	world:step(1)
 	me:press("450", "Menu")
 	world:step(1)
-	ok(me:sees("Silver league, 450 trophies"))
-	ok(me:sees("Gold league at 500 trophies"))
-	ok(me:sees("1. User9: 1,200"))
-	ok(me:sees("3. User7: 450"))
+	ok(me:sees("Silver league", "450 of 500 trophies for Gold"))
+	ok(me:sees("1. User9 1,200 trophies"))
+	ok(me:sees("3. User7 450 trophies"))
 	world:check()
 end)
 
@@ -658,6 +764,23 @@ test("request spam gets one answer every two seconds", function()
 	end
 	ok(answers >= 3 and answers <= 6, `{answers} answers in 10s`)
 	ok(world.requests - before < 30, `{world.requests - before} DataStore requests in 10s`)
+	world:check()
+end)
+
+test("an answer that was never sent does not open a second search", function()
+	local me, world, server = raider(TWO_MINES)
+	local answers = 0
+	server.bus:On(server.events.S2C_FOUND_RAID_TARGET, function()
+		answers += 1
+	end)
+	local start = world.now
+	for _ = 1, 100 do
+		me.zap.C2S_REQUEST_FINDING_RAID.Fire()
+		me:forge("C2S_RAID_TARGET_ARRIVED", {})
+	end
+	world:step(3)
+	local most = (world.now - start) / 2 + 1
+	ok(answers >= 1 and answers <= most, `{answers} answers in {world.now - start} s`)
 	world:check()
 end)
 

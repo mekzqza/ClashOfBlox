@@ -14,7 +14,9 @@ local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local Effects = require(ReplicatedStorage.Utils.Effects)
 local Pointer = require(ReplicatedStorage.Utils.Pointer)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local CONFIG = {
 	MAX_DISTANCE = 1000, -- ต้องไกลกว่ากล้องตอนซูมออกสุด
@@ -30,21 +32,21 @@ local CONFIG = {
 }
 
 local function levelText(building: { BuildingEnum: number, BuildingLevel: number }): string
-	if BuildingConfig:GetCategoryByEnum(building.BuildingEnum) == "Obstacle" then
-		return "" -- ต้นไม้กับหินไม่มี level
+	if building.BuildingLevel == 0 then
+		return "Under construction"
 	end
-	return if building.BuildingLevel == 0 then "Under construction" else `Level: {building.BuildingLevel}`
+	local hasLevels = BuildingConfig:GetBuildingDataByEnum(building.BuildingEnum, 2) ~= nil
+	return if hasLevels then `Level {building.BuildingLevel}` else "" -- ต้นไม้ หิน ของตกแต่ง
 end
 
 local BuildingVisualize = {}
 BuildingVisualize.__index = BuildingVisualize
 function BuildingVisualize.new()
 	local self = setmetatable({}, BuildingVisualize)
-	self._playerGui = nil
-	self._BuildingDataBill = nil
-
 	self._currentBuildingId = nil
 	self._shownId = nil :: string? -- ตึกที่ป้ายชื่อกำลังบอกอยู่
+	self._label = nil :: any -- ป้ายชื่อเหนือตึกนั้น
+	self._range = nil :: any -- วงบอกระยะยิงของตึกนั้น
 	self._connInputBegan = nil
 	self._connInputChanged = nil
 	self._connInputEnded = nil
@@ -62,50 +64,35 @@ function BuildingVisualize.new()
 	--Visulaize
 	self._modelIspoping = false
 
+	self._PlayerDataController = nil
 	self._BuildingStore = nil
 	self._CameraController = nil
 	return self
 end
 
-function BuildingVisualize:_updateBuildingDataBill(buildingId: string)
-	local mainFrame = self._BuildingDataBill:FindFirstChild("MainFrame")
-	if not mainFrame then
-		warn("MainFrame not found in BuildingDataBill")
-		return
-	end
-	mainFrame.Visible = true
-	if not buildingId then
-		mainFrame.Visible = false
-		return
-	end
-
-	local building = self._BuildingStore:GetBuildingData(buildingId)
-	if not building then
-		warn("Building data not found for ID:", buildingId)
-		mainFrame.Visible = false
-		return
-	end
-
-	local buildingModel = building.BuildingModel
-	if not buildingModel then
-		warn("Building model not found for ID:", buildingId)
-		mainFrame.Visible = false
-		return
-	end
-
-	local attachment = buildingModel:FindFirstChild("Attachment", true)
-	if not attachment then
-		warn("Attachment not found in building model for ID:", buildingId)
-		mainFrame.Visible = false
-		return
-	end
-
-	local buildingLevelT = mainFrame:FindFirstChild("BuildingLevel")
-	local buildingNameT = mainFrame:FindFirstChild("BuildingName")
-
-	buildingLevelT.Text = levelText(building)
-	buildingNameT.Text = GameEnum.Display(GameEnum:GetBuildingTypeById(building.BuildingEnum))
-	self._BuildingDataBill.Adornee = attachment
+local function createLabel(building: any): Instance?
+	local model: Model = building.BuildingModel
+	local canvas = Ui.billboard(
+		Player:WaitForChild("PlayerGui"),
+		"BuildingLabel",
+		model:FindFirstChild("Attachment", true) or model.PrimaryPart,
+		Vector2.new(300, 46)
+	)
+	Ui.label(canvas, {
+		Name = "BuildingName",
+		Size = UDim2.new(1, 0, 0, 24),
+		Text = GameEnum.Display(GameEnum:GetBuildingTypeById(building.BuildingEnum)),
+		TextSize = 22,
+	}, 2)
+	Ui.label(canvas, {
+		Name = "BuildingLevel",
+		Position = UDim2.fromOffset(0, 24),
+		Size = UDim2.new(1, 0, 0, 18),
+		Text = levelText(building),
+		TextColor3 = Ui.COLORS.Gold,
+		TextSize = 17,
+	}, 2)
+	return canvas.Parent
 end
 
 function BuildingVisualize:_updateBuildingDataBillVisibility(buildingId: string)
@@ -153,10 +140,24 @@ function BuildingVisualize:_updateBuildingDataBillVisibility(buildingId: string)
 	tween:Play()
 end
 
--- nil = ซ่อนป้ายชื่อ
+-- nil = ซ่อนป้ายชื่อและวงบอกระยะ
 function BuildingVisualize:_show(buildingId: any)
 	self._shownId = buildingId
-	self:_updateBuildingDataBill(buildingId)
+	local label: Instance?, range: Instance? = self._label, self._range
+	if label then
+		label:Destroy()
+	end
+	if range then
+		range:Destroy()
+	end
+	self._label, self._range = nil, nil
+	-- ไม่อยู่ในเซฟ = กำลังเลือกที่วาง BuildingController วาดทั้งวงและปุ่มให้แล้ว
+	local isReal = buildingId and self._PlayerDataController:Get(`PlayerBuildings.{buildingId}`) ~= nil
+	local building = if isReal then self._BuildingStore:GetBuildingData(buildingId) else nil
+	if building and building.BuildingModel then
+		self._label = createLabel(building)
+		self._range = Effects.range(building.BuildingModel, building.BuildingEnum, building.BuildingLevel)
+	end
 end
 
 function BuildingVisualize:_raycastFromInput(input: InputObject): RaycastResult?
@@ -245,14 +246,12 @@ function BuildingVisualize:_startDrag()
 end
 
 function BuildingVisualize:SetDependencies(locator)
+	self._PlayerDataController = locator:Get("PlayerDataController")
 	self._BuildingStore = locator:Get("BuildingStore")
 	self._CameraController = locator:Get("CameraController")
 end
 
 function BuildingVisualize:Init()
-	self._playerGui = Player:WaitForChild("PlayerGui")
-	self._BuildingDataBill = self._playerGui:WaitForChild("BuildingData")
-
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.IgnoreWater = true

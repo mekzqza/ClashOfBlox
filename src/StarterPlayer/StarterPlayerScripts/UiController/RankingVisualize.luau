@@ -20,24 +20,36 @@ function RankingVisualize:SetDependencies(locator)
 	self._PlayerDataController = locator:Get("PlayerDataController")
 end
 
-function RankingVisualize:_rows(): { Ui.Row }
+function RankingVisualize:_leagueRow(): Ui.Row
 	local trophies = self._PlayerDataController:Get("Trophies") or 0
 	local league, nextLeague = RaidConfig.League(trophies)
-	local rows: { Ui.Row } = {
-		{ Text = `{league.Name} league, {Ui.number(trophies)} trophies`, IsTitle = true },
-		{
-			Text = `Every star in a raid gives {Ui.number(league.StarBonus)} Crystals and Aethers` .. (if nextLeague
-				then `\n{nextLeague.Name} league at {Ui.number(nextLeague.Trophies)} trophies: {Ui.number(
-					nextLeague.StarBonus
-				)} per star`
-				else ""),
-		},
-		{ Text = "Top players", IsTitle = true },
+	local row: Ui.Row = {
+		Picture = { Icon = "trophies" },
+		Title = `{league.Name} league`,
+		Text = `Every star in a raid gives {Ui.number(league.StarBonus)} Crystals and Aethers.`
+			.. (if nextLeague then ` In the {nextLeague.Name} league: {Ui.number(nextLeague.StarBonus)}.` else ""),
 	}
+	if nextLeague then
+		row.Bar = {
+			Part = (trophies - league.Trophies) / (nextLeague.Trophies - league.Trophies),
+			Text = `{Ui.number(trophies)} of {Ui.number(nextLeague.Trophies)} trophies for {nextLeague.Name}`,
+			Color = Ui.COLORS.Orange,
+		}
+	else
+		row.Amounts = { { Icon = "trophies", Text = Ui.number(trophies) } }
+	end
+	return row
+end
+
+function RankingVisualize:_rows(): { Ui.Row }
+	local rows: { Ui.Row } = { self:_leagueRow(), { Title = "Top players", IsTitle = true } }
 	for rank, entry in self._entries do
 		table.insert(rows, {
-			Text = `{rank}. {entry.Name}: {Ui.number(entry.Trophies)}`,
-			IsTitle = entry.UserId == Players.LocalPlayer.UserId,
+			IsSmall = true,
+			Picture = Ui.face(entry.UserId),
+			Title = `{rank}. {entry.Name}`,
+			Amounts = { { Icon = "trophies", Text = Ui.number(entry.Trophies) } },
+			Color = if entry.UserId == Players.LocalPlayer.UserId then Ui.COLORS.Mine else nil,
 		})
 	end
 	return rows
@@ -51,11 +63,15 @@ function RankingVisualize:Start()
 		self._entries = data.Entries
 		Ui.refresh()
 	end)
-	Ui.menuButton(3, "🏆", function()
-		return Ui.number(self._PlayerDataController:Get("Trophies") or 0)
-	end, function()
-		EventBus:Emit(Events.C2S_REQUEST_LEADERBOARD)
-		window.Toggle()
+	Ui.statButton(1, function()
+		return {
+			Amounts = { { Icon = "trophies", Text = Ui.number(self._PlayerDataController:Get("Trophies") or 0) } },
+			Color = Ui.COLORS.Beige,
+			OnClick = function()
+				EventBus:Emit(Events.C2S_REQUEST_LEADERBOARD)
+				window.Toggle()
+			end,
+		}
 	end)
 end
 

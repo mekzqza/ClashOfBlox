@@ -31,11 +31,12 @@ local function forgePlace(me, gridX: number, gridZ: number, buildingEnum: number
 	})
 end
 
-local function forgeMove(me, buildingId: string, gridX: number, gridZ: number)
+local function forgeMove(me, buildingId: string, gridX: number, gridZ: number, others: { string }?)
 	me:forge("C2S_UPDATE_BUILDING_POSITION", {
 		BuildingId = buildingId,
 		Gridx = gridX,
 		Gridz = gridZ,
+		Others = others,
 		Position = roblox.Vector3.zero,
 	})
 end
@@ -48,11 +49,12 @@ local function count(list): number
 	return total
 end
 
--- ตึกที่เป็นต้นไม้หรือหิน (enum 4, 12-16)
+-- ตึกที่เป็นต้นไม้หรือหิน
 local function obstacles(me): { string }
+	local config = me.side.h:require("ReplicatedStorage.Shared.BuildingConfig")
 	local ids = {}
 	for id, record in me:data().PlayerBuildings do
-		if record[3] == 4 or (record[3] >= 12 and record[3] <= 16) then
+		if config:GetCategoryByEnum(record[3]) == "Obstacle" then
 			table.insert(ids, id)
 		end
 	end
@@ -72,8 +74,10 @@ test("new player gets the starting base, money, and some trees to clear", functi
 
 	me:give("Experience", 48)
 	me:clickBuilding(ids[1])
+	eq(me:sees("Clear it for XP"), nil, "only the buttons, until you ask for more")
+	me:press("Info", "BuildingPanel")
 	ok(me:sees("Clear it for XP"))
-	me:pressRow("Clear it for XP", "Clear")
+	me:press("Clear", "BuildingPanel")
 	world:step(1)
 	eq(#obstacles(me), #ids - 1)
 	eq(me:sees("Clear it for XP"), nil, "the panel closes")
@@ -90,26 +94,26 @@ test("the name label follows the selected building: built, upgraded, cleared", f
 		Aethers = 2000,
 		PlayerBuildings = { n1 = { 23, 20, 1, 2, 0, 0 }, tree = { 5, 20, 4, 1, 0, 0 } },
 	})
-	local bill = me.gui.BuildingData
 	local function shows(text: string)
-		eq(bill.MainFrame.BuildingLevel.Text, text)
-		ok(bill.Adornee:IsDescendantOf(me:buildingModel("n5")), "the label hangs on the model that is there now")
+		local label = me.gui.BuildingLabel
+		eq(me:read(label), text)
+		ok(label.Adornee:IsDescendantOf(me:buildingModel("n5")), "the label hangs on the model that is there now")
 	end
 	me:place("ArcaneTurret", 2, 2)
 	world:step(1)
 	me:clickBuilding("n5")
-	shows("Under construction")
+	shows("Arcane Turret Under construction")
 	world:step(12)
-	shows("Level: 1")
+	shows("Arcane Turret Level 1")
 	me:pressRow("Arcane Turret, level 1", "Upgrade")
 	world:step(45)
-	shows("Level: 2")
+	shows("Arcane Turret Level 2")
 
 	me:clickBuilding("tree")
-	ok(bill.MainFrame.Visible)
-	me:pressRow("Clear it for XP", "Clear")
+	eq(me:read(me.gui.BuildingLabel), "Tree", "a tree has no level")
+	me:press("Clear", "BuildingPanel")
 	world:step(1)
-	eq(bill.MainFrame.Visible, false)
+	eq(me.gui:FindFirstChild("BuildingLabel"), nil)
 	world:check()
 end)
 
@@ -152,14 +156,14 @@ test("only as many buildings at once as there are builders", function()
 	me:place("ArcaneTurret", 10, 2)
 	forgePlace(me, 14, 2, 2)
 	eq(busy(), 2)
-	ok(me:sees("2 / 2"), "HUD shows both builders busy")
+	ok(me:sees("0/2 Builders"), "both are busy")
 	world:step(6)
 	eq(busy(), 1)
 	me:place("ArcaneTurret", 10, 2)
 	world:step(30)
 	eq(busy(), 0)
 	eq(count(me:data().PlayerBuildings), 7)
-	ok(me:sees("0 / 2"))
+	ok(me:sees("2/2 Builders"))
 	inSync(me)
 end)
 
@@ -231,18 +235,58 @@ test("a full storage leaves the rest in the mine", function()
 	inSync(me)
 end)
 
+test("Reward Chest: ten Gems a day, a part of a Gem is not lost, and raiders get none", function()
+	local me, world = World.solo({ Gems = 5 })
+	local quarter = 86400 / 4
+	local function chest(age: number)
+		me:give("PlayerBuildings.chest", { 5, 5, 45, 1, 0, world:time() - age })
+		world:step(1)
+	end
+	chest(quarter)
+	local loot = me:watch("loot")
+	me:clickBuilding("chest")
+	me:press("Info", "BuildingPanel")
+	ok(me:sees("Makes 10 Gems a day"))
+	world:step(1)
+	eq(me:data().Gems, 7)
+	eq(loot[1][1], "Gems")
+	local kept = world:time() - me:data().PlayerBuildings.chest[6]
+	ok(math.abs(kept - quarter / 5) < 5, `half a Gem is still there: {kept}`)
+	me:clickBuilding("chest")
+	world:step(1)
+	eq(me:data().Gems, 7, "not a whole one yet")
+
+	chest(30 * 86400)
+	local record = me:data().PlayerBuildings.chest
+	local h = me.side.h
+	local RaidConfig = h:require("ReplicatedStorage.Shared.RaidConfig")
+	eq(next(RaidConfig.LootIn({ chest = record }, me:data(), world:time())), nil)
+	eq(#h:require("ReplicatedStorage.Shared.BaseStats").Holds(record), 0)
+	me:clickBuilding("chest")
+	world:step(1)
+	eq(me:data().Gems, 27, "it holds 20")
+	inSync(me)
+end)
+
 test("upgrade a mine from the panel, then finish the next one with gems", function()
 	local me, world = World.solo(RICH)
 	me:clickBuilding("n4")
 	ok(me:sees("Crystal Mine, level 1"))
+	eq(me:sees("1 > 2 per second"), nil)
+	me:press("Info", "BuildingPanel")
 	ok(me:sees("1 > 2 per second"))
-	me:pressRow("Crystal Mine, level 1", "Upgrade: 380 Aethers")
+	me:clickBuilding("n1")
+	ok(me:sees("army space"), "the card stays open for the next building")
+	me:clickBuilding("n4")
+	me:press("Info", "BuildingPanel")
+	eq(me:sees("1 > 2 per second"), nil)
+	me:pressRow("Crystal Mine, level 1", "Upgrade 380 Aethers 40s")
 	world:step(1)
 	eq(me:data().Aethers, 620)
-	ok(me:sees("Crystal Mine: level 2 ready in"))
-	ok(me:sees("1 / 2"), "a builder is busy")
+	ok(me:sees("Crystal Mine", "Level 2 ready in"))
+	ok(me:sees("1/2 Builders"), "a builder is busy")
 	eq(me:data().PlayerBuildings.n4[4], 1)
-	me:pressRow("level 2 ready", "Finish now")
+	me:pressRow("Level 2 ready", "Finish now")
 	world:step(1)
 	eq(me:data().PlayerBuildings.n4[4], 1, "no gems")
 	world:step(41)
@@ -253,7 +297,7 @@ test("upgrade a mine from the panel, then finish the next one with gems", functi
 	me:give("Gems", 10)
 	me:pressRow("Crystal Mine, level 2", "Upgrade")
 	world:step(1)
-	me:pressRow("level 3 ready", "Finish now: 3 Gems")
+	me:pressRow("Level 3 ready", "Finish now 3 Gems")
 	world:step(1)
 	eq(me:data().PlayerBuildings.n4[4], 3)
 	eq(me:data().Gems, 7)
@@ -267,16 +311,17 @@ test("the nexus opens the next level, and the shop says what is missing", functi
 	me:place("ArcaneTurret", 2, 2)
 	world:step(12)
 	me:press("BuildingShop")
-	ok(me:sees("Arcane Turret 1/1"))
-	me:press("MainButton", "ArcaneTurret")
+	me:press("Defence", "Shop")
+	ok(me:sees("1/1", "Arcane Turret Nexus 2 Lock"))
+	me:press("ArcaneTurret", "Shop")
 	eq(me:controller("BuildingController")._session, nil)
 	ok(me:sees("You need a level 2 Nexus first"))
-	ok(me:sees("Summon Altar 0/1"), "a card was made for a building Studio has none for")
 	me:clickBuilding("n2")
-	me:pressRow("Nexus, level 1", "Upgrade: 1,000 Crystals")
+	me:pressRow("Nexus, level 1", "Upgrade 1,000 Crystals")
 	world:step(125)
 	eq(me:data().PlayerBuildings.n2[4], 2)
-	ok(me:sees("Arcane Turret 1/2"))
+	me:press("BuildingShop")
+	ok(me:sees("1/2", "Arcane Turret 150 Crystals"), "the same tab is still open")
 	ok(me:sees("Max: 4,400"))
 	inSync(me)
 end)
@@ -328,12 +373,13 @@ test("walls: upgrade one, or all of the same level as far as the money goes", fu
 	local me = world:server():join({ UserId = 7, Name = "Me" })
 	world:step(1)
 	me:clickBuilding("w1")
-	eq(me:pressRow("Wall, level 1", "Upgrade").Text, "Upgrade: 30 Crystals", "no build time")
+	ok(me:sees("Upgrade 3 90 Crystals"), "105 Crystals pay for three of the five")
+	eq(me:read(me:pressRow("Wall, level 1", "Upgrade")), "Upgrade 30 Crystals Upgrade", "no build time")
 	world:step(1)
 	eq(me:data().PlayerBuildings.w1[4], 2)
 	eq(me:data().Crystals, 75)
 	me:clickBuilding("w2")
-	me:pressRow("Wall, level 1", "All of this level")
+	me:pressRow("Wall, level 1", "Upgrade 2")
 	world:step(1)
 	local levels = {}
 	for id, record in me:data().PlayerBuildings do
@@ -346,20 +392,285 @@ test("walls: upgrade one, or all of the same level as far as the money goes", fu
 	eq(levels[3], nil)
 	eq(me:data().Crystals, 15)
 	eq(me:sees("Not enough"), nil)
-	me:forge("C2S_BUILDING_ACTION", { BuildingId = "n4", Action = "UpgradeAll" })
+
+	-- รายชื่อปลอม: กติกาเดิมทุกหลัง และจบที่หลังแรกที่ไม่ได้
+	me:give("Crystals", 45)
+	local walls = {}
+	for id, record in me:data().PlayerBuildings do
+		if record[3] == 17 and record[4] == 1 then
+			table.insert(walls, id)
+		end
+	end
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = walls[1], Action = "Upgrade", Others = { "nothing", walls[2] } })
 	world:step(1)
-	eq(me:data().PlayerBuildings.n4[5], 0, "only for things that finish at once")
+	eq(me:data().PlayerBuildings[walls[1]][4], 2)
+	eq(me:data().PlayerBuildings[walls[2]][4], 1)
+	eq(me:data().Crystals, 15)
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = walls[2], Action = "Upgrade", Others = { "w1", "w9" } })
+	world:step(1)
+	eq(me:data().Crystals, 15)
+	inSync(me)
+end)
+
+test("walls: a whole row moves at once, or not at all", function()
+	local world = World.new()
+	local base = {
+		n2 = NEXUS_5.n2,
+		tree = { 30, 40, 4, 1, 0, 0 },
+		short = { 8, 41, 17, 1, 0, 0 },
+		apart = { 12, 40, 17, 1, 0, 0 },
+	}
+	for index = 1, 5 do
+		base[`w{index}`] = { 5 + index, 40, 17, 1, 0, 0 }
+	end
+	world:save(7, { PlayerBuildings = base })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	local controller = me:controller("BuildingController")
+	-- ที่ของกำแพงทั้งแถว แล้วตรวจว่าจอกับช่องที่ว่างตรงกับเซฟด้วย
+	local function row(): string
+		inSync(me)
+		local cells = {}
+		for _, record in me:data().PlayerBuildings do
+			for cell in me:controller("GridController"):GetCells(record[1], record[2], 1, 1) do
+				cells[cell] = true
+			end
+		end
+		for cell in cells do
+			ok(me:controller("GridController")._occupiedCells[cell], `{cell} is taken`)
+		end
+		eq(me:controller("GridController")._occupiedCells["5,40"], nil, "nobody ever stood here")
+		local places = {}
+		for index = 1, 5 do
+			local record = me:data().PlayerBuildings[`w{index}`]
+			table.insert(places, `{record[1]},{record[2]}`)
+		end
+		return table.concat(places, " ")
+	end
+	local function frames(): number
+		local total = 0
+		for id in me:data().PlayerBuildings do
+			total += if me:buildingModel(id):FindFirstChildOfClass("SelectionBox") then 1 else 0
+		end
+		return total
+	end
+
+	me:clickBuilding("apart")
+	eq(me:sees("Select row"), nil, "it stands alone")
+	me:clickBuilding("w3")
+	me:pressRow("Wall, level 1", "Select row")
+	ok(me:sees("Hold the row"))
+	world:step(0.1)
+	ok(me:sees("Row of 5 walls", "Turn", "Upgrade 5 150 Crystals"))
+	eq(frames(), 5, "the longer of the two rows through this wall")
+
+	me:clickBuilding("w5")
+	eq(frames(), 5, "any wall of the row will do")
+	me:move("w5", 11, 40)
+	world:step(1)
+	eq(row(), "7,40 8,40 9,40 10,40 11,40", "each one takes the place of the next")
+	eq(me:controller("GridController")._occupiedCells["6,40"], nil, "and the first cell is free")
+	eq(me:data().PlayerBuildings.short[2], 41, "the crossing wall stays")
+	eq(frames(), 5, "still selected")
+
+	controller:MoveBuilding("w1")
+	controller:_moveTo(8, 40)
+	eq(controller._session.CanPlace, false, "the last one would stand on the wall apart")
+	controller:_confirmMove()
+	eq(row(), "7,40 8,40 9,40 10,40 11,40")
+	local others = { "w2", "w3", "w4", "w5", "w5", "nothing" }
+	forgeMove(me, "w1", 8, 40, others)
+	world:step(1)
+	ok(me:sees("You can't move it there"), "and the server says the same")
+	forgeMove(me, "w1", 46, 10, others)
+	forgeMove(me, "w1", 7, 30, { "w2", "tree" })
+	world:step(1)
+	eq(row(), "7,40 8,40 9,40 10,40 11,40", "all or nothing")
+
+	-- ข้อมูลใหม่มาระหว่างลาก: กลับที่เดิมทั้งแถว
+	controller:MoveBuilding("w2")
+	controller:_moveTo(8, 30)
+	me:give("Crystals", 100)
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = "w4", Action = "Upgrade" })
+	world:step(1)
+	eq(controller._session, nil)
+	eq(frames(), 5, "the new model has its frame too")
+	eq(row(), "7,40 8,40 9,40 10,40 11,40")
+	me:clickBuilding("short")
+	eq(frames(), 0, "another building: the row is let go")
+	me:move("w1", 7, 30)
+	world:step(1)
+	eq(row(), "7,30 8,40 9,40 10,40 11,40", "one wall again")
+
+	forgeMove(me, "nothing", 30, 30, { "w1" })
+	world:step(1)
+	eq(row(), "7,30 8,40 9,40 10,40 11,40")
+end)
+
+-- เซฟที่มีกำแพงแถวนอน w1 ถึง w5 ที่ 6..10, 40
+local function wallRow(more: any?): (any, any)
+	local base = { n2 = NEXUS_5.n2, mine = { 20, 5, 10, 1, 0, 0 } }
+	for index = 1, 5 do
+		base[`w{index}`] = { 5 + index, 40, 17, 1, 0, 0 }
+	end
+	for id, record in more or {} do
+		base[id] = record
+	end
+	local world = World.new()
+	world:save(7, { Crystals = 1000, PlayerBuildings = base })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	return me, world
+end
+local function wallsAt(me): string
+	local places = {}
+	for index = 1, 5 do
+		local record = me:data().PlayerBuildings[`w{index}`]
+		table.insert(places, `{record[1]},{record[2]}`)
+	end
+	return table.concat(places, " ")
+end
+
+test("walls: a selected row turns around the wall you tapped, and is upgraded at once", function()
+	local me, world = wallRow({ tree = { 30, 40, 4, 1, 0, 0 }, blocked = { 7, 44, 17, 1, 0, 0 } })
+	local controller = me:controller("BuildingController")
+	local function arrows(): string
+		local at = me:controller("GridController")
+			:GetFootPrintStart(controller._moveIndicator:GetPivot().Position, 0, 0)
+		return `{controller._moveIndicator.Parent.Name} {at}`
+	end
+	me:clickBuilding("w2")
+	eq(arrows(), "w2 7", "the arrows stand around the wall you tapped")
+	me:pressRow("Wall, level 1", "Select row")
+	eq(arrows(), "w2 8", "and around the middle of the row")
+	world:step(0.1)
+
+	me:press("Turn", "BuildingPanel")
+	world:step(1)
+	eq(wallsAt(me), "7,39 7,40 7,41 7,42 7,43")
+	ok(me:sees("Row of 5 walls"), "still selected")
+	eq(arrows(), "w2 7")
+	inSync(me)
+	me:press("Turn", "BuildingPanel")
+	world:step(1)
+	eq(wallsAt(me), "8,40 7,40 6,40 5,40 4,40", "a second turn: the same line, the other way round")
+	inSync(me)
+
+	-- ไม่มีที่ให้หมุน: ไม่ส่งอะไรไป
+	me:move("w2", 7, 46)
+	world:step(1)
+	eq(wallsAt(me), "8,46 7,46 6,46 5,46 4,46")
+	local sent = me:record("C2S_UPDATE_BUILDING_POSITION")
+	me:press("Turn", "BuildingPanel")
+	ok(me:sees("There is no room to turn it here"), "the wall at 7,44 is in the way, and so is the edge")
+	eq(#sent, 0)
+	eq(controller._session, nil)
+
+	me:press("Upgrade 5", "BuildingPanel")
+	world:step(1)
+	eq(me:data().Crystals, 850)
+	eq(me:data().PlayerBuildings.w5[4], 2)
+	eq(me:data().PlayerBuildings.blocked[4], 1, "only the row")
+	ok(me:sees("Row of 5 walls", "Upgrade 5"), "ready for the next level")
+	eq(arrows(), "w2 6", "with new arrows")
+	inSync(me)
+
+	-- ข้อความปลอม: หมุนได้เฉพาะกำแพง
+	me:forge("C2S_UPDATE_BUILDING_POSITION", {
+		BuildingId = "w2",
+		Gridx = 20,
+		Gridz = 30,
+		Others = { "mine" },
+		IsTurned = true,
+	})
+	world:step(1)
+	ok(me:sees("You can't move it there"))
+	eq(me:data().PlayerBuildings.mine[1], 20)
+	eq(me:data().PlayerBuildings.w2[2], 46)
+	inSync(me)
+end)
+
+test("walls: tap the grass and the new row goes there, as far as the money goes", function()
+	local me, world = wallRow({ mine = nil, tower = { 30, 20, 3, 1, 0, 0 } })
+	local controller = me:controller("BuildingController")
+	local function newWalls(): string
+		world:step(0.1) -- ปุ่มและแถบวาดใหม่ท้ายเฟรม
+		local cells = {}
+		for _, part in controller._session.Parts do
+			table.insert(cells, `{controller._session.Gridx + part.X},{controller._session.Gridz + part.Z}`)
+		end
+		return table.concat(cells, " ")
+	end
+	local function wallCount(): number
+		local total = 0
+		for _, record in me:data().PlayerBuildings do
+			total += if record[3] == 17 then 1 else 0
+		end
+		return total
+	end
+	me:give("Crystals", 75)
+	me:press("BuildingShop")
+	me:press("Defence", "Shop")
+	me:press("Wall", "Shop")
+	controller:_moveTo(10, 20)
+	eq(newWalls(), "10,20")
+	ok(me:sees("New wall", "Tap the grass where the row should end.", "10 Crystals"))
+	me:tap(13, 21)
+	eq(newWalls(), "10,20 11,20 12,20 13,20", "straight, along the longer way")
+	ok(me:sees("4 new walls", "40 Crystals"))
+	me:tap(9, 17)
+	eq(newWalls(), "10,20 10,19 10,18 10,17")
+	me:tap(10, 40)
+	eq(newWalls(), "10,20 10,21 10,22 10,23 10,24 10,25 10,26", "75 Crystals pay for seven")
+	ok(me:sees("You can build 7 more now"))
+	me:tap(10, 20)
+	eq(newWalls(), "10,20")
+
+	-- ลากทั้งแถวไปทับของอื่น: วางไม่ได้
+	me:tap(12, 20)
+	controller:_moveTo(29, 20)
+	eq(newWalls(), "29,20 30,20 31,20")
+	eq(controller._session.CanPlace, false)
+	me:press("ConfirmBnt")
+	ok(me:sees("You can't build there"))
+	eq(wallCount(), 5)
+	controller:_moveTo(10, 20)
+	me:press("ConfirmBnt")
+	world:step(1)
+	eq(wallCount(), 8)
+	eq(me:data().Crystals, 45)
+	eq(newWalls(), "13,20", "and the next one is ready where the row ended")
+	me:tap(16, 20)
+	me:press("CancelBnt")
+	world:step(0.1)
+	eq(controller._session, nil)
+	eq(me:sees("new walls"), nil)
+	eq(#me:controller("BuildingController")._BuildingFolder:GetChildren(), count(me:data().PlayerBuildings))
+	inSync(me)
+
+	-- ข้อความปลอม: เฉียงไม่ได้ และจบที่ชิ้นแรกที่วางไม่ได้
+	local function forge(x: number, z: number, toX: number, toZ: number)
+		me:forge("C2S_PLAYER_REQUEST_PLACE", { Gridx = x, Gridz = z, BuildingEnum = 17, ToX = toX, ToZ = toZ })
+		world:step(1)
+	end
+	forge(20, 20, 24, 24)
+	eq(wallCount(), 8)
+	forge(28, 20, 65535, 20)
+	eq(wallCount(), 10, "two, then the tower")
+	forge(2, 1, 2, 0)
+	eq(wallCount(), 12)
+	eq(me:data().Crystals, 5)
 	inSync(me)
 end)
 
 test("a second hut brings a third builder", function()
 	local me, world = World.solo(RICH)
-	ok(me:sees("0 / 2"))
+	ok(me:sees("2/2 Builders"))
 	me:place("ArtificerHut", 2, 2)
 	world:step(5)
-	ok(me:sees("1 / 2"))
+	ok(me:sees("1/2 Builders"))
 	world:step(10)
-	ok(me:sees("0 / 3"))
+	ok(me:sees("3/3 Builders"))
 	inSync(me)
 end)
 
@@ -444,25 +755,34 @@ end)
 
 test("shop: the price turns red and the card does nothing when too poor", function()
 	local me, world = World.solo(POOR)
-	local red, white = roblox.Color3.fromRGB(255, 80, 80), roblox.Color3.new(1, 1, 1)
-	me:press("BuildingShop")
-	local cards = me.gui:FindFirstChild("BuildingContrainer", true)
-	local function price(name)
-		return cards[name].DetailFrame.CostFrame.Cost.TextColor3
+	local red = me.side.h:require("ReplicatedStorage.Utils.Ui").COLORS.Missing
+	local function isRed(tab: string, name: string): boolean
+		if not me:window() then
+			me:press("BuildingShop")
+		end
+		me:press(tab, "Shop")
+		for _, label in me.gui:FindFirstChild(name, true):FindFirstChild("Strip", true):GetDescendants() do
+			if label:IsA("TextLabel") and label.TextColor3 == red then
+				return true
+			end
+		end
+		return false
 	end
-	eq(price("ArcaneTurret"), white)
-	eq(price("CrystalMine"), red)
 	local controller = me:controller("BuildingController")
-	me:press("MainButton", "CrystalMine")
+	ok(isRed("Resources", "CrystalMine"))
+	me:press("CrystalMine", "Shop")
 	eq(controller._session, nil)
-	me:press("MainButton", "ArcaneTurret")
+	ok(me:sees("Not enough Aethers"))
+	eq(isRed("Defence", "ArcaneTurret"), false)
+	me:press("ArcaneTurret", "Shop")
 	ok(controller._session, "placing a turret")
+	eq(me:window(), nil, "the window is out of the way")
 	controller:_stopPlacement()
 	me:place("ArcaneTurret", 2, 2)
 	world:step(1)
-	eq(price("ArcaneTurret"), red)
+	ok(isRed("Defence", "ArcaneTurret"))
 	me:give("Crystals", 150)
-	eq(price("ArcaneTurret"), white)
+	eq(isRed("Defence", "ArcaneTurret"), false)
 end)
 
 -- ── ฐานระหว่าง raid ──────────────────────────────────────────────
@@ -490,7 +810,7 @@ local function raider()
 end
 
 local function giveUp(me)
-	me:press("Btn", "GiveUpframe")
+	me:giveUp()
 	me.world:step(3)
 end
 
@@ -579,56 +899,81 @@ end)
 
 test("shop: a tab shows only its buildings, and nothing that is not for sale is listed", function()
 	local me = World.solo({ Crystals = 1000, Aethers = 1000 })
-	local cards = me.gui:FindFirstChild("BuildingContrainer", true)
-	local function shown()
+	local function cards(tab: string): string
+		me:press(tab, "Shop")
 		local names = {}
-		for _, card in cards:GetChildren() do
-			if card:IsA("Frame") and card.Visible then
-				table.insert(names, card.Name)
+		for _, button in me:buttons(me:window()) do
+			if button:FindFirstChild("Strip", true) then
+				table.insert(names, button.Name)
 			end
 		end
-		table.sort(names)
 		return table.concat(names, " ")
 	end
-	local all = shown()
-	eq(all:find("Mushroom"), nil)
-	eq(select(2, all:gsub("ArtificerHut", "")), 1, "the card that Studio has twice")
-
 	me:press("Army", "Menu")
 	me:press("BuildingShop")
-	eq(me:sees("Army space"), nil, "the window makes room for the shop")
-	ok(me.gui.Shop.DisplayOrder > me.gui.Menu.DisplayOrder, "the menu must not cover the shop")
-	local tabs = me.gui:FindFirstChild("Category Frame", true)
-	me:press("Trap", "Category Frame")
-	eq(shown(), "BombTrap")
-	eq(tabs.Trap.Frame.Visible, false, "traps need a level 2 Nexus")
-	me:press("Defrens", "Category Frame")
-	eq(shown(), "ArcaneTurret ArcherTower Mortar SkyBallista Wall")
-	eq(tabs.Defrens.Frame.TextLabel.Text, "2", "turret and wall")
-	me:press("Defrens", "Category Frame")
-	eq(shown(), all, "pressing it again shows everything")
+	eq(me:sees("Army space"), nil, "one window at a time")
+	eq(me:read(me:window():FindFirstChild("Traps", true)), "Traps", "all need a level 2 Nexus, so no red badge")
+	eq(cards("Traps"), "BombTrap SkyMine SpringTrap")
+	eq(
+		cards("Defence"),
+		"ArcaneTurret Wall ArcherTower Mortar SkyBallista StormSpire MageTower EagleArtillery EmberSpire WindHorn",
+		"what can be built now comes first"
+	)
+	ok(me:sees("Defence 2"), "turret and wall")
+	eq(cards("Decorations"), "ChristmasGlobe NewYearClock LunarDragon SongkranElephant HalloweenPumpkin KrathongPond")
+	eq(me:sees("Decorations 6"), nil, "a decoration does not help the base, so no badge")
 	me.world:check()
 end)
 
-test("the sample numbers from Studio stay hidden until the save is loaded", function()
+test("a decoration: bought at once without a builder, can be moved, and raiders never meet it", function()
+	local me, world = World.solo({ Crystals = 1000 })
+	me:place("LunarDragon", 5, 5)
+	world:step(1)
+	local dragon = "n5" -- ฐานตั้งต้นมีสี่หลัง
+	eq(me:data().Crystals, 500)
+	eq(me:data().PlayerBuildings[dragon][4], 1, "ready at once")
+	me:clickBuilding(dragon)
+	me:press("Info", "BuildingPanel")
+	ok(me:sees("Brings luck in the Lunar New Year"))
+	eq(me:sees("highest level"), nil, "it has no levels")
+	eq(me:sees("Level: 1"), nil)
+	me:move(dragon, 35, 35)
+	world:step(1)
+	eq(me:data().PlayerBuildings[dragon][1], 35)
+
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = dragon, Action = "Clear" })
+	me:forge("C2S_BUILDING_ACTION", { BuildingId = dragon, Action = "Upgrade" })
+	eq(me:data().PlayerBuildings[dragon][4], 1)
+	eq(me:data().Crystals, 500)
+
+	local stats = me.side.h:require("ReplicatedStorage.Shared.BaseStats")
+	local raided = stats.AsRaided(me:data().PlayerBuildings, world:time())
+	ok(raided.n1 and not raided[dragon])
+	inSync(me)
+end)
+
+test("no numbers on the screen until the save is loaded", function()
 	local me, world = World.solo({}, { latency = 0.5, settle = 0 })
-	local bars = me.gui.MainDisPlay.MainFrame
-	eq(bars.Visible, false)
+	eq(#me:texts(), 0, table.concat(me:texts(), " | "))
 	world:step(5)
-	eq(bars.Visible, true)
-	eq(bars.BuilderHutSlotFrame.Frame.Value.Text, "0 / 2", "the real numbers")
+	ok(me:sees("0/50 XP"))
+	ok(me:sees("2/2 Builders"))
 	world:check()
 end)
 
-test("the raid button replaces the one without a picture, and the name is not under Roblox's buttons", function()
-	local me = World.solo()
-	local gui = me.gui
-	eq(gui.MainInPut.MainFrame.Test_Raid.Visible, false)
-	eq(gui.MainInPut.MainFrame.BuildingShop.Visible, true)
-	me:press("RaidButton")
-	ok(me:sees("Train Troops"), "no troops yet: the training window opens")
-	eq(gui.MainDisPlay.MainFrame.ProfileFrame.Position.Y.Offset, 14, "the name started at -8 and must be at 6")
-	me.world:check()
-end)
+test(
+	"only our own screens: the ones from Studio are gone, also after a respawn; Roblox's list and chat are closed",
+	function()
+		local me = World.solo()
+		eq(me:sees("old "), nil)
+		me:respawn()
+		eq(me:sees("old "), nil)
+		eq(me.coreGui.PlayerList, false)
+		eq(me.coreGui.ChatActive, false, "the chat would cover the name and the level")
+		me:press("RaidButton")
+		ok(me:sees("Your Army"), "no troops yet: the training window opens")
+		me.world:check()
+	end
+)
 
 process.exit(testkit.run())

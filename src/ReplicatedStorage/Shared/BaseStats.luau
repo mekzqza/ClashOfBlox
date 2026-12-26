@@ -21,6 +21,7 @@ BaseStats.FIELD = {
 	EndTime = 5, -- 0 = ว่าง, อื่นๆ = เวลาที่สร้าง/อัปเกรดเสร็จ
 	LastCollectedTime = 6,
 }
+local GRIDX, GRIDZ = BaseStats.FIELD.Gridx, BaseStats.FIELD.Gridz
 local ENUM, LEVEL, END_TIME = BaseStats.FIELD.BuildingEnum, BaseStats.FIELD.BuildingLevel, BaseStats.FIELD.EndTime
 local LAST_COLLECTED = BaseStats.FIELD.LastCollectedTime
 
@@ -32,6 +33,7 @@ local STORAGE_OF: { [string]: string } = { Crystals = "CrystalVault", Aethers = 
 BaseStats.RESOURCE_OF = {
 	CrystalCollector = "Crystals",
 	AetherCollector = "Aethers",
+	GemCollector = "Gems",
 } :: { [string]: string }
 
 -- ── ตึกชนิดหนึ่งในฐาน ────────────────────────────────────────────
@@ -57,7 +59,7 @@ function BaseStats.LevelOf(buildings: Buildings, buildingType: string): number
 end
 
 -- ผลรวมของค่าหนึ่งใน BuildingConfig จากตึกชนิดนี้ทุกหลังที่สร้างเสร็จแล้ว
-local function sum(buildings: Buildings, buildingType: string, key: string): number
+function BaseStats.Sum(buildings: Buildings, buildingType: string, key: string): number
 	local total = 0
 	for _, record in buildings do
 		local data = BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL])
@@ -69,7 +71,7 @@ local function sum(buildings: Buildings, buildingType: string, key: string): num
 end
 
 function BaseStats.ArmySpace(buildings: Buildings): number
-	return sum(buildings, "HeroCamp", "ArmySpace")
+	return BaseStats.Sum(buildings, "HeroCamp", "ArmySpace")
 end
 
 -- ตึกหลังนี้เก็บทรัพยากรนี้ได้เท่าไหร่ (คลังที่กำลังอัปเกรดยังเก็บของได้)
@@ -82,7 +84,7 @@ function BaseStats.Capacity(record: Record, resource: string): number
 	return if data then data.Capacity or 0 else 0
 end
 
--- ความจุคลังรวม แยกตามทรัพยากร
+-- ความจุคลังรวม แยกตามทรัพยากร (Gems ไม่มีคลัง: เก็บได้ไม่จำกัด)
 function BaseStats.Storage(buildings: Buildings): { [string]: number }
 	local storage = {}
 	for resource in STORAGE_OF do
@@ -92,6 +94,35 @@ function BaseStats.Storage(buildings: Buildings): { [string]: number }
 		end
 	end
 	return storage
+end
+
+-- ── กำแพง ────────────────────────────────────────────────────────
+
+-- กำแพงที่ยืนติดกันเป็นเส้นตรงผ่านหลังนี้ รวมตัวมันเอง; อยู่ทั้งแถวนอนและแถวตั้ง = เอาแถวที่ยาวกว่า
+function BaseStats.WallRow(buildings: Buildings, buildingId: string): { string }
+	local wallAt: { [string]: string } = {}
+	for id, record in buildings do
+		if BuildingConfig:GetCategoryByEnum(record[ENUM]) == "Wall" then
+			wallAt[`{record[GRIDX]},{record[GRIDZ]}`] = id
+		end
+	end
+	local start = buildings[buildingId]
+	local longest = { buildingId }
+	for _, step in { Vector2.new(1, 0), Vector2.new(0, 1) } do
+		local row = { buildingId }
+		for direction = -1, 1, 2 do
+			local x, z = start[GRIDX], start[GRIDZ]
+			while wallAt[`{x},{z}`] do
+				x += step.X * direction
+				z += step.Y * direction
+				table.insert(row, wallAt[`{x},{z}`])
+			end
+		end
+		if #row > #longest then
+			longest = row
+		end
+	end
+	return longest
 end
 
 -- ── งานก่อสร้าง ──────────────────────────────────────────────────
@@ -130,6 +161,18 @@ function BaseStats.Finish(record: Record, now: number): Record?
 	return finished
 end
 
+-- ฐานแบบที่คนบุกเจอ: ไม่มีต้นไม้ หิน กับของตกแต่ง และงานที่ครบเวลาแล้วถือว่าเสร็จ แม้เจ้าของไม่ได้เข้าเกมมานาน
+function BaseStats.AsRaided(buildings: Buildings, now: number): Buildings
+	local raided: Buildings = {}
+	for buildingId, record in buildings do
+		local category = BuildingConfig:GetCategoryByEnum(record[ENUM])
+		if category ~= "Obstacle" and category ~= "Decoration" then
+			raided[buildingId] = BaseStats.Finish(record, now) or record
+		end
+	end
+	return raided
+end
+
 -- ราคา (Gems) ที่จ่ายเพื่อให้งานเสร็จทันที
 function BaseStats.FinishPrice(secondsLeft: number): number
 	return math.max(1, math.ceil(secondsLeft / SECONDS_PER_GEM))
@@ -141,7 +184,8 @@ end
 export type Mine = {
 	CollectorType: string,
 	Resource: string,
-	Amount: number,
+	Stored: number, -- รวมเศษที่ยังไม่ครบหนึ่ง
+	Amount: number, -- ที่เก็บได้ตอนนี้
 	Capacity: number,
 	ProductionRate: number,
 }
@@ -152,13 +196,27 @@ function BaseStats.Mine(record: Record, now: number): Mine?
 		return nil
 	end
 	local capacity = data.Capacity or 0
+	local stored = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity)
 	return {
 		CollectorType = collectorType,
 		Resource = BaseStats.RESOURCE_OF[collectorType],
-		Amount = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity) // 1,
+		Stored = stored,
+		Amount = stored // 1,
 		Capacity = capacity,
 		ProductionRate = data.ProductionRate,
 	}
+end
+
+-- ทรัพยากรในตึกหลังนี้ที่คนบุกเอาไปได้ ไม่ว่าจะเป็นเหมืองหรือคลัง (Gems ไม่มีใครเอาไปได้)
+function BaseStats.Holds(record: Record): { string }
+	local mine = BaseStats.Mine(record, 0)
+	local held = if mine and STORAGE_OF[mine.Resource] then { mine.Resource } else {}
+	for resource in STORAGE_OF do
+		if BaseStats.Capacity(record, resource) > 0 then
+			table.insert(held, resource)
+		end
+	end
+	return held
 end
 
 return BaseStats

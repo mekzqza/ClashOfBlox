@@ -129,9 +129,7 @@ for _, kind in { "MouseButton1", "Touch" } do
 			world:save(7, { Troops = World.army(5) })
 			local me = world:server():join({ UserId = 7, Name = "Me" })
 			me:search()
-			for card in me:controller("InraidController")._cardActivated do
-				card.Btn.Activated:Fire()
-			end
+			me:press("Troopcard")
 			local drops = me:record("C2S_DEPLOY_TROOP")
 			local held = me:hold(kind, 30, 30)
 			held:moveTo(60, 60)
@@ -269,9 +267,9 @@ test(
 		})
 		me:clickBuilding("mine")
 		ok(me:sees("Crystal Mine"))
-		ok(me:sees("Level: 3"))
+		ok(me:sees("Level 3"))
 		me:clickBuilding("tree")
-		eq(me:sees("Level: 1"), nil)
+		eq(me.gui:FindFirstChild("BuildingLevel", true).Text, "")
 		me:clickBuilding("new")
 		ok(me:sees("Under construction"))
 		world:check()

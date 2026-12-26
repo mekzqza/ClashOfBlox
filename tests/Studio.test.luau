@@ -15,9 +15,10 @@ local function open(me, button: string, window: string)
 end
 
 local function train(me, count: number)
-	open(me, "Army", "Train Troops")
+	open(me, "Army", "Your Army")
+	me:press("Train", "Your Army")
 	for _ = 1, count do
-		me:press("5 Aethers")
+		me:pressRow("Goblin 5 Aethers")
 		me.world:step(0.3)
 	end
 	me.world:step(count * 2)
@@ -42,7 +43,7 @@ local function fight(me, troops: number)
 	untilHome(me)
 end
 
--- ผู้เล่นใหม่สองคน คนแรกตีคนที่สองไปแล้ว
+-- ผู้เล่นใหม่สองคน ผ่านบทเรียนมาแล้ว และคนแรกตีคนที่สองไปแล้ว
 local function firstRaid(ds: string?)
 	local world = World.new({ studio = true })
 	world.ds = ds
@@ -51,33 +52,42 @@ local function firstRaid(ds: string?)
 	local two = server:join({ UserId = -2, Name = "Player2" })
 	world:step(8)
 	for _, me in { one, two } do
-		ok(me:sees("Getting started 1/5"))
+		ok(me:sees("Getting started 1/9"))
+		me:clickBuilding("n4")
+		world:step(1)
+		eq(me:data().Crystals, 600, "the first mine is full")
 		me:place("AetherSiphon", 5, 5)
 		world:step(1)
-		ok(me:sees("Getting started 2/5"))
+		ok(me:sees("Getting started 3/9"))
 		train(me, 15)
-		ok(me:sees("Getting started 3/5"))
+		ok(me:sees("Getting started 4/9"))
+		eq(me:search().Target.UserId, 0, "the computer")
+		fight(me, 15)
+		ok(me:sees("Getting started 5/9"))
+		me:give("Raids", 3) -- F2: setdata me Raids 3
 	end
+	train(one, 15)
 	eq(one:search().Target.UserId, -2)
 	fight(one, 15)
 	eq(one:data().Trophies, 30)
-	ok(two:sees("Player1 raided you"))
+	ok(two:sees("Player1 Won against you"))
 	return world, one, two
 end
 
 test("the playtest list in the roadmap", function()
 	local world, one, two = firstRaid()
 
-	two:pressRow("Player1 raided you", "Replay")
+	two:pressRow("Player1 Won against you", "Replay")
 	world:step(1)
-	ok(two:sees("Replay:"))
+	ok(two:sees("This is how the raid on your base went"))
 	untilHome(two)
+	train(two, 5)
 	open(two, "Raid log", "Raid log")
-	two:pressRow("Player1 raided you", "Revenge")
+	two:pressRow("Player1 Won against you", "Revenge")
 	world:step(4)
 	eq(two:match().Target.UserId, -1)
 	fight(two, 5)
-	ok(one:sees("Player2 raided you"))
+	ok(one:sees("Player2 Won against you"))
 
 	for _, me in { one, two } do
 		me:give("Crystals", 100000)
@@ -109,11 +119,13 @@ test("the playtest list in the roadmap", function()
 	train(one, 1)
 	open(one, "Clan", "Clan")
 	one:pressRow("Player2 needs troops", "Give")
-	one:pressRow("Goblin:", "Give 1")
+	one:pressRow("Goblin 2 ready", "Give 1")
 	world:step(5)
 	ok(two:data().Troops[1].IsGift, "gifts stand in front")
 
 	two:press("Members", "Clan")
+	two:press("Leave clan")
+	eq(two:data().ClanId, "Bears", "asks first")
 	two:press("Leave clan")
 	world:step(3)
 	two:type("Start your own clan", "Foxes")
@@ -128,11 +140,11 @@ test("the playtest list in the roadmap", function()
 	world:step(25)
 	train(one, 5)
 	open(one, "Clan", "Clan")
-	one:pressRow("Player2\n", "Attack")
+	one:pressRow("Player2", "Attack")
 	world:step(4)
-	ok(one:sees("War attack on Player2"))
+	ok(one:sees("Player2", "War attack: win stars for Bears!"))
 	fight(one, 5)
-	ok(one:sees("stars for Bears") or one:sees("star for Bears"))
+	ok(one:sees("% destroyed", "War attack for Bears."))
 	world:check()
 end)
 
