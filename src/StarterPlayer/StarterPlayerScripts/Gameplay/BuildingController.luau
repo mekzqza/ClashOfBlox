@@ -315,7 +315,7 @@ function BuildingController:_announce(buildingId: string, old: any, record: Base
 			CombatEffects.loot("Moonstones", center)
 			Sounds.play("Dig")
 		else
-			Sounds.play("Collapse")
+			Sounds.play("Clear")
 		end
 	elseif not old or old.Gridx ~= gridx or old.Gridz ~= gridz then
 		Sounds.play("Place")

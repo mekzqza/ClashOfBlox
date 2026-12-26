@@ -76,8 +76,8 @@ Messages are wired **by name**, so `ServerNetWorkHandler` and `ClientNetworkCont
 - `LOCAL_*`: stays on one machine.
 
 ```lua
-EventBus:Emit(Events.C2S_TRAIN_TROOP, { UnitEnum = 1 })                       -- client
-EventBus:On(Events.C2S_TRAIN_TROOP, function(data) ... data.Player ... end)   -- server
+EventBus:Emit(Events.C2S_TROOP_ACTION, { UnitEnum = 1, Action = "Train" })    -- client
+EventBus:On(Events.C2S_TROOP_ACTION, function(data) ... data.Player ... end)  -- server
 ```
 
 ### EventBus
@@ -160,7 +160,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 
 ### Effects and sound
 
-- Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own.
+- Every sound is one line in `ReplicatedStorage/Utils/Sounds.luau`, played with `Sounds.play("Place")`. The ids are files that ship with Roblox; replace an `Id` to use your own. A new feature that needs a sound gets a name there with a borrowed file.
 - `Effects.attack` (`ReplicatedStorage/Utils/Effects.luau`) draws every attack and plays its sound. The field `Look` in `BuildingConfig` and `UnitConfig` picks the picture: `Arrow`, `Cannon`, `Mortar`, `Magic`, `Zap`, `Beam`, `Slash`, `Bomb` or `Gust`. Without `Look` it is a punch.
 - The pictures are in `ReplicatedStorage/Utils/CombatEffects.luau` (client only, two models in `Assets.VFX`), together with spells, flying loot, level up and fireworks. They are only for looking at and may never change a battle: the damage is already done when they start. `CombatEffects.clear()` removes all of them at once.
 - `ReplicatedStorage/Utils/Motion.luau` moves the parts of a building. Every `Motor6D` in a building model moves by its own attributes: `Spin` (radians per second), and `Bob` (studs), `Turn`, `Sway` (radians) as a wave with `Speed` and `Phase`. A waving flag needs no code.

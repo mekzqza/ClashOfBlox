@@ -27,6 +27,11 @@ function SoundController:Start()
 	EventBus:On(Events.S2C_NOTICE, function()
 		Sounds.play("Notice")
 	end)
+	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
+		if string.find(change.Key, "^TroopLevels%.") then -- เซฟที่เพิ่งโหลดมาทั้งก้อน ไม่ใช่ทีละตัวแบบนี้
+			Sounds.play(if change.Value.DoneAt > workspace:GetServerTimeNow() then "Research" else "Done")
+		end
+	end)
 	EventBus:On(Events.LOCAL_RAID_ENDED, function(result: Simulation.Result?)
 		if result then
 			Sounds.play(if result.Stars > 0 then "Win" else "Lose")

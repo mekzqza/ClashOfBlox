@@ -1142,6 +1142,50 @@ test(
 	end
 )
 
+test("sounds of the Rune Lab, a cleared tree, the Moon Rock, and an army that is ready", function()
+	local ALTAR, RUNE_LAB, MOON_ROCK = 6, 43, 48
+	local me, world = World.solo({
+		Crystals = 1000,
+		Aethers = 1000,
+		TroopLevels = { Archer = { Level = 1, DoneAt = 0 } },
+		PlayerBuildings = {
+			n1 = { 18, 24, HERO_CAMP, 2, 0, 0 },
+			altar = { 5, 5, ALTAR, 2, 0, 0 },
+			lab = { 10, 5, RUNE_LAB, 1, 0, 0 },
+			tree = { 15, 5, TREE, 1, 0, 0 },
+			rock = { 19, 5, MOON_ROCK, 1, 0, 0 },
+		},
+	})
+	local loot = me:watch("loot")
+	world:step(1)
+	for _, name in { "Research", "Clear", "Dig", "ArmyReady", "Done" } do
+		eq(heard(me, name), 0, name)
+	end
+	local function act(event: string, payload)
+		me:forge(event, payload)
+		world:step(0.5)
+	end
+	act("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Upgrade" })
+	eq(heard(me, "Research"), 1)
+	act("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "FinishNow" })
+	eq(heard(me, "Research"), 1)
+	eq(heard(me, "Done"), 1)
+	act("C2S_BUILDING_ACTION", { BuildingId = "tree", Action = "Clear" })
+	eq(heard(me, "Clear"), 1)
+	eq(#loot, 0)
+	act("C2S_BUILDING_ACTION", { BuildingId = "rock", Action = "Clear" })
+	eq(heard(me, "Dig"), 1)
+	eq(loot[1][1], "Moonstones")
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Train" })
+	act("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Train" })
+	eq(#me:data().Troops, 2)
+	world:step(2)
+	eq(heard(me, "ArmyReady"), 0, "one is still being trained")
+	world:step(3)
+	eq(heard(me, "ArmyReady"), 1)
+	world:check()
+end)
+
 test(
 	"ตึกที่สร้างเสร็จระหว่าง raid ไม่ส่งเสียงกลางสนามรบ",
 	function()
