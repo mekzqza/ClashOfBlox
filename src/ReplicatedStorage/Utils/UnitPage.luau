@@ -575,7 +575,7 @@ EventBus:On(Events.S2C_SKILL_ROLLED, function(data)
 		rolled = data
 		for step = 1, SPINS do
 			pickedSkill = COMMANDER_SKILLS[math.random(#COMMANDER_SKILLS)]
-			Sounds.play("Click")
+			Sounds.play("RollTick")
 			Ui.refresh()
 			task.wait(0.05 + step * 0.008) -- ช้าลงเรื่อยๆ
 			if mine ~= spin then
@@ -588,7 +588,7 @@ EventBus:On(Events.S2C_SKILL_ROLLED, function(data)
 	Ui.refresh()
 	local name = SkillConfig.Display(data.Skill)
 	Ui.toast(if data.Level == 1 then `New skill: {name}!` else `{name} is now level {data.Level}!`)
-	Sounds.play("Win")
+	Sounds.play("RollWin")
 end)
 
 -- ── ไอเทม ────────────────────────────────────────────────────────

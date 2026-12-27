@@ -794,6 +794,15 @@ test("a raid with everything: hero cards turn into skill cards, both sides agree
 		for _, deployment in me:match().Deployments do
 			used += if deployment.Skill then 1 else 0
 		end
+		local function heard(name: string): number
+			local count = 0
+			for _, sound in me.sounds do
+				count += if sound.Name == name then 1 else 0
+			end
+			return count
+		end
+		ok(heard("HeroDeploy") > 0, "a hero has a horn")
+		ok(heard("Summon") > 0 and heard("Frost") > 0 and heard("Shield") > 0, "a skill sounds like its look")
 		eq(used, 5)
 		ok(shown.Stars > 0, `{shown.Stars} stars`)
 		eq(me:data().Moonstones, shown.Stars)
@@ -849,6 +858,8 @@ test("what a raid finds: Moonstones for every star and one item, told before the
 	eq(found.Level, if before then before.Level + 1 else 1)
 	eq(found.On, if before then before.On else nil)
 	ok(me:sees("Star bonus", "+3 Moonstones"))
+	world:step(2)
+	eq(me.sounds[#me.sounds].Name, "ItemFound", "after the last star")
 	ok(me:sees("You found", `{ItemConfig.Display(target.Item)}{if before then ", now level 2" else ""} {target.Item}`))
 	world:check()
 

@@ -27,6 +27,7 @@ local Zones = require(ReplicatedStorage.Utils.Zones)
 local CONFIG = {
 	CELL_SIZE = 4, --stud
 	INTERVAL = 1 / Simulation.TICKS_PER_SECOND, -- วินาทีต่อ tick
+	COUNTDOWN = 10 * Simulation.TICKS_PER_SECOND, -- tick สุดท้ายที่มีเสียงนับถอยหลัง
 	REPLAY_END_PAUSE = 2, -- วินาทีที่ค้างภาพสุดท้ายไว้ก่อนกลับบ้าน
 	TURN_SPEED = 10, -- ยิ่งมากยิ่งเลี้ยวไว (หน่วยเป็น 1/วินาที) ปรับด้วยตาได้เลย
 
@@ -209,7 +210,9 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 		-- เลือกเป้าด้วย logic เดียวกับ stepTick เพื่อให้หันถูกตัวตั้งแต่เฟรมแรก ไม่ต้องรอ tick
 		local firstTargetId = Simulation.NearestBuilding(unit, self._state.Buildings)
 		self._unitFacing[unitId] = if firstTargetId then self:_buildingCenterWorld(firstTargetId) else nil
-		Sounds.play(if unit.SummonedBy then "Summon" else "Deploy")
+		Sounds.play(
+			if unit.SummonedBy then "Summon" elseif UnitConfig.IsHero(unit.UnitEnum) then "HeroDeploy" else "Deploy"
+		)
 	end
 	unitModel:PivotTo(lookAtFlat(worldPos, self._unitFacing[unitId]) or CFrame.new(worldPos))
 	if not unit.Post then
@@ -237,12 +240,11 @@ function BattleController:_drawSpell(spell: Simulation.SpellState)
 	local center = self:GridCoordsToWorld(spell.Position.GridX, spell.Position.GridZ, 1, 1)
 	local skill = if spell.Skill then SkillConfig.Get(spell.Skill) else nil
 	local look = if skill then skill.Look else GameEnum:GetUnitTypeById(spell.UnitEnum)
-	Sounds.play("Spell")
+	Sounds.play(look or "Spell")
 	if not look then
 		return -- เรียกทหาร: ตัวที่โผล่มามีแสงของมันเอง
 	elseif look == "Meteor" then
 		CombatEffects.meteor(center, Effects.radius(spell.Radius))
-		Sounds.play("Blast")
 		return
 	elseif spell.Damage > 0 then -- ดาเมจลงไปแล้ว สายฟ้าจึงผ่าทันที
 		CombatEffects.lightning(center)
@@ -343,7 +345,7 @@ function BattleController:_holdBeam(building: Simulation.BuildingState, unitId: 
 		return
 	end
 	self:_stopBeam(building.BuildingId)
-	Sounds.play("Shot")
+	Sounds.play("Beam")
 	self._beams[building.BuildingId] = {
 		UnitId = unitId,
 		Stop = CombatEffects.beam(from, function(): Vector3?
@@ -542,6 +544,10 @@ function BattleController:_drawTick(events: { Simulation.SimEvent })
 	end
 	self._spellsDrawn = #self._state.Spells
 	self:_drawNoDrop()
+	local ticksLeft = Simulation.MATCH_TICKS - self._state.Tick
+	if ticksLeft > 0 and ticksLeft <= CONFIG.COUNTDOWN and ticksLeft % Simulation.TICKS_PER_SECOND == 0 then
+		Sounds.play("Countdown")
+	end
 
 	for _, building in self._state.Buildings do
 		local buildingId = building.BuildingId
