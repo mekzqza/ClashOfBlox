@@ -16,6 +16,7 @@ local VALID_KEYS = {
     "ShieldUntil",
     "Raids",
     "Moonstones",
+    "Daily.Day",
 }
 
 return function(context, player, key, amount)

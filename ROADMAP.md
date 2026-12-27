@@ -96,6 +96,7 @@ Updated 2026-12-26, checked against the code.
 | | | Saved armies: keep a mix of troops and train it again with one tap |
 | | | Army Camps with room for more troops, who stand around the fire. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
 | | | The Witch: a troop who stays behind the others and calls Skeletons again and again |
+| | | Daily rewards: Gems or Moonstones every day, in a week of seven |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -133,6 +134,7 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Army Camps | The Hero Camp keeps its 35 to 72 places. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. I measured raids on full level 5 bases: with 3 camps a simple attack gets all three stars about half of the time, with 4 it was 83%, and then building defences is no use | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Troops at the campfire | Finished troops stand around the fires of the Army Camps, 8 places per camp and one of every kind first. Big and flying troops need 2 or 3 places. It's only a picture: a bigger army doesn't draw more than 24, so phones stay fast | `CampTroopController.luau` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
+| Daily rewards | 80 Gems and 18 Moonstones (6 rolls) in 7 rewards, the biggest at the end. A missed day costs nothing, the next reward waits. A new day begins at midnight UTC, 7 in the morning in Thailand | `DailyConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
 | Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
@@ -196,7 +198,7 @@ From easy to hard. Make a branch for each one, and run the tests before you merg
 Not in the old plan, and not built:
 
 - **Things to buy that don't make you stronger**, like base skins, so players who pay don't simply win.
-- Seasons, daily rewards and events.
+- Seasons and events.
 
 ## How to add something
 

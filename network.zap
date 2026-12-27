@@ -68,6 +68,12 @@ event C2S_BUY_WITH_GEMS = {
     }
 }
 
+event C2S_COLLECT_DAILY = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+}
+
 event C2S_TROOP_ACTION = {
     from: Client,
     type: Reliable,

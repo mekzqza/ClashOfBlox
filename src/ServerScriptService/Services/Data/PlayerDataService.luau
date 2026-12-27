@@ -43,6 +43,7 @@ export type PlayerData = {
 	Items: { [string]: { Level: number, On: string? } }, -- ดู ItemConfig
 	Skills: { [string]: { Level: number, IsOn: boolean? } }, -- ดู SkillConfig
 	Moonstones: number, -- ไว้สุ่มสกิล ห้ามขาย ดู SkillConfig.ROLL_PRICE
+	Daily: { Claimed: number, Day: number }, -- ของขวัญรายวัน ดู DailyConfig
 }
 
 -- เปลี่ยนรูปร่างของเซฟเก่า: ฟังก์ชันที่ n พาเซฟจากรุ่น n ไปรุ่น n + 1
@@ -147,6 +148,7 @@ function PlayerDataService.new()
 		Items = {},
 		Skills = {}, -- สกิลของฮีโร่ที่ไม่มีในนี้ = level 1
 		Moonstones = 0,
+		Daily = { Claimed = 0, Day = 0 },
 	} :: PlayerData
 	self._ProfileStore = nil
 	self._Profiles = {} :: { [number]: any }

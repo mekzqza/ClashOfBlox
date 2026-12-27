@@ -12,7 +12,7 @@ return {
         {
             Type = "string",
             Name = "ฟิลด์",
-            Description = "ฟิลด์ข้อมูล: Crystals, Aethers, Gems, Level, Experience, Trophies, ShieldUntil, Raids, Moonstones",
+            Description = "ฟิลด์ข้อมูล: Crystals, Aethers, Gems, Level, Experience, Trophies, ShieldUntil, Raids, Moonstones, Daily.Day",
         },
         {
             Type = "number", -- ✅ เปลี่ยนจาก string เป็น number
