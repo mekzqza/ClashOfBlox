@@ -348,9 +348,32 @@ function Ui.setShown(canvas: Frame, isShown: boolean)
 	(canvas.Parent :: LayerCollector).Enabled = isShown
 end
 
--- ป้ายลอยเหนือตึก อ่านออกเท่าเดิมไม่ว่าจะซูมแค่ไหน; เลิกใช้แล้ว Destroy ตัวแม่ของผืนที่คืนมา
-function Ui.billboard(parent: Instance, name: string, adornee: Instance?, size: Vector2): Frame
-	local factor = screenScale(HUD_DESIGN)
+-- ── ป้ายลอยเหนือตึก ──────────────────────────────────────────────
+local STUDS_PER_UNIT = 0.13 -- ขนาดของป้ายที่อยู่ในโลก: 100 หน่วย = 13 studs (ตึกใหญ่กว้าง 12)
+local inWorld: { [BillboardGui]: (factor: number) -> () } = {}
+local worldFactor = 1
+
+-- กล้องบอกทุกเฟรมว่าอยู่ไกลแค่ไหน ป้ายที่อยู่ในโลกจึงเล็กและใหญ่ไปพร้อมกับตึก
+function Ui.setZoom(distance: number)
+	local camera = workspace.CurrentCamera
+	local studsOnScreen = 2 * math.tan(math.rad(camera.FieldOfView / 2)) * distance
+	local factor = camera.ViewportSize.Y / studsOnScreen * STUDS_PER_UNIT
+	if math.abs(factor / worldFactor - 1) < 0.01 then
+		return
+	end
+	worldFactor = factor
+	for gui, resize in inWorld do
+		if gui.Parent then
+			resize(factor)
+		else
+			inWorld[gui] = nil -- ถูก Destroy ไปแล้ว
+		end
+	end
+end
+
+-- isInWorld = ขนาดคงที่เทียบกับตึก; ไม่ใส่ = ขนาดคงที่บนจอ สำหรับของที่ต้องกดหรืออ่านได้ทุกระยะซูม
+-- เลิกใช้แล้ว Destroy ตัวแม่ของผืนที่คืนมา
+function Ui.billboard(parent: Instance, name: string, adornee: Instance?, size: Vector2, isInWorld: boolean?): Frame
 	local gui = Ui.new("BillboardGui", nil, {
 		Name = name,
 		Active = true,
@@ -358,12 +381,18 @@ function Ui.billboard(parent: Instance, name: string, adornee: Instance?, size: 
 		AlwaysOnTop = true,
 		LightInfluence = 0,
 		ResetOnSpawn = false,
-		Size = UDim2.fromOffset(size.X * factor, size.Y * factor),
 		SizeOffset = Vector2.new(0, 0.5), -- ขอบล่างของป้ายอยู่ตรงจุดที่แขวน
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
 	local canvas, setScale = createCanvas(gui)
-	setScale(factor)
+	local function resize(factor: number)
+		gui.Size = UDim2.fromOffset(size.X * factor, size.Y * factor)
+		setScale(factor)
+	end
+	resize(if isInWorld then worldFactor else screenScale(HUD_DESIGN))
+	if isInWorld then
+		inWorld[gui] = resize
+	end
 	gui.Parent = parent
 	return canvas
 end

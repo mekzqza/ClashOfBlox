@@ -15,6 +15,7 @@ local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
+local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local CombatEffects = require(ReplicatedStorage.Utils.CombatEffects)
@@ -700,6 +701,9 @@ end
 function BattleController:_showBase(data: any)
 	self._raid = data
 	self._state = Simulation.Load(data.Buildings, data.Guards, data.Kits)
+	if data.Target and data.Target.UserId == RaidConfig.COMPUTER then
+		Simulation.CloseInside(self._state)
+	end
 
 	-- sim ครบแล้วค่อยสร้างโมเดล: โมเดลหาย 1 หลังต้องไม่ทำให้ตึกที่เหลือหายจากการรบ
 	for _, building in self._state.Buildings do

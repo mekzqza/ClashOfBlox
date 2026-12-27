@@ -73,7 +73,7 @@ local function addNameplate(model: Model, unitType: string, unitLevel: number)
 	local name = GameEnum.Display(unitType)
 	local width = Ui.measure(name, 16).X
 	local point = model:FindFirstChild("Attachment", true) or model.PrimaryPart
-	local canvas = Ui.billboard(model, "Nameplate", point, Vector2.new(width + 36, 30));
+	local canvas = Ui.billboard(model, "Nameplate", point, Vector2.new(width + 36, 30), true);
 	(canvas.Parent :: BillboardGui).StudsOffsetWorldSpace = ABOVE_HEALTH
 	Ui.levelStar(canvas, 30, {})(unitLevel)
 	Ui.label(canvas, {

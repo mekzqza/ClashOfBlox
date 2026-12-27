@@ -165,7 +165,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 12
+Simulation.VERSION = 13
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -177,7 +177,7 @@ Simulation.BOUNDS = BOUNDS
 Simulation.MAX_HEAT = 200 -- % ที่ป้อมซึ่งยิงตัวเดิมซ้ำแรงขึ้นได้มากสุด
 Simulation.STEP = 1000 -- กำลังเดินที่ใช้ต่อหนึ่งช่อง
 
-local DEPLOY_MARGIN = 2 -- วางทหารใกล้ตึกหรือกำแพงที่ยังไม่พังไม่ได้ (ช่อง) กำแพงล้อมฐานจึงมีความหมาย
+local DEPLOY_MARGIN = 1 -- วางทหารใกล้ตึกหรือกำแพงที่ยังไม่พังไม่ได้ (ช่อง): ที่ว่าง 3x3 ในฐานจึงวางได้
 local BREAK_STEPS = 12 -- ยอมเดินอ้อมของที่ขวางทางได้ไม่เกินกี่ก้าว
 local HALF_DESTROYED = 50 -- เปอร์เซ็นต์ที่ได้ดาวแรก
 local GUARD_RADIUS = 8 -- ฮีโร่ที่เฝ้าฐานไล่ตีคนที่เข้ามาใกล้จุดที่ยืนรอไม่เกินกี่ช่อง
@@ -389,6 +389,24 @@ function Simulation.Load(buildings: { [string]: { number } }, guards: { Guard }?
 		end
 	end
 	return Simulation.NewState(states, guards, kits)
+end
+
+-- ฐานของคอมพิวเตอร์: วางทหารข้างในแนวกำแพงไม่ได้เลย (ไม่มีเจ้าของมาอุดที่ว่างเองเหมือนฐานผู้เล่น)
+-- server กับจอต้องเรียกเหมือนกัน
+function Simulation.CloseInside(state: State)
+	local minX, minZ, maxX, maxZ = math.huge, math.huge, -math.huge, -math.huge
+	for _, building in state.Buildings do
+		if building.Category == "Wall" then
+			local cell = building.Position
+			minX, minZ = math.min(minX, cell.GridX), math.min(minZ, cell.GridZ)
+			maxX, maxZ = math.max(maxX, cell.GridX), math.max(maxZ, cell.GridZ)
+		end
+	end
+	for gridX = minX, maxX do
+		for gridZ = minZ, maxZ do
+			state.NoDrop[Pathfinding.key(gridX, gridZ)] = true
+		end
+	end
 end
 
 -- เวทมนตร์วางตรงไหนก็ได้ในสนาม

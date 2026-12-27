@@ -1100,6 +1100,7 @@ function Client:_boot(options)
 		-- InputObject.Position นับจากใต้แถบบนของ Roblox (58 จุด) คู่กับ ScreenPointToRay เท่านั้น
 		CurrentCamera = {
 			ViewportSize = World.VIEW,
+			FieldOfView = 70,
 			ScreenPointToRay = function(_, x, y)
 				local moved = self:_cameraMoved()
 				return { Origin = Vector3.new(x + moved.X, 100, y + moved.Z), Direction = Vector3.new(0, -1, 0) }

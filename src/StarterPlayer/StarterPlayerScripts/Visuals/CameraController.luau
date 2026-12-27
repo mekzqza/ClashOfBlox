@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 local Events = require(ReplicatedStorage.Shared.Events)
 local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local Pointer = require(ReplicatedStorage.Utils.Pointer)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local CONFIG = {
 	ZOOM_MAX = 130,
@@ -86,8 +87,10 @@ end
 function CameraController:OnCameraChanged()
 	local horizontal = math.cos(self._pitch)
 	local dir = Vector3.new(math.sin(self._yaw) * horizontal, math.sin(self._pitch), math.cos(self._yaw) * horizontal)
-	local camPos = self._focus + dir * self._currentZoom
+	local distance: number = self._currentZoom
+	local camPos = self._focus + dir * distance
 	self._Camera.CFrame = CFrame.lookAt(camPos, self._focus)
+	Ui.setZoom(distance)
 end
 
 -- จับใหม่ทุกครั้งที่จำนวนนิ้วเปลี่ยน ภาพจะได้ไม่กระโดด

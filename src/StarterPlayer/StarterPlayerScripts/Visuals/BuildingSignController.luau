@@ -103,7 +103,7 @@ end
 
 local function createSign(buildingType: string, kind: Kind): Sign
 	-- อยู่ใน PlayerGui ถึงจะกดได้
-	local canvas = Ui.billboard(Players.LocalPlayer:WaitForChild("PlayerGui"), `{buildingType}Sign`, nil, BUSY)
+	local canvas = Ui.billboard(Players.LocalPlayer:WaitForChild("PlayerGui"), `{buildingType}Sign`, nil, BUSY, true)
 	local button, face = Ui.button(canvas, Ui.COLORS.Beige, 12, {
 		Name = `{buildingType}Sign`,
 		AnchorPoint = Vector2.new(0.5, 0),

@@ -20,13 +20,16 @@ local TownHallConfig = h:require("ReplicatedStorage.Shared.TownHallConfig")
 
 local LAST_CELL = 49 -- เขตของผู้เล่นคือช่อง 0 ถึง 49
 local GOBLIN = 1
+local WALL = GameEnum:GetBuildingTypeIdByName("Wall")
 
 local function stateOf(base: any): any
 	local buildings = {}
 	for id, r in base.PlayerBuildings do
 		table.insert(buildings, Simulation.RegisterBuilding(id, r[1], r[2], r[3], r[4], r[5], r[6]))
 	end
-	return Simulation.NewState(buildings)
+	local state = Simulation.NewState(buildings)
+	Simulation.CloseInside(state)
+	return state
 end
 
 testkit.test(
@@ -82,6 +85,31 @@ testkit.test(
 	end
 )
 
+testkit.test("nobody can drop troops behind the walls of the computer, but in a player's base they can", function()
+	-- a ring of walls with a gap in it, and a big empty yard inside
+	local base = {}
+	for cell = 10, 20 do
+		base[`a{cell}`] = { cell, 10, WALL, 1, 0, 0 }
+		base[`b{cell}`] = { cell, 20, WALL, 1, 0, 0 }
+		base[`c{cell}`] = { 10, cell, WALL, 1, 0, 0 }
+		base[`d{cell}`] = if cell > 12 and cell < 18 then nil else { 20, cell, WALL, 1, 0, 0 }
+	end
+	local state = Simulation.Load(base)
+	testkit.eq(Simulation.CanDeploy(state, 15, 15), true, "a player closes this spot themselves")
+	Simulation.CloseInside(state)
+	for x = 10, 20 do
+		for z = 10, 20 do
+			testkit.eq(Simulation.CanDeploy(state, x, z), false, `{x},{z}`)
+		end
+	end
+	testkit.eq(Simulation.CanDeploy(state, 21, 15), true, "right outside the gap")
+	testkit.eq(Simulation.CanDeploy(state, 8, 15), true)
+
+	local open = Simulation.Load({ mine = { 10, 10, 10, 1, 0, 0 } })
+	Simulation.CloseInside(open)
+	testkit.eq(Simulation.CanDeploy(open, 20, 20), true, "no walls, nothing to close")
+end)
+
 testkit.test("กด Next แล้วไม่ได้ฐานเดิม", function()
 	local function layout(): string
 		local lines = {}
@@ -124,6 +152,7 @@ testkit.test(
 		for _ = 1, GAMES do
 			local base = newComputerBase(5)
 			local state = Simulation.Load(base.PlayerBuildings, Army.Guards(base.PlayerBuildings, base, 0))
+			Simulation.CloseInside(state)
 			local edge = {} -- ช่องที่ชิดฐานที่สุดเท่าที่วางได้ ทางด้านซ้าย
 			for z = 10, 40 do
 				for x = 0, LAST_CELL do
