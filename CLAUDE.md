@@ -52,7 +52,7 @@ Layer 1 (Core):     CmdrService, ServerNetWorkHandler
 Layer 2 (Data):     PlayerDataService, FirstLoadService
 Layer 3 (GamePlay): BattleService, RaidService, TroopService, KitService, TrophyService, GridService,
                     BuildingService, ClanService, WarService
-Layer 4 (Economy):  ResourceService, ExperienceService, GemService
+Layer 4 (Economy):  ResourceService, ExperienceService, GemService, DailyService
 ```
 
 To add a service, add one line to `LAYERS` in `Server.server.luau`.
@@ -119,6 +119,7 @@ local guard = IdempotentGuard.new("ServiceName", true)
 - To refuse a request, emit `S2C_NOTICE { Player, Text }`: the player sees the text for 3 seconds.
 - A new field needs only a default in `_DEFAULT_DATA`. To change the shape of old saves, add a function at the end of `MIGRATIONS`; never edit or remove one that players already had.
 - Things paid with Robux go through `GrantOnce(player, receiptId, key, amount)`: once per receipt, and `true` only after it is really saved. Product ids are in `GemShop.luau`; an `Id` of 0 hides the button.
+- The daily rewards are the list `WEEK` in `DailyConfig.luau`. They are only things without a storage limit (Gems, Moonstones), so a full storage never loses one. The save holds the number of the last day (`os.time() // 86400`), and a missed day resets nothing.
 - `restart <player>` (command bar) puts a player who is in the game back to a new save, without a clan and without trophies.
 - `erasedata <user id>` (command bar) deletes everything about a player. A new DataStore that holds user ids or names must be cleared there too: `CmdrCommands/eraseDataServer.lua`.
 

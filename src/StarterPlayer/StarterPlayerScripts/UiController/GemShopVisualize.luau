@@ -113,7 +113,7 @@ function GemShopVisualize:_rows(): { Ui.Row }
 		{
 			Picture = { Icon = "Gems" },
 			Title = `You have {Ui.number(save.Gems)} Gems`,
-			Text = "Gems finish buildings, upgrades and training at once. You get them for new levels and for clearing trees and rocks.",
+			Text = "Gems finish buildings, upgrades and training at once. You get them for new levels, as daily rewards and for clearing trees and rocks.",
 		},
 		{ Cards = self:_cards(save) },
 	}

@@ -16,6 +16,7 @@ local SOUNDS: { [string]: SoundData } = {
 	Win = { Id = "rbxasset://sounds/victory.mp3" },
 	Lose = { Id = "rbxasset://sounds/bass.mp3" },
 	Star = { Id = "rbxasset://sounds/electronicpingshort.mp3", Speed = 1.2 },
+	Daily = { Id = "rbxasset://sounds/electronicpingshort.mp3", Speed = 1.4 },
 
 	-- ฐานของเรา
 	Place = { Id = "rbxasset://sounds/snap.mp3" },

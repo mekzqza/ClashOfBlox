@@ -23,6 +23,7 @@ local WINDOWS = {
 	{ "BuildingShop", "Menu", "Shop" },
 	{ "Bag", "Menu", "Your Bag" },
 	{ "BuyGems", "Money", "Gems" },
+	{ "Daily", "Menu", "Daily rewards" },
 }
 
 local function randomizer(seed: number)
@@ -67,6 +68,7 @@ local function forgery(int, one, items, skills): (string, any)
 		C2S_ARMY_ACTION = { Slot = int(0, 4), Action = one({ "Save", "Train" }) },
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
 		C2S_REQUEST_LEADERBOARD = {},
+		C2S_COLLECT_DAILY = {},
 		C2S_REQUEST_FINDING_RAID = {},
 		C2S_RAID_TARGET_ARRIVED = {},
 		C2S_DEPLOY_TROOP = {

@@ -34,6 +34,7 @@ local LAYERS: { { Name: string, Services: { ModuleScript } } } = {
 			Services.GamePlay.Economy.ResourceService,
 			Services.GamePlay.Economy.ExperienceService,
 			Services.GamePlay.Economy.GemService,
+			Services.GamePlay.Economy.DailyService,
 		},
 	},
 }

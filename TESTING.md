@@ -32,6 +32,7 @@ Press F2 and type a command. Only admins can do this, and the list is in `src/Se
 | Money | `setdata me Crystals 50000` (also `Aethers` or `Gems`) |
 | Moonstones, to roll skills | `setdata me Moonstones 30` |
 | A higher league | `setdata me Trophies 500` |
+| The next daily reward, without waiting for tomorrow | `setdata me Daily.Day -1` |
 | No shield, so others can raid you | `setdata me ShieldUntil -100000` |
 | To raid real players at once, and be raided | `setdata me Raids 3` |
 | To see your whole save | `getdata me all` |
@@ -153,6 +154,8 @@ Make the war shorter before you start it (table above). Otherwise 8.3 takes 24 h
 - [ ] **9.2 Shield.** Buy the shield for 100 Gems. → "Nobody can raid you now. Raiding someone removes the shield". A new player can't buy it and reads "You don't need a shield yet".
 - [ ] **9.3 Too few Gems.** Tap the shield with 50 Gems, after 3 raids. → The price is red, and you read "Not enough Gems".
 - [ ] **9.4 Buy Gems with Robux.** 💾 Put a product id in `GemShop.luau` and buy it. → You get the Gems once, and still have them when you come back.
+- [ ] **9.5 Daily reward.** Look at the Daily button above the shop. → It has a red 1. Tap it, then "Collect". → You get 5 Gems with a sound, day 1 gets a check mark, the button turns grey and shows how long until the next one, and the red 1 is gone.
+- [ ] **9.6 The next days.** Type `setdata me Daily.Day -1` (F2) and collect again, seven times in all. → Day 7 gives 50 Gems. After one more time the week starts again with day 1.
 
 For 9.4, use your cheapest product first. Buying inside Studio is normally free, but no official page seems to promise it, and [one developer says they were charged](https://devforum.roblox.com/t/roblox-playtest-gamepass-subtracted-real-robux/4753185).
 

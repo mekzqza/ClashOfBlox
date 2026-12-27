@@ -62,6 +62,7 @@ return {
 
 	-- ปุ่ม
 	Shop = "rbxassetid://115864953059480",
+	Daily = "🎁",
 	Raid = "⚔️",
 	Army = "🏹",
 	["Raid log"] = "📜",

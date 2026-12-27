@@ -180,6 +180,9 @@ if not RunService:IsRunning() then
 		C2S_DEPLOY_TROOP = table.freeze({
 			Fire = noop
 		}),
+		C2S_COLLECT_DAILY = table.freeze({
+			Fire = noop
+		}),
 		C2S_CLIENT_READY = table.freeze({
 			Fire = noop
 		}),
@@ -282,7 +285,7 @@ local returns = {
 			["UnitEnum"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 9)
 			local len_2 = #Value["Item"]
 			assert(len_2 <= 160, "value is more than 160!")
 			assert(utf8.len(Value["Item"]) ~= nil, "value is not valid utf-8")
@@ -300,7 +303,7 @@ local returns = {
 			["UserId"]: ((number)?),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 19)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 20)
 			local bool_2 = 0
 			local bool_2_pos_1 = alloc(1)
 			if Value["Action"] == "Show" then
@@ -328,7 +331,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 15)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 16)
 			local len_3 = #Value["Skill"]
 			assert(len_3 <= 160, "value is more than 160!")
 			assert(utf8.len(Value["Skill"]) ~= nil, "value is not valid utf-8")
@@ -394,7 +397,7 @@ local returns = {
 			["Action"]: ("Train" | "Upgrade" | "FinishNow" | "Recover" | "Cancel" | "Dismiss"),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
 			local bool_4 = 0
 			local bool_4_pos_1 = alloc(1)
 			alloc(1)
@@ -423,7 +426,7 @@ local returns = {
 			["Skill"]: (string),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 9)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 10)
 			local bool_5 = 0
 			local bool_5_pos_1 = alloc(1)
 			if Value["Action"] == "Roll" then
@@ -448,25 +451,25 @@ local returns = {
 	C2S_REQUEST_TOP_CLANS = {
 		Fire = function()
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 17)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 18)
 		end,
 	},
 	C2S_REQUEST_LEADERBOARD = {
 		Fire = function()
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 11)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 12)
 		end,
 	},
 	C2S_REQUEST_FINDING_RAID = {
 		Fire = function()
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 12)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 13)
 		end,
 	},
 	C2S_RAID_TARGET_ARRIVED = {
 		Fire = function()
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 13)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 14)
 		end,
 	},
 	C2S_RAID_LOG_ACTION = {
@@ -475,7 +478,7 @@ local returns = {
 			["Action"]: ("Replay" | "Revenge"),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 10)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 11)
 			local bool_6 = 0
 			local bool_6_pos_1 = alloc(1)
 			local len_8 = #Value["Id"]
@@ -500,7 +503,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 16)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 17)
 			alloc(2)
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
 		end,
@@ -558,7 +561,7 @@ local returns = {
 			["Tick"]: (number),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 14)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 15)
 			alloc(1)
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["UnitEnum"])
 			alloc(1)
@@ -567,6 +570,12 @@ local returns = {
 			buffer.writeu8(outgoing_buff, outgoing_apos, Value["Gridz"])
 			alloc(2)
 			buffer.writeu16(outgoing_buff, outgoing_apos, Value["Tick"])
+		end,
+	},
+	C2S_COLLECT_DAILY = {
+		Fire = function()
+			alloc(1)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 6)
 		end,
 	},
 	C2S_CLIENT_READY = {
@@ -584,7 +593,7 @@ local returns = {
 			["Count"]: ((number)?),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 18)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 19)
 			local bool_8 = 0
 			local bool_8_pos_1 = alloc(2)
 			if Value["Action"] == "Search" then
@@ -711,7 +720,7 @@ local returns = {
 			["Action"]: ("Save" | "Train"),
 		}))
 			alloc(1)
-			buffer.writeu8(outgoing_buff, outgoing_apos, 7)
+			buffer.writeu8(outgoing_buff, outgoing_apos, 8)
 			local bool_11 = 0
 			local bool_11_pos_1 = alloc(1)
 			alloc(1)
