@@ -8,7 +8,11 @@ local process = require("@lune/process")
 local testkit = require("./testkit")
 local Harness = require("./harness")
 
-local GOBLIN, BARBARIAN = 1, 2 -- 5 Aethers 2 วิ, 10 Aethers 4 วิ
+local GOBLIN, BARBARIAN = 1, 2 -- 2 วิ, 4 วิ
+local shared: any = Harness.new()
+local function price(unitEnum: number): number
+	return shared:require("ReplicatedStorage.Shared.UnitConfig"):GetUnitLevelDataByEnum(unitEnum, 1).TrainCost
+end
 local PLAYER: any = { Name = "tester" }
 
 local function setup(aethers: number): (any, any)
@@ -22,13 +26,14 @@ local function setup(aethers: number): (any, any)
 end
 
 testkit.test("จ่ายตามราคา และฝึกต่อคิวทีละตัว", function()
-	local service, data = setup(20)
+	local left = price(BARBARIAN) - 1
+	local service, data = setup(price(GOBLIN) + price(BARBARIAN) + left)
 	local start = os.time()
 	service:Train(PLAYER, { GOBLIN })
 	service:Train(PLAYER, { BARBARIAN })
-	service:Train(PLAYER, { BARBARIAN }) -- เหลือ 5 ไม่พอ
+	service:Train(PLAYER, { BARBARIAN }) -- เงินที่เหลือไม่พอ
 	service:Train(PLAYER, { 99 })
-	testkit.eq(data.Aethers, 5)
+	testkit.eq(data.Aethers, left)
 	testkit.eq(#data.Troops, 2)
 	testkit.ok(data.Troops[1].DoneAt - start <= 3)
 	testkit.eq(data.Troops[2].DoneAt - data.Troops[1].DoneAt, 4)
@@ -39,8 +44,9 @@ testkit.test("กองทัพเต็มแล้วไม่โดนหั
 	for _ = 1, 50 do
 		service:Train(PLAYER, { GOBLIN })
 	end
-	testkit.eq(#data.Troops, 35)
-	testkit.eq(data.Aethers, 1000 - 35 * 5)
+	local room = shared:require("ReplicatedStorage.Shared.BuildingConfig"):GetBuildingData("HeroCamp", 1).ArmySpace
+	testkit.eq(#data.Troops, room)
+	testkit.eq(data.Aethers, 1000 - room * price(GOBLIN))
 end)
 
 testkit.test(

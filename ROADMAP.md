@@ -1,6 +1,6 @@
 # ClashOfBlox: what's done and what's next
 
-Updated 2026-12-26, checked against the code.
+Updated 2026-12-27, checked against the code.
 
 ## Short version
 
@@ -9,7 +9,7 @@ Updated 2026-12-26, checked against the code.
 - **You fight in your own raids:** the Commander is your own avatar, with skills that you roll and items that you find.
 - **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
 - **New players are safe at first.** Until they've finished 3 raids, nobody can raid them, and they raid bases made by the computer.
-- **Playing the full checklist is the next step.** 330 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
+- **Playing the full checklist is the next step.** 356 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it
@@ -97,6 +97,7 @@ Updated 2026-12-26, checked against the code.
 | | | Army Camps with room for more troops, who stand around the fire. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
 | | | The Witch: a troop who stays behind the others and calls Skeletons again and again |
 | | | Daily rewards: Gems or Moonstones every day, in a week of seven |
+| | | Balance, measured with thousands of raids. Before, a cheap army won every raid with 3 stars and some defences did almost nothing. Now you can lose, every defence helps, and mines keep working while you sleep |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -126,18 +127,20 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Trophies | Against an equal: +30 for 3 stars, −15 for none | `RaidConfig.NewTarget` |
 | Bases made by the computer | Loot but no trophies, so the rankings only count raids on real players. As strong as your Nexus, storages and mines a quarter full | `ComputerBase.luau` |
 | New players | Safe until they've finished 3 raids, and until then they raid the computer. It counts raids and not hours, because a shield for one day would end with their first raid on a player. Clan wars ignore it | `BEGINNER_RAIDS` in `RaidConfig.luau` |
+| How hard raids are | With a full army of your own level, heroes and spells, but no items or skills: 3 stars at Nexus 1, about 2.5 at Nexus 2 and about 2 after that. The best items and skills add about half a star | `UnitConfig.luau` and `BuildingConfig.luau`. `tests/Balance.test.luau` measures it |
+| Mines | A level 1 mine makes 600 an hour and is full after half an hour. A level 5 mine makes 3,200 and is full after 7 and a half hours, so a night away pays. While you play, raids bring more | `BuildingConfig.luau` |
 | First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops (up to 25 with an Alliance Hall) | `ClanConfig.luau` |
 | Stronger troops | Only the Rune Lab upgrades troops and spells, one at a time and up to one level above its own. It comes with a level 2 Nexus. What was upgraded before stays, and can still be trained. Heroes are upgraded on their own page and don't use the lab's place | `Army.Lacks`, `RuneLab` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Spells and troops never share room | Spells live in the Spell Forge, troops in the camp. Without a Spell Forge you can't train spells; spells that an old save has too many of stay until they are used | `Army.NoRoom` |
-| Army Camps | The Hero Camp keeps its 35 to 72 places. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. I measured raids on full level 5 bases: with 3 camps a simple attack gets all three stars about half of the time, with 4 it was 83%, and then building defences is no use | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
+| Army Camps | The Hero Camp has room for 20, 25, 30, 45 and 70. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. More room makes raids easier faster than anything else, so measure first | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
 | Troops at the campfire | Finished troops stand around the fires of the Army Camps, 8 places per camp and one of every kind first. Big and flying troops need 2 or 3 places. It's only a picture: a bigger army doesn't draw more than 24, so phones stay fast | `CampTroopController.luau` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
 | Daily rewards | 80 Gems and 18 Moonstones (6 rolls) in 7 rewards, the biggest at the end. A missed day costs nothing, the next reward waits. A new day begins at midnight UTC, 7 in the morning in Thailand | `DailyConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
-| Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
+| Heroes | After a raid the Knight rests 3 minutes, the Crystal Warden 4 and the Commander 5, at every level | `RecoverTime` in `UnitConfig.luau` |
 | The Commander | Comes at Hero Camp level 3. Room for 1 skill, 2 from level 3 and 3 at level 5 | `Commander` in `UnitConfig.luau`, `Slots` in `SkillConfig.luau` |
 | Rolling skills | Only at the Skill Shrine, which comes with a level 3 Nexus. 3 Moonstones, and every star in a raid gives 1. Moonstones are never for sale, because Roblox has extra rules for random things that people pay for | `ROLL_PRICE` in `SkillConfig.luau` |
 | The Moon Rock | An ore that grows in the village every 4 hours, but only when the last one is dug up. Digging is free and gives 3 Moonstones: one roll. So nothing you can buy leads to a roll | `ROCK_SECONDS` in `BuildingService.luau`, `MoonRock` in `BuildingConfig.luau` |
@@ -146,6 +149,13 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | Items | One for every raid with at least 1 star, but not in clan wars. Finding one again makes it stronger | `ItemConfig.luau` |
 
 If you change a number of a troop or a defence, also add one to `Simulation.VERSION`. Then old replays switch off instead of showing a wrong battle. A test reminds you.
+
+To see what a new number does, make this table before and after you change it. It shows the stars, the loot and the price of nine armies:
+
+```bash
+lune run tests/Balance.test.luau 20      # every Nexus level, 20 raids each, about 2 minutes
+lune run tests/Balance.test.luau 20 3    # only Nexus 3
+```
 
 ## Compared with Clash of Clans
 

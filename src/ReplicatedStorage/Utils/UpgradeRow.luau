@@ -4,7 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
-local STATS: { { Key: string, Name: string, Icon: string?, IsTime: boolean? } } = {
+local STATS: { { Key: string, Name: string, Icon: string? } } = {
 	{ Key = "MaxHp", Name = "HP", Icon = "HP" },
 	{ Key = "Damage", Name = "damage", Icon = "Damage" },
 	{ Key = "Push", Name = "cells back" },
@@ -13,7 +13,7 @@ local STATS: { { Key: string, Name: string, Icon: string?, IsTime: boolean? } } 
 	{ Key = "Count", Name = "called", Icon = "Army" },
 	{ Key = "Seconds", Name = "seconds", Icon = "Time" },
 	{ Key = "Skills", Name = "skills in a raid", Icon = "Skills" },
-	{ Key = "ProductionRate", Name = "per second", Icon = "Income" },
+	{ Key = "ProductionRate", Name = "per hour", Icon = "Income" },
 	{ Key = "Capacity", Name = "storage", Icon = "Storage" },
 	{ Key = "ArmySpace", Name = "army space", Icon = "Space" },
 	{ Key = "SpellSpace", Name = "spell space", Icon = "Spells" },
@@ -21,7 +21,6 @@ local STATS: { { Key: string, Name: string, Icon: string?, IsTime: boolean? } } 
 	{ Key = "Faster", Name = "% faster troop upgrades" },
 	{ Key = "RareChance", Name = "% chance of Rare or better", Icon = "Skills" },
 	{ Key = "TrainCost", Name = "to train", Icon = "Aethers" },
-	{ Key = "RecoverTime", Name = "of rest", Icon = "Time", IsTime = true },
 }
 
 export type Item = {
@@ -38,10 +37,7 @@ export type Item = {
 	OnFinishNow: () -> (),
 }
 
-local function show(value: number, isTime: boolean?): string
-	if isTime then
-		return Ui.time(value)
-	end
+local function show(value: number): string
 	return if value % 1 == 0 then Ui.number(value) else string.format("%.1f", value)
 end
 
@@ -51,8 +47,8 @@ local function changes(now: any, nextLevel: any): { Ui.Amount }
 	for _, stat in STATS do
 		local before, after = (now or {})[stat.Key], nextLevel[stat.Key]
 		if after and before ~= after then
-			local old = if now then `{show(before or 0, stat.IsTime)} > ` else ""
-			table.insert(amounts, { Icon = stat.Icon, Text = `{old}{show(after, stat.IsTime)} {stat.Name}` })
+			local old = if now then `{show(before or 0)} > ` else ""
+			table.insert(amounts, { Icon = stat.Icon, Text = `{old}{show(after)} {stat.Name}` })
 		end
 	end
 	return amounts

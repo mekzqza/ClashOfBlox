@@ -63,7 +63,8 @@ export type UnitState = {
 	SpeedBonus: number, -- % จากไอเทม
 	Range: number, -- ระยะตี (ช่อง); ประชิด = 1, ยิงไกล = มากกว่า
 	AttackCooldown: number, -- กี่ tick ต่อการตี 1 ครั้ง (fire rate)
-	CooldownLeft: number, -- runtime: นับถอยหลังถึงยิงครั้งถัดไป
+	HasteBonus: number, -- % จากไอเทม
+	CooldownLeft: number, -- runtime: ลด tick ละ 100 + HasteBonus ถึงศูนย์เมื่อไหร่ตีได้ เศษที่เกินทบไปครั้งถัดไป
 	Prefers: BuildingConfig.Category?, -- นิสัย ดู UnitConfig
 	PreferredDamage: number,
 	SplashRadius: number,
@@ -165,7 +166,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 13
+Simulation.VERSION = 14
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -267,8 +268,9 @@ function Simulation.RegisterUnit(
 		MoveProgress = 0,
 		state = Simulation.UNIT_STATE.IDLE,
 		Range = unitData.Range,
-		AttackCooldown = math.max(1, unitData.AttackCooldown * 100 // (100 + (extra.Haste or 0))),
-		CooldownLeft = 0,
+		AttackCooldown = unitData.AttackCooldown,
+		HasteBonus = extra.Haste or 0,
+		CooldownLeft = 100, -- ถึงเป้าแล้วตีเลย
 		Position = position,
 		Prefers = traits.Prefers,
 		PreferredDamage = traits.PreferredDamage or 1,
@@ -284,7 +286,7 @@ end
 
 -- กำลังเดินที่ได้ต่อ tick ตอนนี้ (ฝั่ง visual ใช้คิดว่าหนึ่งช่องใช้เวลาเท่าไหร่)
 function Simulation.Pace(unit: UnitState): number
-	return math.ceil(unit.WalkSpeed * (100 + unit.Boost) / 100) * (100 + unit.SpeedBonus)
+	return unit.WalkSpeed * (100 + unit.Boost) * (100 + unit.SpeedBonus) // 100
 end
 
 -- ช่องที่ตึกยืนอยู่ บวกขอบรอบตึกอีก margin ช่อง
@@ -800,11 +802,11 @@ end
 -- true = หมัดลงใน tick นี้ (ยืนจ่อ = ATTACKING ทุก tick ไม่ใช่เฉพาะ tick ที่หมัดลง)
 local function strikes(unit: UnitState, targetId: string, stateEvents: { SimEvent }): boolean
 	unit.state = Simulation.UNIT_STATE.ATTACKING
-	unit.CooldownLeft -= 1
+	unit.CooldownLeft -= 100 + unit.HasteBonus
 	if unit.CooldownLeft > 0 then
 		return false
 	end
-	unit.CooldownLeft = unit.AttackCooldown
+	unit.CooldownLeft += unit.AttackCooldown * 100
 	table.insert(stateEvents, {
 		Type = Simulation.EVENT.Unit_Attack,
 		UnitId = unit.UnitId,

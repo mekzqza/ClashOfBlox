@@ -39,7 +39,7 @@ export type BuildingLevelData = {
 	Look: Look?,
 	AttackCooldown: number?, -- กี่ tick ต่อการยิง 1 ครั้ง (10 tick = 1 วินาที)
 	Description: string?,
-	ProductionRate: number?,
+	ProductionRate: number?, -- ต่อชั่วโมง
 	Capacity: number?,
 	ArmySpace: number?, -- จำนวนทหารที่อยู่ได้
 	SpellSpace: number?, -- ที่ของเวทมนตร์ ไม่ปนกับที่ของทหาร
@@ -74,7 +74,7 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 150,
 			UpgradeTime = 60,
-			MaxHp = 400,
+			MaxHp = 500,
 
 			Capacity = 2000,
 			Description = "The heart of your base. Each level unlocks more buildings.",
@@ -95,10 +95,10 @@ local Buildings: BuildingData = {
 		[1]= {
             UpgradeCost = 150,
             UpgradeTime = 10,
-            MaxHp = 400,
+            MaxHp = 500,
 
             FireRange = 5,
-            Damage = 50,
+            Damage = 65,
             AttackCooldown = 10,
             Look = "Cannon",
             Targets = "Ground",
@@ -114,10 +114,10 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 250,
 			UpgradeTime = 20,
-			MaxHp = 350,
+			MaxHp = 450,
 
 			FireRange = 8,
-			Damage = 25,
+			Damage = 32,
 			AttackCooldown = 8,
 			Look = "Arrow",
 			Description = "Shoots far, at troops on the ground and in the air.",
@@ -132,12 +132,12 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 800,
 			UpgradeTime = 60,
-			MaxHp = 400,
+			MaxHp = 500,
 
 			FireRange = 11,
 			MinRange = 3,
 			SplashRadius = 2,
-			Damage = 30,
+			Damage = 40,
 			AttackCooldown = 40,
 			Look = "Mortar",
 			Targets = "Ground",
@@ -153,10 +153,10 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 700,
 			UpgradeTime = 60,
-			MaxHp = 450,
+			MaxHp = 600,
 
 			FireRange = 9,
-			Damage = 120,
+			Damage = 140,
 			AttackCooldown = 12,
 			Look = "Arrow",
 			Targets = "Air",
@@ -172,11 +172,11 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 1200,
 			UpgradeTime = 90,
-			MaxHp = 450,
+			MaxHp = 600,
 
 			FireRange = 6,
 			SplashRadius = 1,
-			Damage = 22,
+			Damage = 28,
 			AttackCooldown = 13,
 			Look = "Magic",
 			Description = "Magic that hits troops standing close together, on the ground and in the air.",
@@ -191,11 +191,11 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 1500,
 			UpgradeTime = 120,
-			MaxHp = 500,
+			MaxHp = 650,
 
 			FireRange = 7,
 			SplashRadius = 2,
-			Damage = 35,
+			Damage = 42,
 			AttackCooldown = 15,
 			Look = "Zap",
 			Targets = "Air",
@@ -211,12 +211,12 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 5000,
 			UpgradeTime = 240,
-			MaxHp = 800,
+			MaxHp = 1000,
 
 			FireRange = 50, -- ทั้งสนาม
 			MinRange = 6,
 			SplashRadius = 2,
-			Damage = 60,
+			Damage = 80,
 			AttackCooldown = 80,
 			Look = "Mortar",
 			Description = "Hits groups anywhere, on the ground and in the air. Cannot hit troops close to it.",
@@ -231,11 +231,11 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 2000,
 			UpgradeTime = 150,
-			MaxHp = 450,
+			MaxHp = 600,
 
 			FireRange = 6,
-			Damage = 6,
-			HeatUp = 4,
+			Damage = 12,
+			HeatUp = 8,
 			AttackCooldown = 2,
 			Look = "Beam",
 			Description = "Burns one enemy on the ground or in the air. The longer it burns, the more it hurts.",
@@ -250,12 +250,12 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 900,
 			UpgradeTime = 80,
-			MaxHp = 450,
+			MaxHp = 600,
 
 			FireRange = 9,
 			SplashRadius = 2,
 			Push = 3,
-			AttackCooldown = 50,
+			AttackCooldown = 30,
 			Look = "Gust",
 			Targets = "Air",
 			Description = "Blows flying troops back. It does no damage, but it gives your towers time.",
@@ -311,7 +311,7 @@ local Buildings: BuildingData = {
 
 			FireRange = 1,
 			SplashRadius = 2,
-			Damage = 100,
+			Damage = 200,
 			AttackCooldown = 10,
 			Look = "Bomb",
 			Targets = "Air",
@@ -330,7 +330,7 @@ local Buildings: BuildingData = {
 			MaxHp = 100,
 
 			FireRange = 1,
-			Damage = 500,
+			Damage = 1500,
 			AttackCooldown = 10,
 			Look = "Gust",
 			Targets = "Ground",
@@ -344,14 +344,14 @@ local Buildings: BuildingData = {
 		Length = 3,
 		UpgradeResourceType = UpgradeResourceType.Crystals,
 		CollectorType = "AetherCollector",
-		Growth = { Capacity = 3 },
+		Growth = { Capacity = 3 }, -- เต็มใน 30 นาทีที่ level 1 จนถึง 8 ชั่วโมงที่ level 5: นอนทั้งคืนแล้วตื่นมาเก็บได้คุ้ม
 		[1] = {
 			UpgradeCost = 150,
 			UpgradeTime = 10,
-			MaxHp = 400,
+			MaxHp = 500,
 
-			ProductionRate = 1,
-			Capacity = 100,
+			ProductionRate = 600,
+			Capacity = 300,
 			Description = "Makes Aethers. Click it to collect them.",
 		},
 	},
@@ -366,10 +366,10 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 150,
 			UpgradeTime = 10,
-			MaxHp = 400,
+			MaxHp = 500,
 
-			ProductionRate = 1,
-			Capacity = 100,
+			ProductionRate = 600,
+			Capacity = 300,
 			Description = "Makes Crystals. Click it to collect them.",
 		},
 	},
@@ -383,7 +383,7 @@ local Buildings: BuildingData = {
 		[1] = {
             UpgradeCost = 150,
             UpgradeTime = 10,
-            MaxHp = 400,
+            MaxHp = 500,
 
             Capacity = 2000,
             Description = "Lets you keep more Aethers.",
@@ -399,7 +399,7 @@ local Buildings: BuildingData = {
 		[1] ={
 		    UpgradeCost = 150,
             UpgradeTime = 10,
-            MaxHp = 400,
+            MaxHp = 500,
 
             Capacity = 2000,
             Description = "Lets you keep more Crystals.",
@@ -429,7 +429,7 @@ local Buildings: BuildingData = {
 		[1] = {
             UpgradeCost = 150,
             UpgradeTime = 10,
-            MaxHp = 400,
+            MaxHp = 500,
 
             Description = "Calls your troops. Each level unlocks new ones.",
         }
@@ -443,12 +443,15 @@ local Buildings: BuildingData = {
 		[1] = {
             UpgradeCost = 150,
             UpgradeTime = 10,
-            MaxHp = 400,
+            MaxHp = 500,
 
-            ArmySpace = 35,
+            ArmySpace = 20,
             Description = "Home of your heroes and your first troops. Each level has room for more.",
-        }
-
+        },
+		[2] = { ArmySpace = 25 } :: any,
+		[3] = { ArmySpace = 30 } :: any,
+		[4] = { ArmySpace = 45 } :: any,
+		[5] = { ArmySpace = 70 } :: any,
 	},
 	["ArmyCamp"] = {
 		Category = "Army",
@@ -458,7 +461,7 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 200,
 			UpgradeTime = 15,
-			MaxHp = 250,
+			MaxHp = 300,
 
 			ArmySpace = 5,
 			Description = "Your troops wait around its fire. Every camp has room for more of them.",
@@ -472,7 +475,7 @@ local Buildings: BuildingData = {
 		[1] = {
             UpgradeCost = 150,
             UpgradeTime = 10,
-            MaxHp = 400,
+            MaxHp = 500,
 
             Description = "Home of one builder. More builders work on more buildings at once.",
         }
@@ -485,7 +488,7 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 500,
 			UpgradeTime = 40,
-			MaxHp = 400,
+			MaxHp = 500,
 
 			SpellSpace = 5,
 			Description = "Holds your spells, so they take no space in your army.",
@@ -503,7 +506,7 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 400,
 			UpgradeTime = 40,
-			MaxHp = 400,
+			MaxHp = 500,
 
 			Faster = 10,
 			Description = "Makes your troops and spells stronger. Each level goes one further.",
@@ -521,7 +524,7 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 600,
 			UpgradeTime = 40,
-			MaxHp = 400,
+			MaxHp = 500,
 
 			RareChance = 50, -- % ที่จะสุ่มได้สกิลที่ไม่ใช่ Common ดู SkillConfig.Odds
 			Description = "Finds skills for your Commander. Each level finds better ones.",
@@ -539,7 +542,7 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 1000,
 			UpgradeTime = 80,
-			MaxHp = 500,
+			MaxHp = 600,
 
 			GiftSpace = 3,
 			Description = "Makes room for more troops from your clan.",
@@ -558,9 +561,9 @@ local Buildings: BuildingData = {
 		[1] = {
 			UpgradeCost = 1000,
 			UpgradeTime = 60,
-			MaxHp = 300,
+			MaxHp = 400,
 
-			ProductionRate = 10 / 86400, -- วันละ 10
+			ProductionRate = 10 / 24, -- วันละ 10
 			Capacity = 20,
 			Description = "Makes 10 Gems a day. Click it to collect them. Raiders can't take them.",
 		},

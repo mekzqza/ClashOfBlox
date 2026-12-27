@@ -75,7 +75,7 @@ return function(nexusLevel: number): ComputerBase
 			end
 		end
 		local lastCollected = if data.ProductionRate
-			then os.time() - CONFIG.FULL * data.Capacity // data.ProductionRate
+			then os.time() - CONFIG.FULL * data.Capacity * 3600 // data.ProductionRate
 			else 0
 		total += 1
 		buildings[`c{total}`] = { x, z, GameEnum:GetBuildingTypeIdByName(buildingType), level, 0, lastCollected }

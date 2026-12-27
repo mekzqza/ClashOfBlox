@@ -39,6 +39,11 @@ end)
 
 local World = {}
 World.__index = World
+-- เลขของเกมจาก config จริง: เทสที่อ่านจากตรงนี้ไม่พังเมื่อปรับสมดุลเกม
+local numbers = Harness.new()
+World.BuildingConfig = numbers:require("ReplicatedStorage.Shared.BuildingConfig")
+World.UnitConfig = numbers:require("ReplicatedStorage.Shared.UnitConfig")
+World.ROOM = World.BuildingConfig:GetBuildingData("HeroCamp", 1).ArmySpace -- ที่ของทหารในเซฟใหม่
 World.VIEW = roblox.Vector2.new(1280, 720) -- ขนาดจอของทุกคน
 local Server = {}
 Server.__index = Server

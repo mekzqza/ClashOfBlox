@@ -195,8 +195,25 @@ test("items: more health, damage and speed, always the same whole numbers", func
 	eq(worn.MaxHp, plain.MaxHp * 112 // 100)
 	eq(worn.Hp, worn.MaxHp)
 	eq(worn.Damage, plain.Damage * 109 // 100)
-	eq(worn.AttackCooldown, plain.AttackCooldown * 100 // 114)
 	eq(Simulation.Pace(worn), Simulation.Pace(plain) * 118 // 100)
+end)
+
+test("attack speed: every percent counts, no matter how fast the troop is", function()
+	for _, unitEnum in { GOBLIN, BARBARIAN } do
+		for _, haste in { 0, 1, 6, 12, 36 } do
+			local mine = building("mine", MINE, 20, 20)
+			mine.Hp = 1e9
+			local state = Simulation.NewState({ mine })
+			local unit = Simulation.RegisterUnit("u", unitEnum, 1, { GridX = 19, GridZ = 20 }, { Haste = haste })
+			state.Units = { unit }
+			local hits = 0
+			for _ = 1, 100 * unit.AttackCooldown do
+				local _, events = Simulation.stepTick(state)
+				hits += #events
+			end
+			eq(hits, 100 + haste)
+		end
+	end
 end)
 
 test("a skill works once, only while its hero stands, and only when it was brought", function()
@@ -373,7 +390,8 @@ test("rolling on the screen: the way to the Skill Shrine, the chances, and the w
 		ok(me:read(me:window():FindFirstChild(name, true)):find(chance, 1, true), name)
 	end
 	me:press("Meteor")
-	ok(me:sees("Meteor, level 1", "500 > 630 damage"))
+	local first, second = SkillConfig.LevelData("Meteor", 1).Damage, SkillConfig.LevelData("Meteor", 2).Damage
+	ok(me:sees("Meteor, level 1", `{first} > {second} damage`))
 	me:press("DragonCall")
 	ok(me:sees("Dragon Call, not found yet", "1 called"))
 
@@ -422,7 +440,7 @@ test("the Commander's items: compare the numbers, equip, swap and take off", fun
 	me:press("Trident")
 	ok(me:sees("Trident, level 5 (highest) Weapon. Your Goblins use it."))
 	ok(me:sees("Damage 99 > 106"))
-	ok(me:sees("Attacks 1 > 1.3/s"), table.concat(me:texts(), " | "))
+	ok(me:sees("Attacks 1 > 1.2/s"), table.concat(me:texts(), " | "))
 	me:press("Equip")
 	world:step(0.5)
 	eq(me:data().Items.Trident.On, "Commander", "taken from the Goblins")
@@ -599,7 +617,8 @@ test("a hero's page tells what the skill does and how to use it", function()
 		world:step(0.5)
 	end
 	openPage("Knight")
-	ok(me:sees("Call To Arms, level 1", "Barbarians", "4 > 5 called"))
+	local first, second = SkillConfig.LevelData("CallToArms", 1).Count, SkillConfig.LevelData("CallToArms", 2).Count
+	ok(me:sees("Call To Arms, level 1", "Barbarians", `{first} > {second} called`))
 	ok(me:sees("In a raid, drop the Knight, then tap the card again"))
 	eq(me:sees("Roll a skill"), nil, "only the Commander rolls")
 	eq(me:sees("Equip"), nil, "a hero always has the skill")
@@ -692,7 +711,8 @@ test("upgrading and equipping skills with the buttons", function()
 	me:press("Big Knight")
 	press("Call To Arms, level 1", "Upgrade")
 	eq(me:data().Skills.CallToArms.Level, 2, "hero skills go up the same way")
-	ok(me:sees("Call To Arms, level 2", `5 > {SkillConfig.LevelData("CallToArms", 3).Count} called`))
+	local now, later = SkillConfig.LevelData("CallToArms", 2).Count, SkillConfig.LevelData("CallToArms", 3).Count
+	ok(me:sees("Call To Arms, level 2", `{now} > {later} called`))
 	world:check()
 end)
 
