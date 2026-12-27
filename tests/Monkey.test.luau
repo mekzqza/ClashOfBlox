@@ -155,6 +155,8 @@ local function play(seed: number)
 				skills[name] = { Level = int(1, SkillConfig.MAX_LEVEL) }
 			end
 		end
+		local troops = World.army(5, 2, 1)
+		table.insert(troops, { UnitEnum = 18, DoneAt = 0 }) -- Witch: เรียกพวกมาเพิ่มระหว่างรบ
 		return {
 			PlayerBuildings = {
 				n1 = { 18, 24, 7, nexus, 0, 0 },
@@ -171,7 +173,7 @@ local function play(seed: number)
 			Raids = int(0, 9), -- ต่ำกว่า 3 = มือใหม่
 			ShieldUntil = if seed % 3 == 0 then 2e9 else 0, -- หนึ่งในสามเกม ทุกคนมีโล่: มีแต่ฐานของคอมพิวเตอร์ให้ตี
 			ObstacleAt = 0,
-			Troops = World.army(8, 2, 2),
+			Troops = troops,
 			Items = items,
 			Skills = skills,
 			Moonstones = int(0, 9),
