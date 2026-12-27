@@ -1621,6 +1621,9 @@ function Ui.window(name: string, getRows: () -> { Row }, getTitle: (() -> string
 		if openWindow and openWindow ~= window then
 			openWindow.Close()
 		end
+		if openWindow ~= window then
+			Sounds.play("Open")
+		end
 		openWindow = window
 		Ui.setShown(canvas, true)
 		Ui.refresh()

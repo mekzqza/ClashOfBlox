@@ -202,7 +202,12 @@ test(
 			eq(blast.inAir, isFlying)
 			near(blast.radius, if buildingEnum == MAGE_TOWER then 6 else 10, "every cell that is hit")
 			world:step(1)
-			ok(heard(me, "Blast") > 0)
+			local sound = if buildingEnum == STORM_SPIRE
+				then "Zap"
+				elseif buildingEnum == MORTAR then "Mortar"
+				else "Magic"
+			ok(heard(me, sound) > 0, sound)
+			eq(heard(me, "Blast") > 0, buildingEnum ~= STORM_SPIRE, "a zap is its own hit")
 			world:check()
 		end
 	end
@@ -632,7 +637,7 @@ test(
 	"เสียงการรบ: วาง ตี พัง ชนะ และเสียงเดียวกันไม่รัวเกินไป",
 	function()
 		local me, world = raider({ a = { 20, 20, TURRET, 1, 0, 0 }, b = { 25, 25, MINE, 1, 0, 0 } }, World.army(20, 10))
-		local since = world.now
+		local since = world.now - 5
 		for z = 10, 29 do
 			me:deploy(GOBLIN, 12, z)
 		end
@@ -642,7 +647,7 @@ test(
 		waitUntil(world, function()
 			return not me.battle:IsAway()
 		end)
-		for _, name in { "Deploy", "Hit", "Shot", "Collapse", "Win" } do
+		for _, name in { "RaidFound", "Deploy", "Hit", "Cannon", "Collapse", "Win" } do
 			ok(heard(me, name, since) > 0, name)
 		end
 		eq(heard(me, "Lose"), 0)
@@ -1223,11 +1228,93 @@ test(
 	end
 )
 
+-- ── เพลง และเสียงที่วน ───────────────────────────────────────────
+local function playing(me, name: string): boolean
+	local sound = me.soundService:FindFirstChild(name)
+	eq(sound.Looped, true, name)
+	return sound.Playing and sound.Volume > 0
+end
+
+test("music: the village, silence while searching, the battle, and home again", function()
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = { mine = { 20, 20, MINE, 1, 0, 0 } } })
+	world:save(7, { Troops = World.army(3), PlayerBuildings = { n1 = { 18, 24, 1, 1, 0, 0 } } })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	local function scene(village: boolean, battle: boolean)
+		world:step(2)
+		eq(playing(me, "VillageMusic"), village, "VillageMusic")
+		eq(playing(me, "VillageAmbience"), village, "VillageAmbience")
+		eq(playing(me, "BattleMusic"), battle, "BattleMusic")
+	end
+	scene(true, false)
+	me:search()
+	scene(false, true)
+	eq(heard(me, "RaidFound"), 1)
+	me:giveUp()
+	scene(true, false)
+	world:check()
+end)
+
+test("the campfire is heard at a finished Army Camp of your own, and only at home", function()
+	local ARMY_CAMP = 46
+	local world = World.new()
+	local camp = { 30, 30, ARMY_CAMP, 1, 0, 0 }
+	world:rival(8, { PlayerBuildings = { mine = { 20, 20, MINE, 1, 0, 0 }, camp = camp } })
+	world:save(7, { Troops = World.army(3), PlayerBuildings = { mine = { 5, 5, HERO_CAMP, 1, 0, 0 }, camp = camp } })
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	local fire = me:buildingModel("camp"):FindFirstChild("Campfire", true)
+	eq(fire.Looped, true)
+	eq(me:buildingModel("mine"):FindFirstChild("Campfire", true), nil)
+	me:search()
+	eq(me:controller("BattleController")._BattleFolder:FindFirstChild("Campfire", true), nil, "not in the enemy's camp")
+	world:check()
+end)
+
+test("the last ten seconds of a raid are counted", function()
+	local me, world = raider({ wall = { 40, 40, MINE, 5, 0, 0 } }, World.army(1))
+	local Simulation = me.side.h:require("ReplicatedStorage.Shared.Simulation")
+	me:deploy(GOBLIN, 1, 1)
+	me.battle._state.Buildings[1].Hp = 1e9 -- ไม่มีวันพัง
+	me.battle._state.Buildings[1].MaxHp = 1e9
+	world:step(100)
+	eq(heard(me, "Countdown"), 0, "too early")
+	waitUntil(world, function()
+		return me.battle._state.Tick >= Simulation.MATCH_TICKS or not me.battle:IsAway()
+	end)
+	eq(heard(me, "Countdown"), 10)
+end)
+
+test("Gems that are spent have a sound; Gems that arrive don't", function()
+	local me, world = World.solo({ Crystals = 0, Aethers = 0, Gems = 40 })
+	me:give("Gems", 60)
+	world:step(1)
+	eq(heard(me, "Buy"), 0)
+	me:forge("C2S_BUY_WITH_GEMS", { Offer = "Crystals" })
+	world:step(1)
+	eq(heard(me, "Buy"), 1)
+	me:press("Army")
+	eq(heard(me, "Open"), 1, "a window opens")
+	world:step(5)
+	eq(heard(me, "Open"), 1, "drawing it again is silent")
+	world:check()
+end)
+
 -- ── รายการเสียง ──────────────────────────────────────────────────
 test(
 	"ทุกเสียงที่โค้ดเรียกมีอยู่ในรายการ และทุกเสียงในรายการถูกใช้",
 	function()
+		-- เสียงที่ชื่อมาจากข้อมูล: Look ในไฟล์ config และเสียงที่วน
 		local listed, used = {}, {}
+		for _, file in { "BuildingConfig", "UnitConfig", "SkillConfig" } do
+			for look in fs.readFile(`src/ReplicatedStorage/Shared/{file}.luau`):gmatch('Look = "(%w+)"') do
+				used[look] = true
+			end
+		end
+		for name in fs.readFile("src/ReplicatedStorage/Utils/Sounds.luau"):gmatch("\n\t(%w+) = {[^\n]*Scene = ") do
+			used[name] = true
+		end
+		used.Campfire = true
 		for name in fs.readFile("src/ReplicatedStorage/Utils/Sounds.luau"):gmatch("\n\t(%w+) = { Id") do
 			listed[name] = true
 		end
@@ -1249,6 +1336,7 @@ test(
 		end
 		scan("src")
 		ok(next(used), "found the calls")
+		used.Slash, used.Bomb = nil, nil -- เสียงเดียวกับ Hit และ Blast
 		for name in used do
 			ok(listed[name], `{name} is not in Sounds.luau`)
 		end

@@ -81,7 +81,7 @@ function Effects.attack(parent: Instance?, attack: Attack)
 	local time = math.min((to - from).Magnitude / CONFIG.SHOT_SPEED, CONFIG.SHOT_TIME)
 
 	if look == "Cannon" or look == "Mortar" or look == "Magic" then
-		Sounds.play("Shot")
+		Sounds.play(look)
 		CombatEffects.shootBall(look, from, to, { -- ระเบิดเองเมื่อถึงเป้า
 			time = time,
 			radius = radius,
@@ -102,7 +102,7 @@ function Effects.attack(parent: Instance?, attack: Attack)
 			length = way.Magnitude + (radius or CONFIG.THROW),
 			width = (radius or CONFIG.CELL_SIZE) * 2,
 		})
-		Sounds.play("Shot")
+		Sounds.play(look)
 		return
 	elseif look == "Arrow" then
 		CombatEffects.shootArrow(math.min(attack.Level, CONFIG.ARROWS), from, to, { time = time })
@@ -117,11 +117,10 @@ function Effects.attack(parent: Instance?, attack: Attack)
 	end
 
 	local isMelee = look == "Slash" or not look
+	Sounds.play(if look and look ~= "Slash" and look ~= "Bomb" then look elseif radius then "Blast" else "Hit")
 	if not radius then
-		Sounds.play(if isMelee then "Hit" else "Shot")
 		return
 	end
-	Sounds.play("Blast")
 	if isMelee then
 		Effects.ring(parent, to, attack.Blast, CONFIG.BLAST_COLOR, CONFIG.BLAST_TIME)
 	else

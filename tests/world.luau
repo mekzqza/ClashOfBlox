@@ -266,7 +266,7 @@ for class, names in
 	{
 		GuiButton = { "Activated", "MouseButton1Click" },
 		TextBox = { "FocusLost" },
-		Sound = { "Ended" },
+		Sound = { "Ended", "AncestryChanged" },
 		Folder = { "ChildAdded", "DescendantAdded" }, -- PlayerGui ปลอมเป็น Folder; Client เป็นคนยิงให้
 	}
 do
@@ -282,6 +282,7 @@ roblox.implementProperty("Motor6D", "Transform", function(motor)
 end, function(motor, value)
 	motor:SetAttribute("Transform", value)
 end)
+local hearing: { (sound: any) -> () } = {} -- หูของผู้เล่นแต่ละคน
 local implemented = {
 	Instance = {
 		WaitForChild = function(self, name)
@@ -343,6 +344,15 @@ local implemented = {
 	Sound = {
 		Play = function(self)
 			self:SetAttribute("Played", (self:GetAttribute("Played") or 0) + 1)
+			self.Playing = true
+		end,
+		Stop = function(self)
+			self.Playing = false
+		end,
+	},
+	Folder = { -- SoundService ปลอม
+		PlayLocalSound = function(self, sound)
+			hearing[self:GetAttribute("Ear")](sound)
 		end,
 	},
 	Animator = {
@@ -1148,11 +1158,12 @@ function Client:_boot(options)
 		end,
 	})
 	self.sounds = {} -- ทุกเสียงที่ได้ยินตั้งแต่บูต
-	side.service("SoundService", {
-		PlayLocalSound = function(_, sound)
-			table.insert(self.sounds, { Name = sound.Name, At = world.now })
-		end,
-	})
+	table.insert(hearing, function(sound)
+		table.insert(self.sounds, { Name = sound.Name, At = world.now })
+	end)
+	self.soundService = make("Folder", "SoundService") -- ของจริง เพราะเพลงต้องมีที่อยู่
+	self.soundService:SetAttribute("Ear", #hearing)
+	game.__children.SoundService = self.soundService
 	side.service("ContentProvider", { PreloadAsync = function() end })
 	side.service("TextService", {
 		-- ประมาณเอา: ตัวอักษรกว้างครึ่งหนึ่งของความสูง

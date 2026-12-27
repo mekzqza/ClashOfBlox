@@ -261,6 +261,9 @@ function BuildingController:Apply(buildingId: string, record: BaseStats.Record?)
 		if model then
 			model.Name = buildingId
 			model.Parent = self._BuildingFolder
+			if level > 0 and model.PrimaryPart and GameEnum:GetBuildingTypeById(buildingEnum) == "ArmyCamp" then
+				Sounds.campfire(model.PrimaryPart)
+			end
 			if endTime ~= 0 then
 				local nextLevel = BuildingConfig:GetBuildingDataByEnum(buildingEnum, level + 1)
 				local duration = if nextLevel then nextLevel.UpgradeTime else 0

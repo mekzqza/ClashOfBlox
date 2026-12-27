@@ -206,6 +206,9 @@ The tests read every word on the screen, but they can't see. These need your eye
 - [ ] **13.8 Stars.** Win a raid with 3 stars. → They pop up one after the other, each with a sound.
 - [ ] **13.9 Reset.** Press Esc and reset your character. → Nothing changes on the screen, and the old shop doesn't come back.
 - [ ] **13.10 Colours.** Look at your base and at every window. → Windows are brown wood in a grey stone frame. Raid and Shop are gold, the other buttons beige. You can read every word, also on the wood. The grass is a soft green and doesn't glow.
+- [ ] **13.11 Village sounds.** Turn your sound on and stand in your village. → Calm music and a few birds. Zoom in on an Army Camp: the fire crackles, and it gets quieter when you move away. Open a window, press buttons, buy something with Gems. → Each has its own sound, and none is annoying after ten times.
+- [ ] **13.12 Battle sounds.** Raid somebody with many different troops, a hero and a spell. → The village music fades out, a horn when the base is found, then battle music. Arrows, cannons, magic and lightning sound different. You can still hear the music in a big fight. The last 10 seconds tick.
+- [ ] **13.13 Too loud or too quiet.** Write down each sound that stands out. → Change its `Volume` in `Sounds.luau`: half the number is clearly quieter.
 
 #### 14. The Commander, skills and items (1 player)
 

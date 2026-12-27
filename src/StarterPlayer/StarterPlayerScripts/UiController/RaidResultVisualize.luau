@@ -6,6 +6,7 @@ local EventBus = require(ReplicatedStorage.SystemsShared.EventBus)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local RaidConfig = require(ReplicatedStorage.Shared.RaidConfig)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
+local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local STAR_DELAY = 0.35
@@ -129,6 +130,13 @@ function RaidResultVisualize:Start()
 			end
 			self._stars = count
 			window.Refresh()
+		end
+		local target: RaidConfig.Target? = self._target
+		if target and not target.War and RaidConfig.Reward(target, result).Item then
+			task.wait(STAR_DELAY)
+			if self._result == result and window.IsOpen() then
+				Sounds.play("ItemFound")
+			end
 		end
 	end)
 end

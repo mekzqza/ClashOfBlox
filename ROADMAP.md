@@ -46,7 +46,7 @@ Updated 2026-12-27, checked against the code.
 |---|---|
 | Nicer models, if you like. Every building has five now, one age per level, and every troop has two. A level without its own model uses the one below it, slightly bigger | `Assets.Structure` and `Assets.Units`: a folder with the building's or troop's name, and models inside named `1`, `2`, ... for each level |
 | Your own animations. Until then troops use the clips in `Assets.UnitsAnimations` | `AnimationId` in `UnitConfig.luau`, or a clip with the name `Idle`, `Moving`, `Attacking` or `Dead` in a folder with the troop's name |
-| Your own sounds and music. Until then the game borrows sounds that come with Roblox | One line per sound in `Utils/Sounds.luau` |
+| Other sounds or music, or another volume | One line per sound in `Utils/Sounds.luau` |
 | Other colours or another font, for every screen at once | `COLORS` and `FONT` at the top of `Utils/Ui.luau`. The light over the village is `Tone`, under `Lighting` in `default.project.json` |
 | Your own icons. Until then many of them are emoji | One line per icon in `Utils/Icons.luau` |
 | **Sell Gems:** create 4 Developer Products on the Roblox website | Copy their ids into `GemShop.luau`. `Id = 0` means the button stays hidden |
@@ -98,6 +98,7 @@ Updated 2026-12-27, checked against the code.
 | | | The Witch: a troop who stays behind the others and calls Skeletons again and again |
 | | | Daily rewards: Gems or Moonstones every day, in a week of seven |
 | | | Balance, measured with thousands of raids. Before, a cheap army won every raid with 3 stars and some defences did almost nothing. Now you can lose, every defence helps, and mines keep working while you sleep |
+| | | Your own sounds: 45 of them, with music for the village and the battle, a campfire, and a different sound for every kind of attack |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
@@ -171,7 +172,7 @@ lune run tests/Balance.test.luau 20 3    # only Nexus 3
 | Clan chat | Partly | Ready-made phrases only |
 | Phone controls, tutorial, gem shop | Works | Not tried on a real phone or with a real purchase yet |
 | Art and animation | Works | Simple models from parts. Nobody has looked at all of them in a real battle yet |
-| Music and own sounds | **Missing** | See "What only you can do" |
+| Music and own sounds | Works | 45 of your own sounds. The volumes are calculated and not yet judged by ear. Players can't turn off only the music |
 | Single-player levels | Partly | The computer makes a new base every time. There is no list of levels to beat one by one |
 
 "Works" means it works in the tests. You decide after playing.
