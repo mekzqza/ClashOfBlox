@@ -149,6 +149,7 @@ Ui.menuButton("Example", "Example", window.Toggle) -- its place, icon and colour
 - Things that can be tapped have a dark outline and a thick bottom edge. Things that cannot be tapped have neither.
 - Sizes are written for a screen of 1000 x 480 and scale with the real one. A window is 660 x 440; the last argument of `Ui.window` makes it wider. Give an icon a fixed size: Roblox measures emoji wrong.
 - A row can hold `Cards` (normal, `Small` or `Tall`; only a tall one has `Slots`), and `Well` puts them in a dark frame. `Columns` puts lists next to each other, and each one scrolls by itself.
+- `Ui.billboard` hangs a sign above something. With `true` at the end its size is fixed in the world, so it gets smaller together with the buildings when you zoom out (`STUDS_PER_UNIT`). Without it, the size on the screen is fixed: only for things you must tap or read at every zoom.
 - `Ui.actionBar` is the bar at the bottom for the thing that is selected. It is a row too, but its buttons are big and show their `Icon`.
 - What covers what is the `DisplayOrder`: menu and money 5, panels and raid screens 6, windows 20, messages 50. Only one window is open at a time.
 - Something that is always on the screen registers with `Ui.onRefresh`, like the signs above buildings that have something to do. A new sign is one entry in `SIGNS` in `BuildingSignController.luau`.

@@ -173,6 +173,27 @@ test(
 	end
 )
 
+test("signs keep their size in the world: twice as far away = half as big, but what you must read stays", function()
+	local me, world = World.solo({ PlayerBuildings = { altar = { 10, 10, 6, 1, 0, 0 }, mine = { 30, 10, 10, 1, 0, 0 } } })
+	me:clickBuilding("mine")
+	world:step(1)
+	local sign, name = me.gui.SummonAltarSign, me.gui.BuildingLabel
+	local before, scale, nameWidth = sign.Size.X.Offset, sign.Canvas.UIScale.Scale, name.Size.X.Offset
+	camera(me)._zoom = 120
+	world:step(3)
+	ok(math.abs(sign.Size.X.Offset / before - 0.5) < 0.02, "the sign")
+	ok(math.abs(sign.Canvas.UIScale.Scale / scale - 0.5) < 0.02, "and what is on it")
+	eq(name.Size.X.Offset, nameWidth)
+
+	-- a sign that is made while zoomed out, and one that is gone
+	me:give("PlayerBuildings.altar", { 10, 10, 6, 1, 2e9, 0 })
+	world:step(1)
+	camera(me)._zoom = 60
+	world:step(3)
+	ok(math.abs(sign.Size.X.Offset / before - 1) < 0.02)
+	world:check()
+end)
+
 test(
 	"นิ้วที่สองระหว่างลากตึก: ตึกไม่หลุดมือ จอไม่ซูม",
 	function()

@@ -20,7 +20,7 @@ end
 
 function BuilderHutController:RegisterBuildingProgressBar(model: Model, endTime: number, startTime: number)
 	local point: any = model:FindFirstChild(CONFIG.STATUS_POINT, true) or model.PrimaryPart
-	local canvas = Ui.billboard(point, "TimeBar", point, CONFIG.SIZE)
+	local canvas = Ui.billboard(point, "TimeBar", point, CONFIG.SIZE, true)
 	-- ใต้ป้ายชื่อที่ขึ้นตอนเลือกตึก
 	local gui = canvas.Parent :: BillboardGui
 	gui.SizeOffset = Vector2.new(0, -0.5)
