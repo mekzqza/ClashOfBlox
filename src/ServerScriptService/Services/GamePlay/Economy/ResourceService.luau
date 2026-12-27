@@ -59,7 +59,7 @@ function ResourceService:Collect(player: Player, collectorType: string)
 		if taken > 0 then
 			total += taken
 			local collected = table.clone(record)
-			collected[FIELD.LastCollectedTime] = now - (mine.Stored - taken) // mine.ProductionRate
+			collected[FIELD.LastCollectedTime] = now - (mine.Stored - taken) // mine.PerSecond
 			self._PlayerDataService:Set(player, `PlayerBuildings.{buildingId}`, collected)
 		end
 	end

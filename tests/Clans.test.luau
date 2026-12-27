@@ -287,6 +287,7 @@ test(
 
 -- ── ให้ทหาร ──────────────────────────────────────────────────────
 local GOBLIN, BARBARIAN, ZOMBIE, WIZARD, KNIGHT = 1, 2, 3, 6, 11
+local ROOM = World.ROOM
 
 -- { ชนิด = จำนวน } แยกของตัวเองกับที่คลันให้
 local function troops(me)
@@ -311,24 +312,24 @@ end
 test(
 	"ขอทหาร: เพื่อนอีกเซิร์ฟเวอร์เห็นและให้ได้ ได้มาเกินค่ายตัวเอง",
 	function()
-		local world, me, friend = clanOf(2, World.army(35))
+		local world, me, friend = clanOf(2, World.army(ROOM))
 		me:press("Ask for troops")
 		world:step(3)
 		ok(me:sees("P1 needs troops"))
 		world:step(20)
 		friend:pressRow("P1 needs troops 10 spaces left", "Give")
 		ok(friend:sees("Troops for P1: 10 spaces left"))
-		friend:pressRow("Goblin 35 ready", "Give 10")
+		friend:pressRow(`Goblin {ROOM} ready`, "Give 10")
 		world:step(3)
-		eq((troops(friend))[GOBLIN], 25)
+		eq((troops(friend))[GOBLIN], ROOM - 10)
 		eq(friend:data().Experience, 10, "1 XP per space")
 		ok(friend:sees("P2 gave troops to P1"), "back on the chat page")
 
 		world:step(40)
 		local own, gifts = troops(me)
-		eq(own[GOBLIN], 35)
+		eq(own[GOBLIN], ROOM)
 		eq(gifts[GOBLIN], 10)
-		ok(me:sees("Army 35/35"), "menu button: gifts take no place in the camp")
+		ok(me:sees(`Army {ROOM}/{ROOM}`), "menu button: gifts take no place in the camp")
 		ok(me:sees("Your clan filled your army"))
 		friend:press("Members", "Clan")
 		ok(friend:sees("P2 Member, gave 10 spaces of troops 200 trophies"))
@@ -337,14 +338,14 @@ test(
 )
 
 test("Alliance Hall: รับทหารจากคลันได้มากขึ้น", function()
-	local world, me, friend = clanOf(2, World.army(35))
+	local world, me, friend = clanOf(2, World.army(ROOM))
 	me:give("PlayerBuildings.hall", { 2, 2, 44, 1, 0, 1 })
 	world:step(1)
 	ok(me:sees("Your clan can give you 13 spaces of troops"))
 	me:press("Ask for troops")
 	world:step(23)
 	friend:pressRow("P1 needs troops 13 spaces left", "Give")
-	friend:pressRow("Goblin 35 ready", "Give 13")
+	friend:pressRow(`Goblin {ROOM} ready`, "Give 13")
 	world:step(40)
 	eq(select(2, troops(me))[GOBLIN], 13)
 	ok(me:sees("Your clan filled your army"))
@@ -360,11 +361,11 @@ test(
 		act(friend, "Give", { UserId = 1, Number = GOBLIN, Count = 2 })
 		world:step(40)
 		me:give("Aethers", 1000)
-		for _ = 1, 32 do
+		for _ = 1, ROOM do
 			me:forge("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Train" })
 		end
 		local own, gifts = troops(me)
-		eq(own[GOBLIN], 35, "the camp still fills up")
+		eq(own[GOBLIN], ROOM, "the camp still fills up")
 		eq(gifts[GOBLIN], 2)
 
 		me:press("Clan", "Menu")
@@ -373,7 +374,7 @@ test(
 		me:deploy(GOBLIN, 17, 20)
 		world:step(1)
 		own, gifts = troops(me)
-		eq(own[GOBLIN], 35)
+		eq(own[GOBLIN], ROOM)
 		eq(gifts[GOBLIN], 1, "gifts go first")
 		world:check()
 	end

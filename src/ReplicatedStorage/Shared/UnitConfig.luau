@@ -80,13 +80,13 @@ local Units: { [string]: UnitData } = {
 		Look = "Slash",
 		AnimationId = {},
 		[1] = {
-			TrainCost = 10,
+			TrainCost = 6,
 			TrainTime = 4,
 			UpgradeCost = 100,
 			UpgradeTime = 10,
-			MaxHp = 200,
+			MaxHp = 150,
 
-			Damage = 20,
+			Damage = 18,
 			WalkSpeed = 2,
 			Range = 1,
 			AttackCooldown = 15,
@@ -98,13 +98,13 @@ local Units: { [string]: UnitData } = {
 		Prefers = "Defence",
 		AnimationId = {},
 		[1] = {
-			TrainCost = 15,
+			TrainCost = 10,
 			TrainTime = 6,
 			UpgradeCost = 150,
 			UpgradeTime = 15,
-			MaxHp = 300,
+			MaxHp = 230,
 
-			Damage = 30,
+			Damage = 18,
 			WalkSpeed = 1,
 			Range = 1,
 			AttackCooldown = 20,
@@ -139,13 +139,13 @@ local Units: { [string]: UnitData } = {
 		Look = "Arrow",
 		AnimationId = {},
 		[1] = {
-			TrainCost = 12,
+			TrainCost = 8,
 			TrainTime = 4,
 			UpgradeCost = 200,
 			UpgradeTime = 20,
-			MaxHp = 70,
+			MaxHp = 55,
 
-			Damage = 12,
+			Damage = 10,
 			WalkSpeed = 3,
 			Range = 4,
 			AttackCooldown = 10,
@@ -163,9 +163,9 @@ local Units: { [string]: UnitData } = {
 			TrainTime = 15,
 			UpgradeCost = 400,
 			UpgradeTime = 40,
-			MaxHp = 130,
+			MaxHp = 180,
 
-			Damage = 35,
+			Damage = 65,
 			WalkSpeed = 2,
 			Range = 3,
 			AttackCooldown = 15,
@@ -182,9 +182,9 @@ local Units: { [string]: UnitData } = {
 			TrainTime = 12,
 			UpgradeCost = 500,
 			UpgradeTime = 60,
-			MaxHp = 150,
+			MaxHp = 260,
 
-			Damage = 30,
+			Damage = 55,
 			WalkSpeed = 3,
 			Range = 1,
 			AttackCooldown = 10,
@@ -201,7 +201,7 @@ local Units: { [string]: UnitData } = {
 			TrainTime = 35,
 			UpgradeCost = 600,
 			UpgradeTime = 60,
-			MaxHp = 1500,
+			MaxHp = 1400,
 
 			Damage = 100,
 			WalkSpeed = 1,
@@ -225,7 +225,7 @@ local Units: { [string]: UnitData } = {
 			UpgradeTime = 40,
 			MaxHp = 350,
 
-			Damage = 140,
+			Damage = 150,
 			WalkSpeed = 2,
 			Range = 0, -- ทิ้งระเบิดจากเหนือหัวเป้า
 			AttackCooldown = 30,
@@ -240,11 +240,11 @@ local Units: { [string]: UnitData } = {
 		Space = 10,
 		AnimationId = {},
 		[1] = {
-			TrainCost = 250,
+			TrainCost = 220,
 			TrainTime = 60,
 			UpgradeCost = 800,
 			UpgradeTime = 90,
-			MaxHp = 1200,
+			MaxHp = 1400,
 
 			Damage = 110,
 			WalkSpeed = 3,
@@ -320,7 +320,7 @@ local Units: { [string]: UnitData } = {
 			TrainTime = 0,
 			UpgradeCost = 500,
 			UpgradeTime = 60,
-			RecoverTime = 300,
+			RecoverTime = 180,
 			MaxHp = 800,
 
 			Damage = 60,
@@ -341,7 +341,7 @@ local Units: { [string]: UnitData } = {
 			TrainTime = 0,
 			UpgradeCost = 900,
 			UpgradeTime = 90,
-			RecoverTime = 420,
+			RecoverTime = 240,
 			MaxHp = 1300,
 
 			Damage = 75,
@@ -363,7 +363,7 @@ local Units: { [string]: UnitData } = {
 			TrainTime = 0,
 			UpgradeCost = 1000,
 			UpgradeTime = 90,
-			RecoverTime = 480,
+			RecoverTime = 300,
 			MaxHp = 1500,
 
 			Damage = 90,
@@ -380,7 +380,7 @@ local Units: { [string]: UnitData } = {
 		Spell = { Radius = 2, Duration = 1 },
 		Space = 5,
 		AnimationId = {},
-		[1] = { TrainCost = 80, TrainTime = 30, UpgradeCost = 300, UpgradeTime = 30, Damage = 150 },
+		[1] = { TrainCost = 80, TrainTime = 30, UpgradeCost = 300, UpgradeTime = 30, Damage = 200 },
 	},
 	["Healing"] = {
 		UnlockLevel = 3,
@@ -408,7 +408,6 @@ local GROWTH = {
 	Damage = 1.2,
 	Heal = 1.2,
 	Boost = 1.2,
-	RecoverTime = 1.3,
 }
 UnitConfig.MAX_LEVEL = 5
 

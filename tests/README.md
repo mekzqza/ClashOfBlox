@@ -23,6 +23,7 @@ exit code = 0 เมื่อผ่านหมด, ≠ 0 เมื่อมี�
 | `*.test.luau` | ไฟล์เทส |
 | `Studio.test.luau` | เล่นตามตาราง "play it" ใน `ROADMAP.md`: ผู้เล่นจำลองสองคนแบบ Server & Clients ใน Studio |
 | `Monkey.test.luau` | ผู้เล่นสามคนกดมั่ว (คนหนึ่งโกง) เซิร์ฟเวอร์ล่ม เน็ตช้า แล้วเช็คว่าจอกับ server ยังตรงกัน |
+| `Balance.test.luau` | กองทัพเก้าแบบบุกฐานของคอมพิวเตอร์ทุก level: ดาวต้องอยู่ในขอบเขต ใส่จำนวน raid ต่อท้ายแล้วได้ตาราง (`lune run tests/Balance.test.luau 20`) |
 | `Commands.test.luau` | คำสั่งทุกตัวในแถบ Cmdr (F2) ยังทำงาน และคนที่ไม่ใช่แอดมินใช้ไม่ได้ |
 
 ## harness ทำงานยังไง
@@ -79,6 +80,7 @@ world:check()                                       -- ไม่มี error ค
 ## เขียนเทสใหม่
 
 ตั้งชื่อไฟล์ลงท้าย `.test.luau` แล้ววางในโฟลเดอร์ `tests/`
+ราคา, HP และดาเมจให้อ่านจาก config (`World.UnitConfig`, `World.BuildingConfig`) ไม่ใช่เขียนเลขลงในเทส: ปรับสมดุลเกมแล้วเทสจะได้ไม่พัง
 
 ```lua
 --!strict

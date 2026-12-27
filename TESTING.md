@@ -48,7 +48,7 @@ Some things take hours. Make the number smaller while you test, and change it ba
 | The end of a clan war | `SECONDS` to 300 and `GRACE_SECONDS` to 10 in `WarConfig.luau`. The war then takes 5 minutes |
 | The end of a shield | `SHIELD_SECONDS` in `RaidConfig.luau` |
 | New trees and rocks | `OBSTACLE_SECONDS` in `BuildingService.luau` (`ROCK_SECONDS` for the Moon Rock) |
-| Gems in the Reward Chest | `ProductionRate` of `RewardChest` to 1 in `BuildingConfig.luau`. The chest then makes 1 Gem a second |
+| Gems in the Reward Chest | `ProductionRate` of `RewardChest` to 3600 in `BuildingConfig.luau`. The chest then makes 1 Gem a second |
 
 ### The checklist
 
@@ -56,7 +56,7 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 1. Starting (1 player)
 
-- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/10", and a hand points at the Crystal Mine. Tap the mine: you get 100 Crystals.
+- [ ] **1.1 New player.** Become a new player (table above). → You have a Nexus, a Hero Camp, an Artificer Hut, a Crystal Mine, some trees and rocks, 500 Crystals, 500 Aethers and 50 Gems. The bar says "Getting started 1/10", and a hand points at the Crystal Mine. Tap the mine: you get 300 Crystals.
 - [ ] **1.2 Tutorial.** Do what the bar says until it is gone. For the Nexus and the Hero Camp the hand appears when you have enough to pay. → "Well done, you know the basics now!" The bar doesn't come back next time. The last two steps come later, when your Hero Camp is level 3: the bar asks for a Skill Shrine, and shows you how to roll a skill when you have 3 Moonstones.
 - [x] **1.3 Come back.** 💾 Build something, stop, play again. → Everything is where you left it.
 - [ ] **1.4 Game full.** Start more players than your map has bases. → The last one reads "Every base here is taken. You get the next free one". When someone leaves, they get that base.
@@ -82,17 +82,17 @@ Put an `x` in the box when it works: `[x]`. 💾 means it needs saves (step 2 ab
 
 #### 3. Resources (1 player)
 
-- [x] **3.1 Collect.** Wait 30 seconds, then click the Crystal Mine. → You get about 30 Crystals.
+- [ ] **3.1 Collect.** Wait 2 minutes, then click the Crystal Mine. → You get about 20 Crystals: 10 every minute.
 - [x] **3.2 Storage full.** Fill your Crystals to the maximum, then click the mine. → "Your Crystals storage is full". The rest stays in the mine.
-- [x] **3.3 While you're away.** 💾 Stop, wait 2 minutes, play again, click the mine. → 100 Crystals, which is all a level 1 mine can hold.
+- [ ] **3.3 While you're away.** 💾 Stop, wait half an hour, play again, click the mine. → 300 Crystals, which is all a level 1 mine can hold. Higher levels hold more: at level 5 a mine works all night.
 
 #### 4. Army (1 player)
 
-- [ ] **4.1 Train.** Open Army > Train and tap the Goblin. → A bar on the card says "+1" and how long it takes. After 2 seconds the card says "x1" and the menu button "Army 1/35". Next to the price you see how much space one Goblin takes. Hold the card. → One Goblin after another, until you let go.
-- [x] **4.2 Army full.** Train 35 Goblins. → The cards turn grey, and a tap says "Your army is full".
+- [ ] **4.1 Train.** Open Army > Train and tap the Goblin. → A bar on the card says "+1" and how long it takes. After 2 seconds the card says "x1" and the menu button "Army 1/20". Next to the price you see how much space one Goblin takes. Hold the card. → One Goblin after another, until you let go.
+- [x] **4.2 Army full.** Train 20 Goblins. → The cards turn grey, and a tap says "Your army is full".
 - [ ] **4.3 Locked.** Look at the Bomber. → The card is grey and says "Altar 2". A tap says "You need a level 2 Summon Altar first".
 - [ ] **4.4 Troop levels.** Tap the Goblin in Army > My army, then "Rune Lab". → "Build a Rune Lab first". Build one (level 2 Nexus, shop, Army). → An open book is above it when you can pay for an upgrade. Tap it, pick the Goblin and press "Upgrade". → The sign shows the Goblin and the time left. Pick the Barbarian: its button says "Your Rune Lab is busy". When the Goblin is level 2, its next upgrade needs a level 2 Rune Lab.
-- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → His name and a star with his level are above his head, at home and in the raid. In Army > My army his card says "Ready" first, and counts down about 5 minutes afterwards. Tap the card then: "Ready now" ends the rest for Gems.
+- [ ] **4.5 Hero.** With a level 2 Nexus, upgrade the Hero Camp to level 2, and use the Knight in a raid. → His name and a star with his level are above his head, at home and in the raid. In Army > My army his card says "Ready" first, and counts down about 3 minutes afterwards. Tap the card then: "Ready now" ends the rest for Gems.
 - [ ] **4.6 Saved armies.** Train 5 Goblins, open Army > Saved and press "Save my army" next to Army 1. Use some Goblins in a raid, then press "Train army". → Only the missing Goblins are trained, and the price on the button is for those. "Save my army" asks before it replaces an army.
 - [ ] **4.7 Take back.** Tap the red "–" on a card with troops that are still being trained. → One less, and you get its price back. Hold it. → They all go, but the finished ones stay: those need a tap each, and give nothing back.
 - [ ] **4.8 Signs on the buildings.** Build a Summon Altar. → A small bow is above it as long as your army has room. Tap it. → The Train page opens. Train 3 Goblins and close the window. → The sign shows a Goblin, "x3" and the time left. It is gone when the army is full. The Spell Forge has the same sign for spells.
@@ -119,6 +119,9 @@ Alone you can do this too: you then raid bases made by the computer, which have 
 - [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
 - [x] **5.13 Red ground.** Destroy a few buildings while you still have troops left. → The red area stays the same, and you can't drop troops where a building stood. Your troops can walk there.
 - [ ] **5.14 Behind the computer's walls.** Raid a base made by the computer and look at the red ground. → Everything inside the walls is red, also next to the gap. Tap there. → No troop is used.
+
+- [ ] **5.15 A fair fight.** With a level 3 Nexus or higher, raid the computer a few times with a full army. → You don't get 3 stars every time. Heroes, spells and a good place to start make the difference. If every raid is won, or every raid is lost, write down your Nexus level and your army.
+- [ ] **5.16 Dear troops.** Raid the same kind of base with Barbarians and Archers, then with Ogres and Wizards. → The second army destroys more, and costs more.
 
 #### 6. Being raided (2 players)
 
@@ -235,7 +238,7 @@ lune run tests/Home.test.luau       # one file
 | 1 Starting | `Home`, `Tutorial`, `Saves` |
 | 2, 3 Building, resources | `Home`, `BuildingService` |
 | 4 Army | `Army`, `TroopService` |
-| 5 Raiding | `Raids`, `BattleService`, `Simulation`, `ComputerBase` |
+| 5 Raiding | `Raids`, `BattleService`, `Simulation`, `ComputerBase`, `Balance` |
 | 6 Being raided | `Defence` |
 | 7, 8 Clans and wars | `Clans`, `Wars` |
 | 9 Gems | `GemShop` |

@@ -42,7 +42,7 @@ local Skills: { [string]: Skill } = {
 		Description = "Calls Barbarians to fight at his side.",
 		Summon = "Barbarian",
 		Radius = 0,
-		[1] = { UpgradeCost = COST, Duration = 1, Count = 4 },
+		[1] = { UpgradeCost = COST, Duration = 1, Count = 6 },
 	},
 	CrystalShield = {
 		Hero = "CrystalWarden",
@@ -59,7 +59,7 @@ local Skills: { [string]: Skill } = {
 		Description = "Lightning hits every building around you.",
 		Look = "Lightning",
 		Radius = 3,
-		[1] = { UpgradeCost = COST, Duration = 1, Damage = 200 },
+		[1] = { UpgradeCost = COST, Duration = 1, Damage = 250 },
 	},
 	FirstAid = {
 		Rarity = "Common",
@@ -109,7 +109,7 @@ local Skills: { [string]: Skill } = {
 		Description = "A burning rock falls on everything around you.",
 		Look = "Meteor",
 		Radius = 5,
-		[1] = { UpgradeCost = COST, Duration = 1, Damage = 500 },
+		[1] = { UpgradeCost = COST, Duration = 1, Damage = 650 },
 	},
 	DragonCall = {
 		Rarity = "Legendary",

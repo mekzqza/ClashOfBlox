@@ -187,7 +187,7 @@ export type Mine = {
 	Stored: number, -- รวมเศษที่ยังไม่ครบหนึ่ง
 	Amount: number, -- ที่เก็บได้ตอนนี้
 	Capacity: number,
-	ProductionRate: number,
+	PerSecond: number,
 }
 function BaseStats.Mine(record: Record, now: number): Mine?
 	local collectorType = BuildingConfig:GetCollectorType(GameEnum:GetBuildingTypeById(record[ENUM]))
@@ -196,14 +196,15 @@ function BaseStats.Mine(record: Record, now: number): Mine?
 		return nil
 	end
 	local capacity = data.Capacity or 0
-	local stored = math.clamp((now - record[LAST_COLLECTED]) * data.ProductionRate, 0, capacity)
+	local perSecond = data.ProductionRate / 3600
+	local stored = math.clamp((now - record[LAST_COLLECTED]) * perSecond, 0, capacity)
 	return {
 		CollectorType = collectorType,
 		Resource = BaseStats.RESOURCE_OF[collectorType],
 		Stored = stored,
 		Amount = stored // 1,
 		Capacity = capacity,
-		ProductionRate = data.ProductionRate,
+		PerSecond = perSecond,
 	}
 end
 

@@ -79,11 +79,9 @@ test("offline: pays once, when they come back, also after another visit", functi
 	local bob = world:server():join({ UserId = 8, Name = "Bob" })
 	world:step(20)
 	checkRobbed(world, bob, storage, mine, aethers)
-	eq(
-		bob:data().PlayerBuildings.n2[6],
-		bob:data().RaidLog[1].Time - 50,
-		"half of the 100 crystals is still in the mine"
-	)
+	local BaseStats = bob.side.h:require("ReplicatedStorage.Shared.BaseStats")
+	local left = BaseStats.Mine(bob:data().PlayerBuildings.n2, bob:data().RaidLog[1].Time)
+	eq(left.Amount, left.Capacity / 2, "half of it is still in the mine")
 
 	local crystals = bob:data().Crystals
 	bob.server:leave(bob)

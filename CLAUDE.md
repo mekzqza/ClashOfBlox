@@ -37,6 +37,8 @@ lune run scripts/analyze  # type-check ทั้งโปรเจ็ค (regene
   บรรทัดรายงานซ้ำ `[game/...]`) — exit code = 1 เมื่อพบ TypeError
 - รันไฟล์เทสเดี่ยว: `lune run tests/<ชื่อ>.test.luau`
 - หลังแก้เรื่องใหญ่ ให้ผู้เล่นสุ่มช่วยหาบั๊ก: `lune run tests/Monkey.test.luau 100 119` (เลขเดิม = เกมเดิมเสมอ)
+- ก่อนและหลังแก้ตัวเลขของทหารหรือตึก ให้ทำตารางนี้แล้วเทียบกัน: `lune run tests/Balance.test.luau 20` (เฉพาะ Nexus 3: `20 3`)
+  มันบอกดาว ของที่ได้ และราคาของเก้ากองทัพ
 - `sourcemap.json` และ `globalTypes.d.luau` ถูก gitignore (สร้าง/ดาวน์โหลดใหม่ได้เสมอ)
 
 ## Architecture
@@ -179,6 +181,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - `BuildingController:Apply(id, record)` is the only way a building appears, moves, changes or disappears on screen. It runs when the save changes, so a refused move snaps back by itself.
 - Building dimensions and stats live in `ReplicatedStorage/Shared/BuildingConfig.luau`. Building type IDs are in `GameEnum.luau`.
 - Write only level 1 of a building or a troop: `LevelGrowth.luau` computes levels 2 to 5 from the level before (`GROWTH` in `BuildingConfig` and `UnitConfig`). To set a value yourself, add `[3] = { UpgradeCost = 4000 }`.
+- `ProductionRate` is per hour. `Capacity / ProductionRate` is how many hours a mine keeps working while its owner is away.
 - Timers are saved as the time they end, never counted down. `Army.LevelOf` and `Army.CountReady` compare that time with now, so things also finish while the owner is offline.
 - `TownHallConfig.luau` says how many of each building, and up to which level, every Nexus level allows. A building that is not listed cannot be built.
 - A new building needs three things: a number in `GameEnum`, an entry in `BuildingConfig` and a line in `TownHallConfig`. The shop, the panel and the computer's bases then have it by themselves.
@@ -195,8 +198,9 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 ### Battle Rules
 
 - `ReplicatedStorage/Shared/Simulation.luau` holds every battle rule. The client draws it live, the server plays the same fight again to decide the result, and replays play it a third time. All three must agree, so nothing in it may use `math.random`, a clock, or the order of `pairs`.
-- When you change a rule or a number of a troop or building, add one to `Simulation.VERSION` and copy the new value into `GOLDEN` in `tests/Simulation.test.luau`. Old replays then switch off instead of showing a wrong fight. For a new kind of building or troop only `GOLDEN` changes: old fights don't have it.
+- When you change a rule or a number of a troop or building, add one to `Simulation.VERSION` and copy the new value into `GOLDEN` in `tests/Simulation.test.luau`. Old replays then switch off instead of showing a wrong fight. For a new kind of building or troop only `GOLDEN` changes: old fights don't have it. Tests read all other numbers from the config (`World.UnitConfig`, `World.BuildingConfig`, `World.ROOM`), so never write a price or HP into a test.
 - A saved army (`Armies` in the save) is only names and counts. `Army.Missing` says who has to be trained to complete it: the screen shows the price of that list, and `TroopService:Train` takes it.
+- Never round a bonus in % on a small number: `CooldownLeft` counts in hundredths of a tick, so +6% attack speed is 6% for every troop. Rounded to whole ticks, +12% was really +25%.
 - What a troop likes to attack, its splash damage and its army space are fields in `UnitConfig.luau`.
 - `Summons` in `UnitConfig` makes a troop call others as long as it lives (the Witch and her Skeletons). `Max` counts only its own helpers that are alive. A troop that is only ever called has `UnlockLevel = math.huge`: it is not in `UnitConfig.ALL`, so no screen shows it and nobody can train it or give it an item. Many weak helpers win raids quickly, so measure before you raise a number.
 - A spell is an entry in `UnitConfig` with a `Spell` field: trained, stored and deployed like a troop, but it can land anywhere and leaves no unit behind.
@@ -204,7 +208,7 @@ The tutorial is the list `STEPS` in `TutorialVisualize.luau`. A step is done whe
 - `HeatUp` makes a tower stronger with every shot at the same target (`Simulation.MAX_HEAT` is the limit). `Push` throws a troop back, and is only for towers with `Targets = "Air"`: a troop on the ground could land inside a wall.
 - Everything that stands in the way costs 12 extra steps. A troop walks around it, or breaks it when the way around is longer. Walls, traps and obstacles give no stars.
 - Troops cannot be dropped right next to a building or wall (`DEPLOY_MARGIN` is 1 cell), so an empty spot of 3 x 3 inside a base is enough to drop in. This area (`State.NoDrop`, the red ground) is made once, when the raid starts, and stays the same when buildings fall. In a computer's base everything inside its walls is red as well (`Simulation.CloseInside`, called by the server and the screen), because nobody lives there to close the empty spots.
-- A hero (`UnitConfig.IsHero`) is not trained and takes no army space. The star with its level is part of its model (`addNameplate` in `UnitController`). After a raid it rests for `RecoverTime` seconds (`HeroReadyAt` in the save). At home it guards the base, with its items but without skills.
+- A hero (`UnitConfig.IsHero`) is not trained and takes no army space. The star with its level is part of its model (`addNameplate` in `UnitController`). After a raid it rests for `RecoverTime` seconds, the same at every level (`HeroReadyAt` in the save). At home it guards the base, with its items but without skills.
 - When there is nobody to raid, `ComputerBase.luau` makes a base as strong as the raider's Nexus allows (`Target.UserId` is `RaidConfig.COMPUTER`). It gives loot but no trophies, and the raider keeps their shield. The buildings come from `TownHallConfig`, so a new kind of building shows up in it by itself.
 - A beginner (`RaidConfig.IsBeginner`: fewer than `BEGINNER_RAIDS` finished raids) only meets the computer, and nobody finds them. Clan wars ignore this. It counts raids and not hours, because raiding a player ends a shield.
 - `RaidService` ignores raid requests until the player's screen answers `C2S_RAID_TARGET_ARRIVED`. Otherwise a second request on a slow connection could replace a fight that has already started.

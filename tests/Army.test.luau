@@ -6,6 +6,15 @@ local testkit = require("./testkit")
 local World = require("./world")
 local test, eq, ok = testkit.test, testkit.eq, testkit.ok
 
+local ROOM = World.ROOM
+local function space(building: string, level: number): number
+	return World.BuildingConfig:GetBuildingData(building, level).ArmySpace
+end
+local function price(unit: string): number
+	return World.UnitConfig:GetUnitLevelData(unit, 1).TrainCost
+end
+local GOBLIN_PRICE, BARBARIAN_PRICE = price("Goblin"), price("Barbarian")
+
 local MINES = { a = { 10, 20, 10, 1, 0, 0 }, b = { 20, 20, 10, 1, 0, 0 } }
 
 -- SummonAltar level 1
@@ -61,7 +70,7 @@ test("no troops: the raid button opens training instead", function()
 	world:step(4)
 	ok(me:search().Target)
 	eq(me:sees("Army space"), nil, "training is hidden during a raid")
-	eq(me:sees("Army 1/35"), nil, "and so is the menu")
+	eq(me:sees(`Army 1/{ROOM}`), nil, "and so is the menu")
 	inSync(me)
 end)
 
@@ -71,9 +80,9 @@ test("train with the buttons, wait, raid, and the used troops are gone", functio
 	me:press("Army", "Menu")
 	train(me, "Goblin", 3)
 	train(me, "Barbarian")
-	eq(me:data().Aethers, money - 25)
+	eq(me:data().Aethers, money - 3 * GOBLIN_PRICE - BARBARIAN_PRICE)
 	ok(me:sees("Goblin", "+3   "))
-	ok(me:sees("Army space: 4/35"))
+	ok(me:sees(`Army space: 4/{ROOM}`))
 	world:step(20)
 	ok(me:sees("x3 Level 1 Goblin"))
 	ok(me:sees("x1 Level 1 Barbarian"))
@@ -84,20 +93,20 @@ test("train with the buttons, wait, raid, and the used troops are gone", functio
 	eq(#me:data().Troops, 3)
 	me:giveUp()
 	world:step(3)
-	ok(me:sees("Army 3/35"))
+	ok(me:sees(`Army 3/{ROOM}`))
 	inSync(me)
 end)
 
 test("a full army, no money and unknown units cost nothing", function()
-	local me, world = player({ Troops = World.army(33) })
+	local me, world = player({ Aethers = 500, Troops = World.army(ROOM - 2) })
 	for _ = 1, 10 do
 		me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Train" })
 	end
-	eq(#me:data().Troops, 35)
-	eq(me:data().Aethers, 490)
+	eq(#me:data().Troops, ROOM)
+	eq(me:data().Aethers, 500 - 2 * GOBLIN_PRICE)
 	inSync(me)
 
-	me, world = player({ Aethers = 12 })
+	me, world = player({ Aethers = GOBLIN_PRICE })
 	for unitEnum = 0, 255 do
 		for _, action in { "Train", "Upgrade", "FinishNow" } do
 			me.zap.C2S_TROOP_ACTION.Fire({ UnitEnum = unitEnum, Action = action })
@@ -108,22 +117,36 @@ test("a full army, no money and unknown units cost nothing", function()
 	inSync(me)
 end)
 
+test("an old save with more troops than there is room for keeps them all, and can raid", function()
+	local many = ROOM + 15
+	local me, world = player({ Aethers = 500, Troops = World.army(many) })
+	ok(me:sees(`Army {many}/{ROOM}`))
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Train" })
+	world:step(0.5)
+	eq(#me:data().Troops, many, "no new ones until there is room again")
+	eq(me:data().Aethers, 500)
+	inSync(me)
+	me:search()
+	ok(me:sees("Goblin", `x{many}`), table.concat(me:texts(), " | "))
+	world:check()
+end)
+
 test("a Bomber takes two places in the army", function()
 	local me, world =
-		player({ Troops = World.army(34), Aethers = 500, PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } } })
+		player({ Troops = World.army(ROOM - 1), Aethers = 500, PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } } })
 	me:press("Army", "Menu")
 	me:press("Train", "Your Army")
 	ok(me:sees("Bomber", "2 Space"))
 	me:press("Bomber")
 	world:step(0.5)
-	eq(#me:data().Troops, 34)
+	eq(#me:data().Troops, ROOM - 1)
 	me:forge("C2S_TROOP_ACTION", { UnitEnum = 4, Action = "Train" })
 	world:step(0.5)
-	eq(#me:data().Troops, 34)
+	eq(#me:data().Troops, ROOM - 1)
 	ok(me:sees("Your army is full"))
 	train(me, "Goblin")
-	eq(#me:data().Troops, 35)
-	ok(me:sees("Army space: 35/35"))
+	eq(#me:data().Troops, ROOM)
+	ok(me:sees(`Army space: {ROOM}/{ROOM}`))
 	inSync(me)
 end)
 
@@ -142,7 +165,7 @@ test("spells are trained, stored and upgraded like troops", function()
 	ok(me:sees("Lightning", "5 Spells"))
 	train(me, "Lightning")
 	train(me, "Healing")
-	ok(me:sees("Army space: 0/35"))
+	ok(me:sees(`Army space: 0/{ROOM}`))
 	ok(me:sees("Spells 10/10"))
 	me:press("Rage")
 	world:step(61)
@@ -182,7 +205,7 @@ test("hero: joins a raid without being trained, rests, and is back; gems shorten
 	raid()
 	eq(#me:data().Troops, 7, "the knight is not a troop that is used up")
 	me:press("Army", "Menu")
-	ok(me:sees("Knight", "4m", "Time"), table.concat(me:texts(), " | "))
+	ok(me:sees("Knight", "2m", "Time"), table.concat(me:texts(), " | "))
 	me:press("Close", "Your Army")
 	eq(cards(), 1, "resting")
 	me:forge("C2S_DEPLOY_TROOP", { UnitEnum = 11, Gridx = 2, Gridz = 2, Tick = 0 })
@@ -192,7 +215,8 @@ test("hero: joins a raid without being trained, rests, and is back; gems shorten
 
 	me:press("Army", "Menu")
 	me:press("Big Knight")
-	ok(me:sees("Rests after the raid", "4m"))
+	ok(me:sees("Rests 3 min"), table.concat(me:texts(), " | "))
+	ok(me:sees("Rests after the raid", "2m"))
 	me:press("Ready now")
 	world:step(1)
 	ok(me:sees("Ready for your next raid"))
@@ -257,7 +281,7 @@ test("two heroes: the second one needs a higher camp, both go on the same raid a
 	me:giveUp()
 	world:step(3)
 	me:press("Army", "Menu")
-	ok(me:sees("Crystal Warden", "6m", "Time"), table.concat(me:texts(), " | "))
+	ok(me:sees("Crystal Warden", "3m", "Time"), table.concat(me:texts(), " | "))
 	ok(me:sees("Knight", "Ready"), "did not fight")
 	world:check()
 end)
@@ -273,7 +297,7 @@ test("the page before a raid: what is ready and what still has room, then attack
 	me:press("RaidButton")
 	eq(me:controller("BattleController"):IsAway(), false, "the raid button only opens the page")
 	ok(me:sees("Heroes 1/3 Heroes NotFull"), table.concat(me:texts(), " | "))
-	ok(me:sees("Troops 5/77 Space NotFull"))
+	ok(me:sees(`Troops 5/{ROOM + space("HeroCamp", 2)} Space NotFull`))
 	ok(me:sees("Spells 5/5 Spells"))
 	eq(me:sees("Spells 5/5 Spells NotFull"), nil, "the forge is full")
 	ok(me:sees("Clan 1/10 Clan NotFull"))
@@ -300,13 +324,12 @@ test("the buttons on the Hero Camp and the Summon Altar open the army window", f
 	me:press("Big Commander")
 	ok(me:sees("Not here yet Hero Camp level 3"), "a locked hero opens where that is explained")
 	ok(me:sees("1 > 2 skills in a raid"), table.concat(me:texts(), " | "))
-	ok(me:sees("10m 20s > 13m 30s of rest"), table.concat(me:texts(), " | "))
 	me:press("Close", "Your Army")
 
 	me:clickBuilding("altar")
 	me:press("Train", "BuildingPanel")
 	eq(me:window().Name, "Your Army")
-	ok(me:sees("Army space: 5/77"))
+	ok(me:sees(`Army space: 5/{ROOM + space("HeroCamp", 2)}`))
 	world:check()
 end)
 
@@ -358,7 +381,7 @@ test(
 		eq(sees("SummonAltarSign"), "Train", "the Altar does not brew")
 		world:step(120)
 		eq(sign("SpellForgeSign"), nil, "full")
-		me:give("Troops", World.army(35))
+		me:give("Troops", World.army(ROOM))
 		eq(sign("SummonAltarSign"), nil, "full")
 
 		me:give("Troops", World.army(3))
@@ -447,7 +470,7 @@ end)
 test("spells live in the Spell Forge and never take space from the troops", function()
 	local me, world = player({
 		Aethers = 2000,
-		Troops = World.army(35),
+		Troops = World.army(ROOM),
 		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } },
 	})
 	local function ask(...)
@@ -456,44 +479,45 @@ test("spells live in the Spell Forge and never take space from the troops", func
 	end
 	me:press("Army", "Menu")
 	me:press("Train", "Your Army")
-	ok(me:sees("Army space: 35/35"))
+	ok(me:sees(`Army space: {ROOM}/{ROOM}`))
 	me:press("Lightning")
 	ok(me:sees("Build a Spell Forge first"))
 	ask(8)
-	eq(#me:data().Troops, 35, "no forge, no spells")
+	eq(#me:data().Troops, ROOM, "no forge, no spells")
 
 	me:give("PlayerBuildings.forge", { 8, 2, 42, 1, 0, 1 })
 	world:step(0.5)
 	train(me, "Lightning")
-	ok(me:sees("Army space: 35/35"))
+	ok(me:sees(`Army space: {ROOM}/{ROOM}`))
 	ok(me:sees("Spells 5/5"))
-	eq(#me:data().Troops, 36, "a full camp does not matter")
+	eq(#me:data().Troops, ROOM + 1, "a full camp does not matter")
 	me:press("Lightning")
 	ok(me:sees("Your Spell Forge is full"))
 
-	me:give("Troops", World.army(34, 0, 0, 0, 0, 0, 0, 3)) -- an old save: spells that used to live in the camp
+	me:give("Troops", World.army(ROOM - 1, 0, 0, 0, 0, 0, 0, 3)) -- an old save: spells that used to live in the camp
 	ask(8, 1)
-	eq(#me:data().Troops, 38, "the spell has no room, the Goblin does")
+	eq(#me:data().Troops, ROOM + 3, "the spell has no room, the Goblin does")
 	ok(me:sees("Your Spell Forge is full"))
 	ask(1)
 	ok(me:sees("Your army is full"))
 	world:step(80)
-	ok(me:sees("Army 35/35"), "menu button")
+	ok(me:sees(`Army {ROOM}/{ROOM}`), "menu button")
 	inSync(me)
 end)
 
 test("an Army Camp: room for more troops from the moment it is built, and more with every level", function()
-	local me, world = player({ Aethers = 6000, Crystals = 6000, Troops = World.army(35) })
+	local me, world = player({ Aethers = 6000, Crystals = 6000, Troops = World.army(ROOM) })
+	local more = ROOM + space("ArmyCamp", 1)
 	me:press("Army", "Menu")
 	me:press("Train", "Your Army")
-	ok(me:sees("Army space: 35/35"))
+	ok(me:sees(`Army space: {ROOM}/{ROOM}`))
 	me:press("Close", "Your Army")
 
 	me:place("ArmyCamp", 40, 40)
 	world:step(1)
-	ok(me:sees("Army 35/35"), "not while it is still being built")
+	ok(me:sees(`Army {ROOM}/{ROOM}`), "not while it is still being built")
 	world:step(20)
-	ok(me:sees("Army 35/40"))
+	ok(me:sees(`Army {ROOM}/{more}`))
 	local id
 	for buildingId, record in me:data().PlayerBuildings do
 		if record[3] == 46 then
@@ -504,16 +528,16 @@ test("an Army Camp: room for more troops from the moment it is built, and more w
 	ok(me:sees("Army Camp"))
 	me:press("Troops")
 	eq(me:window().Name, "Your Army")
-	ok(me:sees("Troops 35/40 Space NotFull"), table.concat(me:texts(), " | "))
-	train(me, "Goblin", 6)
-	eq(#me:data().Troops, 40, "the sixth one has no room")
+	ok(me:sees(`Troops {ROOM}/{more} Space NotFull`), table.concat(me:texts(), " | "))
+	train(me, "Goblin", more - ROOM + 1)
+	eq(#me:data().Troops, more, "the last one has no room")
 	ok(me:sees("Your army is full"))
 
 	me:place("ArmyCamp", 2, 40)
 	world:step(20)
-	ok(me:sees("Army 40/40"), "a second camp needs a higher Nexus")
+	ok(me:sees(`Army {more}/{more}`), "a second camp needs a higher Nexus")
 	me:give(`PlayerBuildings.{id}`, { 40, 40, 46, 3, 0, 1 })
-	ok(me:sees("Army 40/42"))
+	ok(me:sees(`Army {more}/{ROOM + space("ArmyCamp", 3)}`))
 	inSync(me)
 end)
 
@@ -606,7 +630,8 @@ test("the cards in Train: hold to train more, the minus takes back, and who is b
 	me:holdButton(card("Barbarian"), 0.85) -- at 0.4, 0.5, 0.6, 0.7 and 0.8
 	world:step(0.3)
 	eq(#me:data().Troops, 6, "five times, and letting go is not one more")
-	eq(me:data().Aethers, 450)
+	local money = 500 - 5 * BARBARIAN_PRICE
+	eq(me:data().Aethers, money)
 	local shown = me:read(card("Barbarian"))
 	ok(shown:find("+5   3s", 1, true) or shown:find("+5   4s", 1, true), shown)
 	me:press("Goblin", "Your Army")
@@ -617,17 +642,17 @@ test("the cards in Train: hold to train more, the minus takes back, and who is b
 	me:holdButton(minus("Barbarian"), 2)
 	world:step(0.3)
 	eq(#me:data().Troops, 3, "the finished Barbarian needs a tap of its own")
-	eq(me:data().Aethers, 450 - 5 + 40)
+	eq(me:data().Aethers, money - GOBLIN_PRICE + 4 * BARBARIAN_PRICE)
 	me:_click(minus("Barbarian"))
 	world:step(0.3)
 	eq(#me:data().Troops, 2)
 	eq(minus("Barbarian"), nil)
-	eq(me:data().Aethers, 450 - 5 + 40, "nothing back for a finished troop")
+	eq(me:data().Aethers, money - GOBLIN_PRICE + 4 * BARBARIAN_PRICE, "nothing back for a finished troop")
 
-	me:give("Aethers", 25)
+	me:give("Aethers", 3 * BARBARIAN_PRICE - 1)
 	me:holdButton(card("Barbarian"), 3)
 	world:step(0.3)
-	eq(me:data().Aethers, 5, "stops when the money is gone")
+	eq(me:data().Aethers, BARBARIAN_PRICE - 1, "stops when the money is gone")
 	world:check()
 end)
 
@@ -636,12 +661,12 @@ test("the queue: cancel gives the price back and the rest moves up; dismiss give
 	me:press("Army", "Menu")
 	train(me, "Goblin", 5) -- 2 seconds each
 	eq(#me:data().Troops, 5)
-	eq(me:data().Aethers, 475)
+	eq(me:data().Aethers, 500 - 5 * GOBLIN_PRICE)
 	train(me, "Barbarian", 2) -- 4 seconds each, after the goblins
-	eq(me:data().Aethers, 455)
+	eq(me:data().Aethers, 500 - 5 * GOBLIN_PRICE - 2 * BARBARIAN_PRICE)
 	world:step(2)
 	me:press("My army", "Your Army")
-	ok(me:sees("Troops", "7/35 Space"), table.concat(me:texts(), " | "))
+	ok(me:sees("Troops", `7/{ROOM} Space`), table.concat(me:texts(), " | "))
 	ok(me:sees("x1 Level 1 +4"), "one Goblin is ready, four are not")
 
 	local last = me:data().Troops[7].DoneAt
@@ -653,11 +678,12 @@ test("the queue: cancel gives the price back and the rest moves up; dismiss give
 	me:press("My Barbarian")
 	me:press("Cancel 1")
 	world:step(0.5)
-	eq(me:data().Aethers, 475)
+	local money = 500 - 3 * GOBLIN_PRICE - BARBARIAN_PRICE
+	eq(me:data().Aethers, money)
 	eq(#me:data().Troops, 4)
 	eq(me:data().Troops[4].DoneAt, last - 2 * 2 - 4)
 	me:press("Back")
-	ok(me:sees("Troops", "4/35 Space"))
+	ok(me:sees("Troops", `4/{ROOM} Space`))
 	world:step(20)
 	me:press("My Barbarian")
 	ok(me:sees("In your army 1 ready"))
@@ -669,7 +695,7 @@ test("the queue: cancel gives the price back and the rest moves up; dismiss give
 	me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Cancel" })
 	me:press("Dismiss 1")
 	world:step(0.5)
-	eq(me:data().Aethers, 475)
+	eq(me:data().Aethers, money)
 	ok(me:sees("In your army 2 ready"))
 	for _ = 1, 5 do
 		me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Dismiss" })
@@ -691,7 +717,7 @@ test("a troop's page: its numbers as they are in battle, and its upgrade", funct
 		},
 	})
 	me:press("Army", "Menu")
-	ok(me:sees("Troops 3/35"))
+	ok(me:sees(`Troops 3/{ROOM}`))
 	ok(me:sees("Spells 5/5"))
 	me:press("My Goblin")
 	ok(me:sees("HP 100"))
@@ -765,13 +791,13 @@ test("saved armies: train what is missing with one tap, as far as money and spac
 	me:give("Troops", troops)
 	me:pressRow("Army 1", "Train army")
 	world:step(0.5)
-	eq(me:data().Aethers, 500 - 6 * 5 - 2 * 10)
+	eq(me:data().Aethers, 500 - 6 * GOBLIN_PRICE - 2 * BARBARIAN_PRICE)
 	eq(#me:data().Troops, 13)
 	near(me:data().Troops[13].DoneAt, world:time() + 6 * 2 + 2 * 4)
 
 	-- too little money: as many as it pays for
 	me:give("Troops", { gift })
-	me:give("Aethers", 23)
+	me:give("Aethers", 4 * GOBLIN_PRICE + 3)
 	me:pressRow("Army 1", "Train army")
 	world:step(0.5)
 	eq(me:data().Aethers, 3)
@@ -779,12 +805,12 @@ test("saved armies: train what is missing with one tap, as far as money and spac
 	ok(me:sees("Not enough Aethers"))
 
 	-- too little space
-	me:give("Troops", World.army(0, 33))
+	me:give("Troops", World.army(0, ROOM - 2))
 	me:give("Aethers", 500)
 	me:pressRow("Army 1", "Train army")
 	world:step(0.5)
-	eq(me:data().Aethers, 490)
-	eq(#me:data().Troops, 35)
+	eq(me:data().Aethers, 500 - 2 * GOBLIN_PRICE)
+	eq(#me:data().Troops, ROOM)
 	ok(me:sees("Your army is full"))
 
 	-- replacing asks first, and only the three places exist
@@ -795,7 +821,7 @@ test("saved armies: train what is missing with one tap, as far as money and spac
 	me:pressRow("Army 1", "Save my army")
 	world:step(0.5)
 	eq(me:data().Armies.a1.Goblin, 2)
-	eq(me:data().Armies.a1.Barbarian, 33)
+	eq(me:data().Armies.a1.Barbarian, ROOM - 2)
 	for _, slot in { 0, 4, 255 } do
 		me:forge("C2S_ARMY_ACTION", { Slot = slot, Action = "Save" })
 	end

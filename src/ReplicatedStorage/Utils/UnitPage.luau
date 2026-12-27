@@ -192,7 +192,8 @@ local function statRows(save: any, unitEnum: number, trial: any): { Ui.Row }
 		local function numbersWith(kitSave: any): { number }
 			local bonus = Kit.Of(kitSave, GameEnum:GetUnitTypeById(unitEnum)).Bonus
 			local unit: any = Simulation.RegisterUnit("", unitEnum, level, { GridX = 1, GridZ = 1 }, bonus)
-			return { unit.MaxHp, unit.Damage, 10 / unit.AttackCooldown, Simulation.Pace(unit) / 100 }
+			local hits = (100 + unit.HasteBonus) / unit.AttackCooldown / 10
+			return { unit.MaxHp, unit.Damage, hits, Simulation.Pace(unit) / 100 }
 		end
 		local now, plain, after = numbersWith(save), numbersWith({}), numbersWith(trial or save)
 		add("HP", "HP", now[1], nil, plain[1], after[1])
@@ -205,7 +206,9 @@ local function statRows(save: any, unitEnum: number, trial: any): { Ui.Row }
 		end
 		add("Reach", "Raid", (data :: any).Range, if (data :: any).Range == 1 then " cell" else " cells")
 	end
-	if not UnitConfig.IsHero(unitEnum) then
+	if UnitConfig.IsHero(unitEnum) then
+		add("Rests", "Time", (data :: any).RecoverTime / 60, " min")
+	else
 		add("Space", "Space", UnitConfig.SpaceOf(unitEnum))
 	end
 	return rows

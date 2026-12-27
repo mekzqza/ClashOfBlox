@@ -227,7 +227,7 @@ test("spells land on buildings, and a trap stays hidden until it goes off", func
 	me:deploy(8, 11, 21)
 	eq(me:sees("further away"), nil)
 	world:step(0.3)
-	eq(battle._buildings.a.Hp, 250)
+	eq(battle._buildings.a.Hp, battle._buildings.a.MaxHp - World.UnitConfig:GetUnitLevelData("Lightning", 1).Damage)
 	me:deploy(10, 6, 21)
 	me:deploy(9, 6, 21)
 	deployAll(me, 1, 10, 5, 20)

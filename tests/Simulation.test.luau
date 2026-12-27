@@ -28,6 +28,11 @@ local function building(id: string, enum: number, x: number, z: number): any
 	return b
 end
 
+-- เลขของ level 1 จาก config: ปรับสมดุลเกมแล้วเทสไม่พัง
+local function damageOf(unitEnum: number): number
+	return UnitConfig:GetUnitLevelDataByEnum(unitEnum, 1).Damage
+end
+
 local function goblin(id: string, x: number, z: number): any
 	local u = Simulation.RegisterUnit(id, GOBLIN, 1, { GridX = x, GridZ = z })
 	assert(u, "ไม่มี config ของ Goblin")
@@ -61,8 +66,9 @@ testkit.test(
 	"ป้อมยิงถึงขอบระยะพอดี แต่ไม่เกิน",
 	function()
 		local inside, outside = goblin("in", 17, 11), goblin("out", 18, 11)
-		run(newState({ building("t", TURRET, 10, 10) }, { outside, inside }), 1)
-		testkit.eq(inside.Hp, 50)
+		local turret = building("t", TURRET, 10, 10)
+		run(newState({ turret }, { outside, inside }), 1)
+		testkit.eq(inside.Hp, 100 - turret.Damage)
 		testkit.eq(outside.Hp, 100)
 	end
 )
@@ -70,9 +76,10 @@ testkit.test(
 testkit.test("ป้อมยิงตาม cooldown ไม่ใช่ทุก tick", function()
 	local unit = goblin("u", 17, 11)
 	unit.Hp = 1000
-	local counts = run(newState({ building("t", TURRET, 10, 10) }, { unit }), 30)
+	local turret = building("t", TURRET, 10, 10)
+	local counts = run(newState({ turret }, { unit }), 30)
 	testkit.eq(counts[EVENT.Building_Attack], 3)
-	testkit.eq(unit.Hp, 850)
+	testkit.eq(unit.Hp, 1000 - 3 * turret.Damage)
 end)
 
 testkit.test(
@@ -91,12 +98,13 @@ testkit.test(
 	function()
 		local first, closer = goblin("first", 17, 11), goblin("closer", 14, 11)
 		first.Hp, closer.Hp = 1000, 1000
-		local state = newState({ building("t", TURRET, 10, 10) }, { first })
+		local turret = building("t", TURRET, 10, 10)
+		local state = newState({ turret }, { first })
 		run(state, 1)
 		table.insert(state.Units, closer)
 		run(state, 20)
 		testkit.eq(closer.Hp, 1000)
-		testkit.eq(first.Hp, 850)
+		testkit.eq(first.Hp, 1000 - 3 * turret.Damage)
 	end
 )
 
@@ -116,6 +124,7 @@ testkit.test(
 
 testkit.test("ตึกพังหมด = จบ แม้ทหารยังเหลือ", function()
 	local mine = building("m", MINE, 10, 10)
+	mine.Hp = 400
 	local state = newState({ mine }, { goblin("u", 13, 10) }, 5)
 	testkit.isNil(Simulation.GetEndReason(state))
 	run(state, 190)
@@ -235,7 +244,7 @@ local function sameFight(state: any, expected: any)
 		testkit.eq(unit.Position.GridZ, other.Position.GridZ, unit.UnitId)
 	end
 	testkit.eq(state.Guards[1].Hp, expected.Guards[1].Hp)
-	testkit.ok(state.Guards[1].Hp < 800, "ฮีโร่ได้สู้ด้วย")
+	testkit.ok(state.Guards[1].Hp < state.Guards[1].MaxHp, "ฮีโร่ได้สู้ด้วย")
 	for i, b in state.Buildings do
 		testkit.eq(b.Hp, expected.Buildings[i].Hp, b.BuildingId)
 	end
@@ -381,7 +390,7 @@ testkit.test("กำแพงสั้น: เดินอ้อม ไม่เ
 	Simulation.DeployUnit(state, BARBARIAN, 1, { GridX = 10, GridZ = 11 })
 	run(state, 200)
 	testkit.eq(standingWalls(state), 5)
-	testkit.ok(state.Buildings[1].Hp < 400, "ถึงเหมืองแล้ว")
+	testkit.ok(state.Buildings[1].Hp < state.Buildings[1].MaxHp, "ถึงเหมืองแล้ว")
 end)
 
 testkit.test(
@@ -470,7 +479,7 @@ testkit.test("Archer ยิงข้ามกำแพงจากข้าง�
 	run(state, 100)
 	testkit.eq(unit.Position.GridX, 18)
 	testkit.eq(standingWalls(state), 24)
-	testkit.ok(state.Buildings[1].Hp < 400)
+	testkit.ok(state.Buildings[1].Hp < state.Buildings[1].MaxHp)
 end)
 
 testkit.test(
@@ -480,9 +489,9 @@ testkit.test(
 		local state = newState({ near, beside, far }, {})
 		Simulation.DeployUnit(state, WIZARD, 1, { GridX = 17, GridZ = 12 })
 		run(state, 1)
-		testkit.eq(near.Hp, 365)
-		testkit.eq(beside.Hp, 365)
-		testkit.eq(far.Hp, 400)
+		testkit.eq(near.Hp, near.MaxHp - damageOf(WIZARD))
+		testkit.eq(beside.Hp, beside.MaxHp - damageOf(WIZARD))
+		testkit.eq(far.Hp, far.MaxHp)
 	end
 )
 
@@ -492,13 +501,14 @@ testkit.test(
 		local close, first, second = goblin("close", 14, 11), goblin("first", 18, 11), goblin("second", 19, 12)
 		local above = Simulation.RegisterUnit("above", GARGOYLE, 1, { GridX = 18, GridZ = 12 })
 		above.WalkSpeed = 0
-		local state = newState({ building("t", MORTAR, 10, 10) }, { close, first, second, above })
+		local mortar = building("t", MORTAR, 10, 10)
+		local state = newState({ mortar }, { close, first, second, above })
 		local events = run(state, 40)
 		testkit.eq(events[EVENT.Building_Attack], 1)
-		testkit.eq(first.Hp, 70)
-		testkit.eq(second.Hp, 70)
+		testkit.eq(first.Hp, 100 - mortar.Damage)
+		testkit.eq(second.Hp, 100 - mortar.Damage)
 		testkit.eq(close.Hp, 100)
-		testkit.eq(above.Hp, 150)
+		testkit.eq(above.Hp, above.MaxHp)
 	end
 )
 
@@ -513,14 +523,17 @@ testkit.test(
 		unit.TargetId = "m"
 		run(state, 60)
 		testkit.eq(standingWalls(state), 24)
-		testkit.ok(state.Buildings[1].Hp < 400, "ถึงเหมืองข้างในแล้ว")
-		testkit.eq(unit.Hp, 150)
+		testkit.ok(
+			state.Buildings[1].Hp < state.Buildings[1].MaxHp,
+			"ถึงเหมืองข้างในแล้ว"
+		)
+		testkit.eq(unit.Hp, unit.MaxHp)
 
 		for _, defence in { ARCHER_TOWER, SKY_BALLISTA } do
 			local flying = Simulation.RegisterUnit("u", GARGOYLE, 1, { GridX = 16, GridZ = 11 })
 			flying.WalkSpeed = 0
 			run(newState({ building("t", defence, 10, 10) }, { flying }), 1)
-			testkit.ok(flying.Hp < 150, `ป้อม {defence}`)
+			testkit.ok(flying.Hp < flying.MaxHp, `ป้อม {defence}`)
 		end
 		local walking = goblin("g", 16, 11)
 		run(newState({ building("t", SKY_BALLISTA, 10, 10) }, { walking }), 30)
@@ -540,9 +553,9 @@ testkit.test(
 		testkit.eq(Simulation.CanDeploy(state, 51, 11, LIGHTNING), false)
 		testkit.isNil(Simulation.DeployUnit(state, LIGHTNING, 1, { GridX = 12, GridZ = 11 }))
 		run(state, 20)
-		testkit.eq(mine.Hp, 250)
-		testkit.eq(wall.Hp, 150)
-		testkit.eq(far.Hp, 400)
+		testkit.eq(mine.Hp, mine.MaxHp - damageOf(LIGHTNING))
+		testkit.eq(wall.Hp, wall.MaxHp - damageOf(LIGHTNING))
+		testkit.eq(far.Hp, far.MaxHp)
 		testkit.eq(#state.Units, 0)
 		testkit.eq(Simulation.GetEndReason(state), "NoTroops")
 	end
@@ -574,15 +587,19 @@ testkit.test(
 		local state = newState({ mine }, { fighter })
 		Simulation.DeployUnit(state, RAGE, 1, { GridX = 13, GridZ = 10 })
 		run(state, 80)
-		testkit.eq(mine.Hp, 400 - 8 * 30)
+		testkit.eq(mine.Hp, mine.MaxHp - 8 * 30)
 		run(state, 10)
-		testkit.eq(mine.Hp, 400 - 8 * 30 - 20, "หมดฤทธิ์แล้ว")
+		testkit.eq(mine.Hp, mine.MaxHp - 8 * 30 - 20, "หมดฤทธิ์แล้ว")
 
 		state = newState({ building("m", MINE, 30, 10) }, {})
 		local zombie = Simulation.DeployUnit(state, ZOMBIE, 1, { GridX = 5, GridZ = 10 })
 		Simulation.DeployUnit(state, RAGE, 1, { GridX = 8, GridZ = 10 })
 		run(state, 30)
-		testkit.eq(zombie.Position.GridX, 11, "ปกติ 3 ช่องใน 3 วินาที")
+		testkit.eq(
+			zombie.Position.GridX,
+			9,
+			"ปกติ 3 ช่องใน 3 วินาที เร็วขึ้นครึ่งหนึ่ง = 4 ช่องกว่า"
+		)
 	end
 )
 
@@ -626,7 +643,8 @@ testkit.test(
 		Simulation.DeployUnit(state, LIGHTNING, 1, { GridX = 10, GridZ = 10 })
 		Simulation.DeployUnit(state, WIZARD, 1, { GridX = 11, GridZ = 7 })
 		run(state, 1)
-		testkit.eq(state.Buildings[1].Hp, 400 - 150 - 35)
+		local mine = state.Buildings[1]
+		testkit.eq(mine.Hp, mine.MaxHp - damageOf(LIGHTNING) - damageOf(WIZARD))
 		testkit.eq(trap.Hp, trap.MaxHp)
 	end
 )
@@ -692,11 +710,11 @@ testkit.test(
 		local ready = Simulation.RegisterBuilding("a", 0, 0, TURRET, 2, 0, 0)
 		local upgrading = Simulation.RegisterBuilding("b", 0, 0, TURRET, 2, 2e9, 0)
 		local new = Simulation.RegisterBuilding("c", 0, 0, TURRET, 0, 2e9, 0)
-		testkit.eq(ready.Damage, 60)
+		testkit.eq(ready.Damage, BuildingConfig:GetBuildingData("ArcaneTurret", 2).Damage)
 		testkit.eq(upgrading.Damage, 0)
 		testkit.eq(upgrading.Hp, ready.Hp)
 		testkit.eq(new.Damage, 0)
-		testkit.eq(new.Hp, 400)
+		testkit.eq(new.Hp, building("d", TURRET, 0, 0).MaxHp)
 	end
 )
 
@@ -794,8 +812,11 @@ testkit.test(
 		local goblin = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 14, GridZ = 19 })
 		run(state, 60)
 		testkit.eq(goblin.Hp, 0)
-		testkit.eq(guard.Hp, 800)
-		testkit.ok(state.Buildings[2].Hp < 400, "ตีเหมืองไปเรื่อยๆ จนตาย")
+		testkit.eq(guard.Hp, guard.MaxHp)
+		testkit.ok(
+			state.Buildings[2].Hp < state.Buildings[2].MaxHp,
+			"ตีเหมืองไปเรื่อยๆ จนตาย"
+		)
 	end
 )
 
@@ -902,11 +923,12 @@ testkit.test(
 		local close, far, beside = goblin("close", 18, 11), goblin("far", 49, 49), goblin("beside", 48, 48)
 		local above = Simulation.RegisterUnit("above", GARGOYLE, 1, { GridX = 49, GridZ = 48 })
 		above.WalkSpeed = 0
-		run(newState({ building("e", EAGLE, 10, 10) }, { close, far, beside, above }), 1)
+		local eagle = building("e", EAGLE, 10, 10)
+		run(newState({ eagle }, { close, far, beside, above }), 1)
 		testkit.eq(close.Hp, 100)
-		testkit.eq(far.Hp, 40)
-		testkit.eq(beside.Hp, 40)
-		testkit.eq(above.Hp, 90)
+		testkit.eq(far.Hp, 100 - eagle.Damage)
+		testkit.eq(beside.Hp, 100 - eagle.Damage)
+		testkit.eq(above.Hp, above.MaxHp - eagle.Damage)
 	end
 )
 
@@ -920,15 +942,16 @@ testkit.test(
 			walkers[index] = Simulation.RegisterUnit(`w{index}`, OGRE, 1, { GridX = 10, GridZ = 10 })
 			flyers[index] = Simulation.RegisterUnit(`f{index}`, GARGOYLE, 1, { GridX = 10, GridZ = 10 })
 			walkers[index].WalkSpeed, flyers[index].WalkSpeed = 0, 0
+			walkers[index].Hp, flyers[index].Hp = 5000, 5000
 			table.insert(units, walkers[index])
 			table.insert(units, flyers[index])
 		end
 		local events = run(newState({ spring, mine, building("m", MINE, 40, 40) }, units), 30)
 		testkit.eq(events[EVENT.Building_Attack], 2)
-		testkit.eq(walkers[1].Hp, 1500 - 500)
-		testkit.eq(walkers[2].Hp, 1500)
-		testkit.eq(flyers[1].Hp, 50)
-		testkit.eq(flyers[2].Hp, 50)
+		testkit.eq(walkers[1].Hp, 5000 - spring.Damage)
+		testkit.eq(walkers[2].Hp, 5000)
+		testkit.eq(flyers[1].Hp, 5000 - mine.Damage)
+		testkit.eq(flyers[2].Hp, 5000 - mine.Damage)
 	end
 )
 
@@ -951,12 +974,16 @@ testkit.test(
 			return damages
 		end
 		local damages = hits(first, 60)
-		testkit.eq(damages[1], 6)
-		testkit.eq(damages[26], 12, "สองเท่าหลังยิงไป 25 นัด")
-		testkit.eq(damages[60], 18, "ไม่เกินสามเท่า")
+		testkit.eq(damages[1], spire.Damage)
+		testkit.eq(
+			damages[11],
+			spire.Damage * (100 + 10 * spire.HeatUp) // 100,
+			"หลังยิงไป 10 นัด"
+		)
+		testkit.eq(damages[60], spire.Damage * 3, "ไม่เกินสามเท่า")
 		testkit.eq(second.Hp, 1e6, "ทีละตัว")
 		first.Hp = 0
-		testkit.eq(hits(second, 1)[1], 6, "เป้าใหม่เริ่มเย็น")
+		testkit.eq(hits(second, 1)[1], spire.Damage, "เป้าใหม่เริ่มเย็น")
 	end
 )
 
@@ -984,7 +1011,7 @@ testkit.test(
 			units[name] = unit
 		end
 		state.Units = { units.target, units.beside, units.alone, units.walker }
-		testkit.eq(run(state, 49)[EVENT.Building_Attack], 1)
+		testkit.eq(run(state, horn.AttackCooldown - 1)[EVENT.Building_Attack], 1)
 		testkit.eq(at(units.target), "17,10")
 		testkit.eq(at(units.beside), "18,11")
 		testkit.eq(at(units.alone), "14,17", "ไกลจากเป้าเกินไป")
@@ -1053,7 +1080,7 @@ end)
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 -- แค่เพิ่มตึกหรือทหารชนิดใหม่ (การรบเก่าไม่มีมัน): แก้ GOLDEN อย่างเดียว ถ้าเอาชนิดใหม่ออกจากลูปแล้วได้ค่าเดิม
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v13: tick 359, AllDestroyed, 100%, 131376"
+	local GOLDEN = "v14: tick 383, AllDestroyed, 100%, 936016"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด พร้อมทุกสกิลและโบนัสทุกอย่างจากไอเทม
 	local buildings, deployments = {}, {}

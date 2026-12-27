@@ -44,7 +44,7 @@ test(
 		eq(pointed(me), "n4")
 		me:clickBuilding("n4")
 		world:step(0.5)
-		eq(me:data().Crystals, 600, "the first mine is full")
+		eq(me:data().Crystals, 800, "the first mine is full")
 
 		-- 2: ตึกจากร้าน
 		ok(me:sees("Getting started 2/10"))

@@ -375,7 +375,9 @@ test(
 		local unit = me.battle._state.Units[1]
 		local where = beams[1][2]
 		eq(where(), me.battle._unitModels.Unit_1:GetPivot().Position + Vector3.new(0, 3, 0))
-		near(beams[1][3].heatTime, 10, "as red as it is strong")
+		local spire = World.BuildingConfig:GetBuildingData("EmberSpire", 1)
+		local shots = me.side.h:require("ReplicatedStorage.Shared.Simulation").MAX_HEAT / spire.HeatUp
+		near(beams[1][3].heatTime, shots * spire.AttackCooldown / 10, "as red as it is strong")
 		world:step(1)
 		eq(#beams, 1)
 		ok(unit.Hp < unit.MaxHp - 20, "it did shoot many times")
