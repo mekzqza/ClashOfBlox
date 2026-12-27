@@ -695,8 +695,8 @@ test(
 			near(border, borderOf(cells), "the line goes all the way around")
 			return count
 		end
-		eq(check(), 7 * 7 + 5 * 5 + 5 * 5)
-		local kept = folder:FindFirstChild("28,28,5,1")
+		eq(check(), 5 * 5 + 3 * 3 + 4 * 4)
+		local kept = folder:FindFirstChild("29,29,3,1")
 		ok(kept, "the first strip around the wall")
 
 		me:deploy(BARBARIAN, 20, 20)
@@ -706,7 +706,7 @@ test(
 		waitUntil(world, function()
 			return not me.battle._buildingModels.mine
 		end)
-		eq(check(), 7 * 7 + 5 * 5 + 5 * 5, "the same after a building falls")
+		eq(check(), 5 * 5 + 3 * 3 + 4 * 4, "the same after a building falls")
 		eq(kept.Parent, folder, "and not drawn again")
 		for z = 20, 23 do
 			me:deploy(BARBARIAN, 10, z)
@@ -1020,8 +1020,8 @@ test(
 				local category = config:GetCategoryByEnum(record[3])
 				local size = config:GetBuildingDimensionByEnum(record[3]).Length
 				if category ~= "Obstacle" and category ~= "Trap" then
-					for x = math.max(record[1] - 2, 0), math.min(record[1] + size + 1, 50) do
-						for z = math.max(record[2] - 2, 0), math.min(record[2] + size + 1, 50) do
+					for x = math.max(record[1] - 1, 0), math.min(record[1] + size, 50) do
+						for z = math.max(record[2] - 1, 0), math.min(record[2] + size, 50) do
 							cells[x * 100 + z] = true
 						end
 					end

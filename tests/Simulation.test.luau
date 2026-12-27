@@ -307,10 +307,10 @@ testkit.test(
 		mine.Hp = 10
 		local state = newState({ mine, building("n", NEXUS, 20, 10) }, {})
 		testkit.eq(Simulation.CanDeploy(state, 11, 11), false)
-		testkit.eq(Simulation.CanDeploy(state, 8, 11), false, "ชิดตึกเกินไป")
-		testkit.eq(Simulation.CanDeploy(state, 7, 11), true)
-		testkit.eq(Simulation.CanDeploy(state, 14, 14), false, "มุมก็นับ")
-		testkit.eq(Simulation.CanDeploy(state, 15, 14), true)
+		testkit.eq(Simulation.CanDeploy(state, 9, 11), false, "ชิดตึกเกินไป")
+		testkit.eq(Simulation.CanDeploy(state, 8, 11), true)
+		testkit.eq(Simulation.CanDeploy(state, 13, 13), false, "มุมก็นับ")
+		testkit.eq(Simulation.CanDeploy(state, 14, 13), true)
 		testkit.eq(Simulation.CanDeploy(state, 51, 0), false)
 		testkit.eq(Simulation.CanDeploy(state, 0, -1), false)
 
@@ -318,7 +318,7 @@ testkit.test(
 		run(state, 1)
 		testkit.eq(mine.Hp, 0)
 		testkit.eq(Simulation.CanDeploy(state, 11, 11), false)
-		testkit.eq(Simulation.CanDeploy(state, 8, 11), false)
+		testkit.eq(Simulation.CanDeploy(state, 9, 11), false)
 		run(state, 4) -- WalkSpeed 5 = ก้าวทุก 2 tick
 		testkit.eq(unit.Position.GridX, 11, "เดินตัดผ่านซากตึก")
 		testkit.eq(unit.Position.GridZ, 11)
@@ -1053,7 +1053,7 @@ end)
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 -- แค่เพิ่มตึกหรือทหารชนิดใหม่ (การรบเก่าไม่มีมัน): แก้ GOLDEN อย่างเดียว ถ้าเอาชนิดใหม่ออกจากลูปแล้วได้ค่าเดิม
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v12: tick 359, AllDestroyed, 100%, 131376"
+	local GOLDEN = "v13: tick 359, AllDestroyed, 100%, 131376"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด พร้อมทุกสกิลและโบนัสทุกอย่างจากไอเทม
 	local buildings, deployments = {}, {}
