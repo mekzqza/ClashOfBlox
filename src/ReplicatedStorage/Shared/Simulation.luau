@@ -73,6 +73,9 @@ export type UnitState = {
 	IsShielded: boolean, -- ยืนอยู่ในวงของสกิลที่กันดาเมจ
 	Position: GridPosition,
 	Post: GridPosition?, -- ฮีโร่ที่เฝ้าฐาน: จุดที่ยืนรอ; nil = คนบุก
+	Summons: UnitConfig.Summons?,
+	SummonLeft: number, -- กี่ tick ถึงเรียกครั้งถัดไป
+	SummonedBy: string?, -- UnitId ของคนเรียก; nil = ผู้เล่นวางเอง
 
 	-- สะสมกำลังในการเดิน tick ละ Simulation.Pace ครบ Simulation.STEP ให้เดิน 1 ช่อง → deterministic
 	MoveProgress: number,
@@ -111,7 +114,7 @@ export type State = {
 	-- แผนที่ คิดใหม่ทุกครั้งที่มีอะไรพัง
 	Occupied: { [number]: BuildingState }, -- ช่องที่ของยังไม่พังยืนอยู่
 	Solid: { [number]: BuildingState }, -- เหมือนกันแต่ไม่นับกำแพง: ฮีโร่ที่เฝ้าฐานกระโดดข้ามกำแพงตัวเองได้
-	NoDrop: { [number]: boolean }, -- ช่องที่วางทหารไม่ได้
+	NoDrop: { [number]: boolean }, -- ช่องที่วางทหารไม่ได้ เท่าเดิมทั้งการรบแม้ตึกพังแล้ว
 	FlowFields: { [string]: Pathfinding.FlowField }, -- cache ต่อ BuildingId
 }
 
@@ -162,7 +165,7 @@ Simulation.EVENT = {
 
 -- บวกหนึ่งทุกครั้งที่กติกาหรือตัวเลขของทหารและตึกเปลี่ยน: การรบเก่าเล่นซ้ำแล้วจะไม่เหมือนเดิม
 -- (ลืมบวก = tests/Simulation.test.luau ฟ้อง)
-Simulation.VERSION = 11
+Simulation.VERSION = 12
 
 Simulation.TICKS_PER_SECOND = 10
 Simulation.MATCH_TICKS = 1200 -- 2 นาที
@@ -274,6 +277,8 @@ function Simulation.RegisterUnit(
 		IsFlying = traits.IsFlying == true,
 		Boost = 0,
 		IsShielded = false,
+		Summons = traits.Summons,
+		SummonLeft = 0, -- ลงสนามแล้วเรียกเลย
 	}
 end
 
@@ -293,9 +298,9 @@ local function footprint(building: BuildingState, margin: number): { GridPositio
 	return cells
 end
 
--- กับดักไม่อยู่ในแผนที่: เดินทับได้ และพื้นที่วางทหารไม่บอกใบ้ว่าอยู่ตรงไหน
+-- กับดักไม่อยู่ในแผนที่: เดินทับได้
 local function updateMap(state: State)
-	state.Occupied, state.Solid, state.NoDrop, state.FlowFields = {}, {}, {}, {}
+	state.Occupied, state.Solid, state.FlowFields = {}, {}, {}
 	for _, building in state.Buildings do
 		if building.Hp > 0 and building.Category ~= "Trap" then
 			-- ไม่ใช้ footprint: คิดใหม่ทั้งฐานทุกครั้งที่มีอะไรพัง table ต่อช่องจึงแพงเกินไป
@@ -308,12 +313,6 @@ local function updateMap(state: State)
 					if building.Category ~= "Wall" then
 						state.Solid[key] = building
 					end
-				end
-			end
-			local margin = if building.Category == "Obstacle" then 0 else DEPLOY_MARGIN
-			for cellX = x - margin, lastX + margin do
-				for cellZ = z - margin, lastZ + margin do
-					state.NoDrop[Pathfinding.key(cellX, cellZ)] = true
 				end
 			end
 		end
@@ -359,6 +358,13 @@ function Simulation.NewState(buildings: { BuildingState }, guards: { Guard }?, k
 		FlowFields = {},
 	}
 	updateMap(state)
+	for _, building in buildings do
+		if building.Hp > 0 and building.Category ~= "Trap" then -- กับดัก: พื้นแดงต้องไม่บอกใบ้ว่าอยู่ตรงไหน
+			for _, cell in footprint(building, if building.Category == "Obstacle" then 0 else DEPLOY_MARGIN) do
+				state.NoDrop[Pathfinding.key(cell.GridX, cell.GridZ)] = true
+			end
+		end
+	end
 	for index, guard in guards or {} :: { Guard } do
 		local post = postOf(state, index)
 		local unit = if post
@@ -462,7 +468,31 @@ local function summon(state: State, caster: UnitState, unitType: string, unitLev
 	end
 	for index = 1, count do
 		local cell = free[(index - 1) % math.max(#free, 1) + 1] or caster.Position
-		Simulation.DeployUnit(state, GameEnum:GetUnitTypeIdByName(unitType), unitLevel, cell)
+		local unit = Simulation.DeployUnit(state, GameEnum:GetUnitTypeIdByName(unitType), unitLevel, cell)
+		if unit then
+			unit.SummonedBy = caster.UnitId
+		end
+	end
+end
+
+-- เรียกพวกมาเรื่อยๆ ตราบที่ยังยืนอยู่ ไม่ว่ากำลังเดินหรือตี
+local function stepSummoners(state: State)
+	for index = 1, #state.Units do -- ตัวที่ถูกเรียกมาต่อท้ายรายการระหว่างวน จึงวนเท่าที่มีตอนเริ่ม
+		local unit = state.Units[index]
+		local summons = unit.Summons
+		if not summons or unit.Hp <= 0 then
+			continue
+		end
+		unit.SummonLeft -= 1
+		if unit.SummonLeft > 0 then
+			continue
+		end
+		unit.SummonLeft = summons.Every
+		local alive = 0
+		for _, other in state.Units do
+			alive += if other.SummonedBy == unit.UnitId and other.Hp > 0 then 1 else 0
+		end
+		summon(state, unit, summons.Unit, unit.UnitLevel, math.min(summons.Count, summons.Max - alive))
 	end
 end
 
@@ -865,6 +895,7 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 	state.Tick += 1
 	local stateEvents: { SimEvent } = {}
 	stepSpells(state, stateEvents)
+	stepSummoners(state)
 
 	for _, unit in state.Units do
 		if isDead(unit, stateEvents) then

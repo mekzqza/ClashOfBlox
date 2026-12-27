@@ -28,6 +28,7 @@ local SOUNDS: { [string]: SoundData } = {
 
 	-- การรบ
 	Deploy = { Id = "rbxasset://sounds/unsheath.mp3" },
+	Summon = { Id = "rbxasset://sounds/electronicpingshort.mp3", Volume = 0.25, Speed = 0.4 },
 	Spell = { Id = "rbxasset://sounds/electronicpingshort.mp3", Speed = 0.5 },
 	Hit = { Id = "rbxasset://sounds/swordslash.mp3", Volume = 0.2 },
 	Shot = { Id = "rbxasset://sounds/Rubber band sling shot.mp3", Volume = 0.2 },

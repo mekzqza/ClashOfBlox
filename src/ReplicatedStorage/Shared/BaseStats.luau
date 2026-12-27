@@ -38,9 +38,9 @@ BaseStats.RESOURCE_OF = {
 
 -- ── ตึกชนิดหนึ่งในฐาน ────────────────────────────────────────────
 function BaseStats.Count(buildings: Buildings, buildingType: string): number
-	local count = 0
+	local count, buildingEnum = 0, GameEnum:GetBuildingTypeIdByName(buildingType)
 	for _, record in buildings do
-		if GameEnum:GetBuildingTypeById(record[ENUM]) == buildingType then
+		if record[ENUM] == buildingEnum then
 			count += 1
 		end
 	end
@@ -49,9 +49,9 @@ end
 
 -- level สูงสุดของตึกชนิดนี้; 0 = ยังไม่มีหลังที่สร้างเสร็จ
 function BaseStats.LevelOf(buildings: Buildings, buildingType: string): number
-	local level = 0
+	local level, buildingEnum = 0, GameEnum:GetBuildingTypeIdByName(buildingType)
 	for _, record in buildings do
-		if GameEnum:GetBuildingTypeById(record[ENUM]) == buildingType then
+		if record[ENUM] == buildingEnum then
 			level = math.max(level, record[LEVEL])
 		end
 	end
@@ -60,11 +60,11 @@ end
 
 -- ผลรวมของค่าหนึ่งใน BuildingConfig จากตึกชนิดนี้ทุกหลังที่สร้างเสร็จแล้ว
 function BaseStats.Sum(buildings: Buildings, buildingType: string, key: string): number
-	local total = 0
+	local total, buildingEnum = 0, GameEnum:GetBuildingTypeIdByName(buildingType)
 	for _, record in buildings do
-		local data = BuildingConfig:GetBuildingDataByEnum(record[ENUM], record[LEVEL])
-		if data and GameEnum:GetBuildingTypeById(record[ENUM]) == buildingType then
-			total += data[key] or 0
+		if record[ENUM] == buildingEnum then -- เช็คชนิดก่อน: หน้าจอถามบ่อย และฐานหนึ่งมีเกือบ 200 หลัง
+			local data = BuildingConfig:GetBuildingDataByEnum(buildingEnum, record[LEVEL])
+			total += data and data[key] or 0
 		end
 	end
 	return total

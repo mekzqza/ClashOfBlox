@@ -706,8 +706,8 @@ test(
 		waitUntil(world, function()
 			return not me.battle._buildingModels.mine
 		end)
-		eq(check(), 5 * 5 + 5 * 5, "smaller at once when a building falls")
-		eq(kept.Parent, folder, "what did not change was not drawn again")
+		eq(check(), 7 * 7 + 5 * 5 + 5 * 5, "the same after a building falls")
+		eq(kept.Parent, folder, "and not drawn again")
 		for z = 20, 23 do
 			me:deploy(BARBARIAN, 10, z)
 		end

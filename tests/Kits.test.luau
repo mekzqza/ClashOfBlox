@@ -891,4 +891,46 @@ test("cheating: skills that were not brought, too early, or twice", function()
 	world:check()
 end)
 
+test("a raid with a Witch: the screen and the server count the same Skeletons, and nobody can own one", function()
+	local WITCH, SKELETON = 18, 19
+	local me, world = player(3, {
+		Troops = { { UnitEnum = WITCH, DoneAt = 0 }, { UnitEnum = WITCH, DoneAt = 0 } },
+		Items = { IronSword = { Level = 1 } },
+	})
+	me:forge("C2S_WEAR_ITEM", { Item = "IronSword", UnitEnum = SKELETON })
+	eq(me:data().Items.IronSword.On, nil)
+	for _, action in { "Train", "Upgrade", "FinishNow", "Dismiss" } do
+		me:forge("C2S_TROOP_ACTION", { UnitEnum = SKELETON, Action = action })
+	end
+	eq(#me:data().Troops, 2)
+	eq(me:data().TroopLevels.Skeleton, nil)
+	me:press("Army", "Menu")
+	me:press("Train", "Your Army")
+	ok(me:sees("Witch"))
+	eq(me:sees("Skeleton"), nil, "not in the list")
+	me:press("Close", "Your Army")
+
+	me:search()
+	me:deploy(WITCH, 16, 20)
+	world:step(1)
+	me:forge("C2S_DEPLOY_TROOP", { UnitEnum = SKELETON, Gridx = 1, Gridz = 1, Tick = 5 })
+	eq(#me:match().Deployments, 1)
+	local bones = 0
+	for _, unit in me:controller("BattleController")._state.Units do
+		if unit.UnitEnum == SKELETON then
+			bones += 1
+			ok(me:controller("BattleController")._unitModels[unit.UnitId], "every Skeleton can be seen")
+		end
+	end
+	eq(bones, 2)
+	me:deploy(WITCH, 16, 22)
+	local shown = waitForEnd(me)
+	local result = me:match().Result
+	eq(
+		`{result.Stars} {result.DestroyedPercent} {result.Reason}`,
+		`{shown.Stars} {shown.DestroyedPercent} {shown.Reason}`
+	)
+	world:check()
+end)
+
 process.exit(testkit.run())

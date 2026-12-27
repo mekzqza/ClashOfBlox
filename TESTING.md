@@ -116,6 +116,7 @@ Alone you can do this too: you then raid bases made by the computer, which have 
 - [x] **5.10 Nobody to raid.** Raid when you're the only player. → A base like "Bandit Camp", with "Level 1, made by the computer" below it. You can steal from it, but your trophies stay the same.
 - [x] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
 - [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
+- [ ] **5.13 Red ground.** Destroy a few buildings while you still have troops left. → The red area stays the same, and you can't drop troops where a building stood. Your troops can walk there.
 
 #### 6. Being raided (2 players)
 
@@ -182,6 +183,7 @@ First get money (table above) and upgrade the Nexus to level 5. The computer's b
 - [ ] **12.8 Alliance Hall.** 💾 Start a clan. Open Clan before and after you build one. → Your clan can give you 13 spaces of troops, not 10.
 - [ ] **12.9 Reward Chest.** Click it when an icon is above it. → You get the Gems, and green gems fly out.
 - [ ] **12.10 Phone.** Drop a full army with a few spells. → The game doesn't stutter.
+- [ ] **12.11 Witch.** Train a Witch (Summon Altar level 5) and drop her behind an Ogre. → Two Skeletons rise next to her at once, and two more every 7 seconds, up to 6. They run ahead and fight with swords. When she falls, the last ones keep fighting and no new ones come.
 
 #### 13. The screens (1 player, then the same on a phone)
 

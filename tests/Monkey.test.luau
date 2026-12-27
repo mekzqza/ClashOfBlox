@@ -61,7 +61,7 @@ local function forgery(int, one, items, skills): (string, any)
 			CollectorType = one({ "CrystalCollector", "AetherCollector", "GemCollector", "Nothing" }),
 		},
 		C2S_TROOP_ACTION = {
-			UnitEnum = int(0, 18),
+			UnitEnum = int(0, 20),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
 		},
 		C2S_ARMY_ACTION = { Slot = int(0, 4), Action = one({ "Save", "Train" }) },
@@ -70,7 +70,7 @@ local function forgery(int, one, items, skills): (string, any)
 		C2S_REQUEST_FINDING_RAID = {},
 		C2S_RAID_TARGET_ARRIVED = {},
 		C2S_DEPLOY_TROOP = {
-			UnitEnum = int(0, 18),
+			UnitEnum = int(0, 20),
 			Gridx = spot.Gridx,
 			Gridz = spot.Gridz,
 			Tick = int(0, 1300),
@@ -78,7 +78,7 @@ local function forgery(int, one, items, skills): (string, any)
 		C2S_RAID_ENDED = { Tick = int(0, 1300) },
 		C2S_USE_SKILL = { Skill = one(skills), Tick = int(0, 1300) },
 		C2S_SKILL_ACTION = { Skill = one(skills), Action = one({ "Roll", "Upgrade", "Carry" }) },
-		C2S_WEAR_ITEM = { Item = one(items), UnitEnum = int(0, 18) },
+		C2S_WEAR_ITEM = { Item = one(items), UnitEnum = int(0, 20) },
 		C2S_REQUEST_TOP_CLANS = {},
 		C2S_CLAN_ACTION = {
 			Action = one({
@@ -155,6 +155,8 @@ local function play(seed: number)
 				skills[name] = { Level = int(1, SkillConfig.MAX_LEVEL) }
 			end
 		end
+		local troops = World.army(5, 2, 1)
+		table.insert(troops, { UnitEnum = 18, DoneAt = 0 }) -- Witch: เรียกพวกมาเพิ่มระหว่างรบ
 		return {
 			PlayerBuildings = {
 				n1 = { 18, 24, 7, nexus, 0, 0 },
@@ -171,7 +173,7 @@ local function play(seed: number)
 			Raids = int(0, 9), -- ต่ำกว่า 3 = มือใหม่
 			ShieldUntil = if seed % 3 == 0 then 2e9 else 0, -- หนึ่งในสามเกม ทุกคนมีโล่: มีแต่ฐานของคอมพิวเตอร์ให้ตี
 			ObstacleAt = 0,
-			Troops = World.army(8, 2, 2),
+			Troops = troops,
 			Items = items,
 			Skills = skills,
 			Moonstones = int(0, 9),

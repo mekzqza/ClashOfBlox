@@ -208,7 +208,7 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 		-- เลือกเป้าด้วย logic เดียวกับ stepTick เพื่อให้หันถูกตัวตั้งแต่เฟรมแรก ไม่ต้องรอ tick
 		local firstTargetId = Simulation.NearestBuilding(unit, self._state.Buildings)
 		self._unitFacing[unitId] = if firstTargetId then self:_buildingCenterWorld(firstTargetId) else nil
-		Sounds.play("Deploy")
+		Sounds.play(if unit.SummonedBy then "Summon" else "Deploy")
 	end
 	unitModel:PivotTo(lookAtFlat(worldPos, self._unitFacing[unitId]) or CFrame.new(worldPos))
 	if not unit.Post then
@@ -278,10 +278,9 @@ function BattleController:_drawHealth(id: string, model: Model?, hp: number, max
 	Effects.setHealth(shown, hp / maxHp)
 end
 
--- พื้นแดงตรงที่วางทหารไม่ได้ เล็กลงเมื่อตึกพัง และหายไปเมื่อวางทหารหมดแล้ว
+-- พื้นแดงตรงที่วางทหารไม่ได้ เท่าเดิมแม้ตึกพัง และหายไปเมื่อวางทหารหมดแล้ว
 function BattleController:_drawNoDrop()
 	local cells = if self._state.TroopsLeft == 0 then {} else self._state.NoDrop
-	-- sim สร้างตารางใหม่ทุกครั้งที่เขตเปลี่ยน ตารางเดิม = เขตเดิม
 	if self._noDropFolder and cells ~= self._noDropShown then
 		self._noDropShown = cells
 		Zones.draw(self._noDropFolder, self, cells, CONFIG.NO_DROP)
