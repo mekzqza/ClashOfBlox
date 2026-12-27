@@ -391,6 +391,24 @@ function Simulation.Load(buildings: { [string]: { number } }, guards: { Guard }?
 	return Simulation.NewState(states, guards, kits)
 end
 
+-- ฐานของคอมพิวเตอร์: วางทหารข้างในแนวกำแพงไม่ได้เลย (ไม่มีเจ้าของมาอุดที่ว่างเองเหมือนฐานผู้เล่น)
+-- server กับจอต้องเรียกเหมือนกัน
+function Simulation.CloseInside(state: State)
+	local minX, minZ, maxX, maxZ = math.huge, math.huge, -math.huge, -math.huge
+	for _, building in state.Buildings do
+		if building.Category == "Wall" then
+			local cell = building.Position
+			minX, minZ = math.min(minX, cell.GridX), math.min(minZ, cell.GridZ)
+			maxX, maxZ = math.max(maxX, cell.GridX), math.max(maxZ, cell.GridZ)
+		end
+	end
+	for gridX = minX, maxX do
+		for gridZ = minZ, maxZ do
+			state.NoDrop[Pathfinding.key(gridX, gridZ)] = true
+		end
+	end
+end
+
 -- เวทมนตร์วางตรงไหนก็ได้ในสนาม
 function Simulation.CanDeploy(state: State, gridX: number, gridZ: number, unitEnum: number?): boolean
 	return gridX >= BOUNDS.MinX

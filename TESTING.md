@@ -117,6 +117,7 @@ Alone you can do this too: you then raid bases made by the computer, which have 
 - [x] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
 - [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
 - [x] **5.13 Red ground.** Destroy a few buildings while you still have troops left. → The red area stays the same, and you can't drop troops where a building stood. Your troops can walk there.
+- [ ] **5.14 Behind the computer's walls.** Raid a base made by the computer and look at the red ground. → Everything inside the walls is red, also next to the gap. Tap there. → No troop is used.
 
 #### 6. Being raided (2 players)
 

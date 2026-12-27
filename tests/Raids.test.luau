@@ -551,6 +551,20 @@ test("nobody to fight: a base made by the computer, with loot but no trophies", 
 	eq(me:search().Target.UserId, COMPUTER)
 	ok(me:sees("Bandit Camp Level 1, made by the computer. To steal:"))
 	eq(me:sees(" or -"), nil, "no trophies to win or lose")
+	local red, server = me:controller("BattleController")._state.NoDrop, me:match().State.NoDrop
+	local extra = 0
+	for x = 0, 50 do
+		for z = 0, 50 do
+			local key = x * 100 + z + 1
+			eq(red[key], server[key], `the screen and the server agree about {x},{z}`)
+			extra += if red[key] then 1 else 0
+		end
+	end
+	local plain = me.side.h:require("ReplicatedStorage.Shared.Simulation").Load(me:match().Buildings).NoDrop
+	for _ in plain do
+		extra -= 1
+	end
+	ok(extra > 0, "the ground behind the walls is red too")
 	for unitEnum, total in { 10, 5, 20 } do
 		deployAll(me, unitEnum, total, 1, 24)
 	end

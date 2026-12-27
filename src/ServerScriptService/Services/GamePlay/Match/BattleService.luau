@@ -96,6 +96,9 @@ function BattleService:RegisterMatch(
 )
 	self:_abandon(player)
 	local state = Simulation.Load(buildings, guards, kits)
+	if target.UserId == RaidConfig.COMPUTER then
+		Simulation.CloseInside(state)
+	end
 	local troopsByEnum: { [number]: TroopEntry } = {}
 	local total = 0
 	for _, troop in troops do
