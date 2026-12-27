@@ -76,8 +76,8 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		Text = "Time to raid! Pick a troop card, then tap the ground outside the enemy base to drop troops there.",
-		Targets = { "RaidButton", "Troopcard" },
+		Text = "Time to raid! Press Attack!, pick a troop card, then tap the ground outside the enemy base to drop troops there.",
+		Targets = { "RaidButton", "My army", "Attack!", "Troopcard" },
 		IsDone = function(save)
 			return save.Raids > 0
 		end,
@@ -110,17 +110,27 @@ local STEPS: { Step } = {
 		Building = whenAffordable("HeroCamp", 2),
 		IsDone = hasLevel("HeroCamp", 2),
 	},
+	-- สองขั้นนี้มาเมื่อเป็นแม่ทัพแล้ว และมี Moonstones พอแล้วเท่านั้น ก่อนหน้านั้นถือว่าผ่าน
 	{
-		-- มาเมื่อแม่ทัพมาแล้วและมี Orbs พอเท่านั้น ก่อนหน้านั้นถือว่าผ่าน
-		Text = `You fight in raids yourself now, as the Commander! Roll a skill: it costs {SkillConfig.ROLL_PRICE} Orbs.`,
-		Targets = { "Army", "My army", "Back", "Big Commander", "Skills", "Roll" },
+		Text = "You fight in raids yourself now, as the Commander! Build a Skill Shrine to find skills.",
+		Targets = { "BuildingShop", "ArmyTab", "SkillShrine", "ConfirmBnt" },
+		IsDone = function(save)
+			return has("SkillShrine")(save) or not hasLevel("HeroCamp", 3)(save)
+		end,
+	},
+	{
+		Text = `Tap your Skill Shrine and roll a skill. It costs {SkillConfig.ROLL_PRICE} Moonstones.`,
+		Building = function()
+			return "SkillShrine"
+		end,
+		Targets = { "Skills", "Skill Shrine", "Roll" },
 		IsDone = function(save)
 			for name in save.Skills do
 				if SkillConfig.CasterOf(name) == "Commander" then
 					return true
 				end
 			end
-			return save.Orbs < SkillConfig.ROLL_PRICE or not hasLevel("HeroCamp", 3)(save)
+			return save.Moonstones < SkillConfig.ROLL_PRICE or not hasLevel("SkillShrine", 1)(save)
 		end,
 	},
 }
@@ -300,7 +310,12 @@ function TutorialVisualize:Start()
 	panel.AnchorPoint = Vector2.new(1, 0)
 	panel.Position = UDim2.new(1, -14, 0, 24)
 
-	EventBus:On(Events.LOCAL_TEST_BUILDING, Ui.refreshSoon) -- ชี้ปุ่มยืนยันทันทีที่เริ่มเลือกที่วาง
+	-- ชี้ปุ่มยืนยันทันทีที่เริ่มเลือกที่วาง และปุ่มบนแถบทันทีที่แตะตึก
+	EventBus:On(Events.LOCAL_TEST_BUILDING, Ui.refreshSoon)
+	EventBus:On(Events.LOCAL_PLAYER_CLICK_BUILDING, Ui.refreshSoon)
+	EventBus:On(Events.S2C_PLAYER_DATA_FIRST_LOAD, function()
+		self._isHidden = false -- เล่นอยู่แล้วเริ่มใหม่ตั้งแต่ต้น (คำสั่ง restart)
+	end)
 end
 
 return TutorialVisualize.new()

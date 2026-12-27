@@ -39,6 +39,7 @@ end)
 
 local World = {}
 World.__index = World
+World.VIEW = roblox.Vector2.new(1280, 720) -- ขนาดจอของทุกคน
 local Server = {}
 Server.__index = Server
 local Client = {}
@@ -914,9 +915,14 @@ function World:server(options)
 			if client then
 				local payload = plainCopy(instances, `server → {player.Name}`)
 				client._downAt = math.max(client._downAt, world.now + world.latency)
-				task.delay(client._downAt - world.now, function()
-					client._toClient:Fire(buff, payload)
-				end)
+				-- _push ไม่ใช่ task.delay: เวลาเฟรมที่สุ่มใหม่ทุกครั้งทำให้ข้อความแซงกันได้ ซึ่ง Roblox ไม่ยอมให้เกิด
+				world:_push(
+					task,
+					client._downAt,
+					coroutine.create(function()
+						client._toClient:Fire(buff, payload)
+					end)
+				)
 			end
 		end,
 	}
@@ -1063,11 +1069,15 @@ function Client:_boot(options)
 		end,
 		FireServer = function(_, buff, instances)
 			self._upAt = math.max(self._upAt, world.now + (self.lag or world.latency))
-			task.delay(self._upAt - world.now, function()
-				if server.clients[self.player.UserId] == self then
-					server._toServer:Fire(self.player, buff, instances)
-				end
-			end)
+			world:_push(
+				task,
+				self._upAt,
+				coroutine.create(function()
+					if server.clients[self.player.UserId] == self then
+						server._toServer:Fire(self.player, buff, instances)
+					end
+				end)
+			)
 		end,
 	}
 	game.ReplicatedStorage.__children.ZAP = {
@@ -1089,7 +1099,7 @@ function Client:_boot(options)
 		-- กล้องมองดิ่งลงมาตรงกลางจอ: จุดบนจอ (x, y) = จุดบนพื้น (x, z) เลื่อนตามจุดที่กล้องมอง
 		-- InputObject.Position นับจากใต้แถบบนของ Roblox (58 จุด) คู่กับ ScreenPointToRay เท่านั้น
 		CurrentCamera = {
-			ViewportSize = roblox.Vector2.new(1280, 720),
+			ViewportSize = World.VIEW,
 			ScreenPointToRay = function(_, x, y)
 				local moved = self:_cameraMoved()
 				return { Origin = Vector3.new(x + moved.X, 100, y + moved.Z), Direction = Vector3.new(0, -1, 0) }
@@ -1107,6 +1117,15 @@ function Client:_boot(options)
 	})
 	self.input = { InputBegan = newSignal(task), InputChanged = newSignal(task), InputEnded = newSignal(task) }
 	side.service("UserInputService", self.input)
+	side.service("GuiService", {
+		-- นับจากใต้แถบบนของ Roblox (58 จุด) ซึ่งมีปุ่มของมันอยู่ทางซ้าย
+		GetInsetArea = function(_, insets)
+			if insets == roblox.Enum.ScreenInsets.TopbarSafeInsets then
+				return roblox.Rect.new(164, -58, World.VIEW.X, 0)
+			end
+			return roblox.Rect.new(0, -58, World.VIEW.X, World.VIEW.Y - 58)
+		end,
+	})
 	side.service("TweenService", {
 		Create = function(_, instance, info, goals)
 			local tween = { Completed = newSignal(task) }
@@ -1381,6 +1400,23 @@ function Client:_click(button)
 	button.MouseButton1Click:Fire()
 end
 
+-- กดปุ่มค้างไว้ seconds แล้วปล่อย; isDragged = นิ้วลากรายการให้เลื่อนไปด้วย
+function Client:holdButton(button, seconds: number, isDragged: boolean?)
+	currentTask = self.side.task
+	button.AbsolutePosition = roblox.Vector2.zero
+	button.GuiState = roblox.Enum.GuiState.Press
+	signalOf(button, "changed_GuiState"):Fire()
+	if isDragged then
+		button.AbsolutePosition = roblox.Vector2.new(0, 20)
+	end
+	self.world:step(seconds)
+	button.GuiState = roblox.Enum.GuiState.Idle
+	signalOf(button, "changed_GuiState"):Fire()
+	if not isDragged then
+		self:_click(button)
+	end
+end
+
 -- กดในแถวหรือการ์ดที่มีข้อความ rowText; ไม่ใส่ button = ปุ่มแรกของแถว หรือตัวการ์ดเอง
 function Client:pressRow(rowText: string, button: string?)
 	currentTask = self.side.task
@@ -1548,13 +1584,14 @@ function Client:deploy(unitEnum: number, gridX: number, gridZ: number)
 	error(`ไม่มีการ์ดทหาร {unitEnum}`, 2)
 end
 
--- กดปุ่ม raid แล้วรอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย
+-- กดปุ่ม raid แล้วโจมตี รอจนฐานเป้าหมายขึ้นจอ; คืนข้อมูลเป้าหมาย
 function Client:search(): any
 	local found = nil
 	local connection = self.bus:On(self.events.S2C_FOUND_RAID_TARGET, function(data)
 		found = data
 	end)
 	self:press("RaidButton")
+	self:press("Attack!")
 	for _ = 1, 200 do
 		if found then
 			break

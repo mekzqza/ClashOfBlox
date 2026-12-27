@@ -78,6 +78,16 @@ event C2S_TROOP_ACTION = {
     }
 }
 
+event C2S_ARMY_ACTION = {
+    from: Client,
+    type: Reliable,
+    call: SingleAsync,
+    data: struct {
+        Slot: u8,
+        Action: enum { Save, Train },
+    }
+}
+
 event C2S_WEAR_ITEM = {
     from: Client,
     type: Reliable,

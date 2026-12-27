@@ -30,6 +30,7 @@ local names = {
 
 	-- ทหารและ raid
 	"C2S_TROOP_ACTION", -- { UnitEnum, Action = "Train" | "Cancel" | "Dismiss" | "Upgrade" | "FinishNow" | "Recover" }
+	"C2S_ARMY_ACTION", -- { Slot, Action = "Save" | "Train" } จำกองทัพตอนนี้ไว้ หรือฝึกตัวที่ขาดให้ครบ
 	"C2S_WEAR_ITEM", -- { Item, UnitEnum } ใส่ไอเทมให้ทหารชนิดนี้; 0 = ถอดเก็บ
 	"C2S_SKILL_ACTION", -- { Action = "Roll" | "Upgrade" | "Carry", Skill } (Roll ไม่อ่าน Skill)
 	"S2C_SKILL_ROLLED", -- { Skill, Level } สุ่มได้อะไร

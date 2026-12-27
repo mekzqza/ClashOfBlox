@@ -24,10 +24,10 @@ end
 testkit.test("จ่ายตามราคา และฝึกต่อคิวทีละตัว", function()
 	local service, data = setup(20)
 	local start = os.time()
-	service:Train(PLAYER, GOBLIN)
-	service:Train(PLAYER, BARBARIAN)
-	service:Train(PLAYER, BARBARIAN) -- เหลือ 5 ไม่พอ
-	service:Train(PLAYER, 99)
+	service:Train(PLAYER, { GOBLIN })
+	service:Train(PLAYER, { BARBARIAN })
+	service:Train(PLAYER, { BARBARIAN }) -- เหลือ 5 ไม่พอ
+	service:Train(PLAYER, { 99 })
 	testkit.eq(data.Aethers, 5)
 	testkit.eq(#data.Troops, 2)
 	testkit.ok(data.Troops[1].DoneAt - start <= 3)
@@ -37,7 +37,7 @@ end)
 testkit.test("กองทัพเต็มแล้วไม่โดนหักเงิน", function()
 	local service, data = setup(1000)
 	for _ = 1, 50 do
-		service:Train(PLAYER, GOBLIN)
+		service:Train(PLAYER, { GOBLIN })
 	end
 	testkit.eq(#data.Troops, 35)
 	testkit.eq(data.Aethers, 1000 - 35 * 5)
@@ -47,8 +47,8 @@ testkit.test(
 	"ใช้ได้เฉพาะตัวที่ฝึกเสร็จ ตัวละครั้ง",
 	function()
 		local service, data = setup(100)
-		service:Train(PLAYER, GOBLIN)
-		service:Train(PLAYER, GOBLIN)
+		service:Train(PLAYER, { GOBLIN })
+		service:Train(PLAYER, { GOBLIN })
 		testkit.eq(#service:GetArmy(PLAYER), 0)
 		testkit.eq(service:Use(PLAYER, GOBLIN), false)
 

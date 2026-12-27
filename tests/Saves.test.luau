@@ -57,7 +57,7 @@ test(
 	function()
 		local me, world, server = join(oldSave())
 		local save = me:data()
-		eq(save._version, 2)
+		eq(save._version, 3)
 		eq(save.BuilderHutSlot, nil)
 		eq(save.Crystals, 120)
 		eq(save.Gems, 7)
@@ -72,10 +72,20 @@ test(
 
 		server:leave(me)
 		world:step(20)
-		eq(world:saved(7)._version, 2)
+		eq(world:saved(7)._version, 3)
 		world:check()
 	end
 )
+
+test("Orbs became Moonstones: nobody loses what they saved up", function()
+	local save = oldSave()
+	save._version = 2
+	save.Orbs = 14
+	local data = join(save):data()
+	eq(data.Moonstones, 14)
+	eq(data.Orbs, nil)
+	eq(join(oldSave()):data().Moonstones, 0)
+end)
 
 test(
 	"คนที่มีถ้วยแล้วไม่ต้องเรียนวิธีตีซ้ำ แต่จำนวนที่นับไว้แล้วไม่หาย",

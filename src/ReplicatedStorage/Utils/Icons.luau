@@ -32,9 +32,10 @@ return {
 	Haste = "🌀",
 	Lock = "🔒",
 	Hand = "👇",
+	NotFull = "❗",
 
 	-- สกิล (ตัวที่เรียกทหารใช้รูปทหาร)
-	Orbs = "🔮",
+	Moonstones = "🌑", -- มีในฟอนต์ทุกรุ่น; 🪨 เป็นอีโมจิใหม่ ยังไม่รู้ว่า Roblox มี
 	Skills = "✨",
 	ThunderFist = "⚡",
 	FirstAid = "💖",
@@ -70,8 +71,11 @@ return {
 	Turn = "🔄",
 	Train = "🏹",
 	Heroes = "👑",
+	Troops = "🏹",
+	Research = "📖",
 	["Finish now"] = "⏱️",
 	Clear = "🧹",
+	Dig = "⛏️",
 	Yes = "rbxassetid://78868244188472",
 	No = "rbxassetid://135885635824815",
 } :: { [string]: string }

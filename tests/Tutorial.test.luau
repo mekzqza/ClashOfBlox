@@ -40,14 +40,14 @@ test(
 		eq(me:data().Gems, 50)
 
 		-- 1: เหมืองที่มีมาตั้งแต่แรก
-		ok(me:sees("Getting started 1/9", "Tap the Crystal Mine"))
+		ok(me:sees("Getting started 1/10", "Tap the Crystal Mine"))
 		eq(pointed(me), "n4")
 		me:clickBuilding("n4")
 		world:step(0.5)
 		eq(me:data().Crystals, 600, "the first mine is full")
 
 		-- 2: ตึกจากร้าน
-		ok(me:sees("Getting started 2/9"))
+		ok(me:sees("Getting started 2/10"))
 		eq(pointed(me), "BuildingShop")
 		me:press("BuildingShop")
 		world:step(0.1)
@@ -60,7 +60,7 @@ test(
 		world:step(0.5)
 
 		-- 3: ทหาร
-		ok(me:sees("Getting started 3/9"))
+		ok(me:sees("Getting started 3/10"))
 		eq(pointed(me), "Army")
 		me:press("Army", "Menu")
 		world:step(0.1)
@@ -71,7 +71,12 @@ test(
 		end
 
 		-- 4: raid
-		ok(me:sees("Getting started 4/9"))
+		ok(me:sees("Getting started 4/10"))
+		eq(pointed(me), "My army", "the window is still open")
+		me:press("My army", "Your Army")
+		world:step(0.1)
+		eq(pointed(me), "Attack!")
+		me:press("Close", "Your Army")
 		eq(pointed(me), "RaidButton")
 		world:step(35)
 		me:search()
@@ -80,7 +85,7 @@ test(
 		for z = 15, 29 do
 			me:deploy(GOBLIN, 12, z)
 		end
-		for _ = 1, 600 do
+		for _ = 1, 1300 do -- raid ยาวได้ถึง 120 วินาที
 			world:step(0.1)
 			if not me:controller("BattleController"):IsAway() then
 				break
@@ -91,7 +96,7 @@ test(
 		me:press("Return home")
 
 		-- 5: ไอเทมที่เพิ่งเจอ
-		ok(me:sees("Getting started 5/9"))
+		ok(me:sees("Getting started 5/10"))
 		eq(pointed(me), "Bag")
 		me:press("Bag", "Menu")
 		world:step(0.1)
@@ -101,12 +106,12 @@ test(
 		me:press("Close", "Your Bag")
 
 		-- 6: ป้อม
-		ok(me:sees("Getting started 6/9"))
+		ok(me:sees("Getting started 6/10"))
 		me:place("ArcaneTurret", 30, 30)
 		world:step(0.5)
 
 		-- 7: Nexus ชี้เมื่อเงินพอแล้วเท่านั้น และเลิกชี้เมื่อกดไปแล้ว
-		ok(me:sees("Getting started 7/9"))
+		ok(me:sees("Getting started 7/10"))
 		me:give("Crystals", 500)
 		eq(pointed(me), nil)
 		me:give("Crystals", 1500)
@@ -118,7 +123,7 @@ test(
 		world:step(130)
 
 		-- 8: ค่ายฮีโร่
-		ok(me:sees("Getting started 8/9", "Knight"))
+		ok(me:sees("Getting started 8/10", "Knight"))
 		me:give("Aethers", 2000)
 		eq(pointed(me), "n1")
 		me:clickBuilding("n1")
@@ -134,15 +139,34 @@ test(
 		eq(wins, 2, "one for the raid, one for finishing")
 
 		-- 9: มาทีหลัง เมื่อเป็นแม่ทัพแล้ว
+		me:give("Moonstones", 3) -- raid ข้างบนอาจได้ไม่ครบสามดาว
 		me:give("PlayerBuildings.n1", { 18, 24, CAMP, 3, 0, 0 })
+		me:give("PlayerBuildings.n2", { 23, 20, NEXUS, 3, 0, 0 })
+		me:give("Aethers", 2000)
 		world:step(0.1)
-		ok(me:sees("Getting started 9/9", "Commander"))
-		eq(pointed(me), "Army")
-		me:press("Army", "Menu")
-		me:press("My army", "Your Army")
+		ok(me:sees("Getting started 9/10", "Commander"))
+		eq(pointed(me), "BuildingShop")
+		me:press("BuildingShop")
 		world:step(0.1)
-		eq(pointed(me), "Big Commander")
-		me:press("Big Commander")
+		eq(pointed(me), "ArmyTab")
+		me:press("ArmyTab", "Shop")
+		world:step(0.1)
+		eq(pointed(me), "SkillShrine")
+		me:press("SkillShrine", "Shop")
+		me:controller("BuildingController"):_moveTo(40, 40)
+		me:press("ConfirmBnt")
+		world:step(1)
+		eq(me:sees("Getting started"), nil, "until it is built")
+		world:step(45)
+
+		-- 10: สุ่มที่ตึก
+		ok(me:sees("Getting started 10/10"))
+		local shrine = pointed(me)
+		eq(me:data().PlayerBuildings[shrine][3], 47)
+		me:clickBuilding(shrine)
+		world:step(0.1)
+		eq(pointed(me), "Skills")
+		me:press("Skills", "BuildingPanel")
 		world:step(0.1)
 		eq(pointed(me), "Roll")
 		me:press("Roll")
@@ -179,14 +203,14 @@ test(
 		world:rival(8, { PlayerBuildings = { mine = { 20, 20, MINE, 1, 0, 0 } } })
 		world:save(7, { Troops = World.army(3), Raids = 0 })
 		local me = world:server():join({ UserId = 7, Name = "Me" })
-		ok(me:sees("Getting started 1/9"))
+		ok(me:sees("Getting started 1/10"))
 		me:search()
 		world:step(1.5)
 		eq(me:sees("Getting started"), nil, "step 1 has nothing to do with raids")
 		eq(pointed(me), nil)
 		me:giveUp()
 		world:step(0.1)
-		ok(me:sees("Getting started 1/9"))
+		ok(me:sees("Getting started 1/10"))
 		eq(me:data().Raids, 0, "only looked at the base")
 
 		me:press("Hide")

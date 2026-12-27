@@ -877,13 +877,121 @@ test(
 		hero = heroes[KNIGHT]
 		ok(grid:CanPlaceAt(hero.Cell.GridX, hero.Cell.GridZ, 1, 1), "steps aside for a new building")
 
+		local function nameplate(model: any): string
+			return me:read(model:FindFirstChild("Nameplate"))
+		end
+		eq(nameplate(hero.Model), "Level 2 Knight")
+		me:give("TroopLevels", { Knight = { Level = 3, DoneAt = world:time() + 5 } })
+		eq(nameplate(heroes[KNIGHT].Model), "Level 2 Knight", "still busy with the upgrade")
+		world:step(6)
+		eq(nameplate(heroes[KNIGHT].Model), "Level 3 Knight", "nobody has to tell it that the time is up")
+
+		local model = heroes[KNIGHT].Model
+		eq(model.Nameplate.Enabled, true)
 		me:search()
 		eq(next(heroes), nil)
+		eq(model.Nameplate.Enabled, false, "waits in the pool, where nobody may see its name")
 		me:giveUp()
 		ok(heroes[KNIGHT].Model:IsDescendantOf(me.map))
+		eq(heroes[KNIGHT].Model.Nameplate.Enabled, true)
 		world:check()
 	end
 )
+
+test("finished troops stand around the campfires, follow a moved camp, and are away during a raid", function()
+	local CAMP = 46
+	local world = World.new()
+	world:rival(8, { PlayerBuildings = { mine = { 40, 40, MINE, 1, 0, 0 } } })
+	local army = World.army(6, 1)
+	table.insert(army, { UnitEnum = LIGHTNING, DoneAt = 0 })
+	table.insert(army, { UnitEnum = BARBARIAN, DoneAt = world:time() + 5 })
+	world:save(7, {
+		Raids = 9,
+		Troops = army,
+		PlayerBuildings = {
+			a = { 4, 4, CAMP, 1, 0, 0 },
+			b = { 10, 4, CAMP, 1, 0, 0 },
+			site = { 4, 40, CAMP, 0, world:time() + 900, 0 },
+		},
+	})
+	local me = world:server():join({ UserId = 7, Name = "Me" })
+	world:step(1)
+	local grid = me:controller("GridController")
+	-- ที่ยืนจริงในโลก: { [ค่าย]: { [ชนิด]: จำนวน } } และทุกตัวหันเข้าหากองไฟของตัวเอง ไม่ยืนทับกัน
+	local models = {}
+	local function campers()
+		local found, taken = {}, {}
+		table.clear(models)
+		for _, model in me.map:GetDescendants() do
+			if model.Name == "Camper" then
+				table.insert(models, model)
+				local place = model:GetPivot()
+				for id, record in me:data().PlayerBuildings do
+					local fire = record[3] == CAMP and grid:GridCoordsToWorld(record[1], record[2], 4, 4)
+					local away = fire and (place.Position - fire) * Vector3.new(1, 0, 1)
+					if away and away.Magnitude < 8 then
+						ok(math.abs(away.Magnitude - 4.6) < 0.01, `{away.Magnitude} studs from the fire`)
+						ok(place.LookVector:Dot(away.Unit) < -0.99, "looks at the fire")
+						found[id] = found[id] or {}
+						local kind = model:GetAttribute("UnitType")
+						found[id][kind] = (found[id][kind] or 0) + 1
+						local spot = `{id} {math.round(place.X * 10)} {math.round(place.Z * 10)}`
+						eq(taken[spot], nil, "two on one mat")
+						taken[spot] = true
+					end
+				end
+			end
+		end
+		return found
+	end
+	local found = campers()
+	eq(#models, 7, "without the spell and the one in training")
+	eq((found.a.Goblin or 0) + (found.a.Barbarian or 0), 4)
+	eq((found.b.Goblin or 0) + (found.b.Barbarian or 0), 3)
+	eq(found.site, nil, "nobody at a camp that is not built yet")
+
+	local before = table.clone(models)
+	world:step(5)
+	found = campers()
+	eq(#models, 8, "the Barbarian finished, and nobody had to tell")
+	for _, model in before do
+		ok(table.find(models, model), "the others stay the same models")
+	end
+
+	me:move("a", 20, 40)
+	world:step(0.5)
+	found = campers()
+	eq((found.a.Goblin or 0) + (found.a.Barbarian or 0), 4)
+	eq(before[1].PrimaryPart.CanQuery, false, "a tap goes through to the camp")
+
+	me:search()
+	campers()
+	eq(#models, 0)
+	me:giveUp()
+	world:step(0.5)
+	campers()
+	eq(#models, 8)
+
+	me:give("Troops", World.army(30, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 3))
+	world:step(0.5)
+	found = campers()
+	local seats = { Goblin = 1, Gargoyle = 2, Ogre = 2, Golem = 3 }
+	for _, id in { "a", "b" } do
+		local used = 0
+		for kind, count in found[id] do
+			used += seats[kind] * count
+		end
+		eq(used, 8, "every mat is taken, big ones need more of them")
+	end
+	eq((found.a.Golem or 0) + (found.b.Golem or 0), 2, "there is no room for the third")
+	eq((found.a.Ogre or 0) + (found.b.Ogre or 0), 1)
+	me:give("PlayerBuildings.a", nil)
+	me:give("PlayerBuildings.b", nil)
+	world:step(0.5)
+	campers()
+	eq(#models, 0, "no camp, nobody around")
+	world:check()
+end)
 
 test(
 	"เส้นขาวที่บ้าน = เขตที่คนบุกวางทหารไม่ได้ ตามตึกไปทุกครั้งที่ฐานเปลี่ยน",
@@ -1033,6 +1141,50 @@ test(
 		world:check()
 	end
 )
+
+test("sounds of the Rune Lab, a cleared tree, the Moon Rock, and an army that is ready", function()
+	local ALTAR, RUNE_LAB, MOON_ROCK = 6, 43, 48
+	local me, world = World.solo({
+		Crystals = 1000,
+		Aethers = 1000,
+		TroopLevels = { Archer = { Level = 1, DoneAt = 0 } },
+		PlayerBuildings = {
+			n1 = { 18, 24, HERO_CAMP, 2, 0, 0 },
+			altar = { 5, 5, ALTAR, 2, 0, 0 },
+			lab = { 10, 5, RUNE_LAB, 1, 0, 0 },
+			tree = { 15, 5, TREE, 1, 0, 0 },
+			rock = { 19, 5, MOON_ROCK, 1, 0, 0 },
+		},
+	})
+	local loot = me:watch("loot")
+	world:step(1)
+	for _, name in { "Research", "Clear", "Dig", "ArmyReady", "Done" } do
+		eq(heard(me, name), 0, name)
+	end
+	local function act(event: string, payload)
+		me:forge(event, payload)
+		world:step(0.5)
+	end
+	act("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Upgrade" })
+	eq(heard(me, "Research"), 1)
+	act("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "FinishNow" })
+	eq(heard(me, "Research"), 1)
+	eq(heard(me, "Done"), 1)
+	act("C2S_BUILDING_ACTION", { BuildingId = "tree", Action = "Clear" })
+	eq(heard(me, "Clear"), 1)
+	eq(#loot, 0)
+	act("C2S_BUILDING_ACTION", { BuildingId = "rock", Action = "Clear" })
+	eq(heard(me, "Dig"), 1)
+	eq(loot[1][1], "Moonstones")
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Train" })
+	act("C2S_TROOP_ACTION", { UnitEnum = GOBLIN, Action = "Train" })
+	eq(#me:data().Troops, 2)
+	world:step(2)
+	eq(heard(me, "ArmyReady"), 0, "one is still being trained")
+	world:step(3)
+	eq(heard(me, "ArmyReady"), 1)
+	world:check()
+end)
 
 test(
 	"ตึกที่สร้างเสร็จระหว่าง raid ไม่ส่งเสียงกลางสนามรบ",

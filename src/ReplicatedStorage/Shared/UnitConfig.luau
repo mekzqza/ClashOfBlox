@@ -331,7 +331,7 @@ local Units: { [string]: UnitData } = {
 		},
 	},
 
-	-- เวทมนตร์: ฝึกในคิวเดียวกับทหาร กินที่ในกองทัพ วางตรงไหนของสนามก็ได้ ใช้แล้วหมดไป
+	-- เวทมนตร์: ฝึกในคิวเดียวกับทหาร อยู่ใน Spell Forge วางตรงไหนของสนามก็ได้ ใช้แล้วหมดไป
 	["Lightning"] = {
 		UnlockLevel = 2,
 		Description = "Spell: damages every building in a small circle.",

@@ -9,7 +9,7 @@ Updated 2026-12-26, checked against the code.
 - **You fight in your own raids:** the Commander is your own avatar, with skills that you roll and items that you find.
 - **A lonely player now has someone to raid:** the computer makes a new base every time (PR #63).
 - **New players are safe at first.** Until they've finished 3 raids, nobody can raid them, and they raid bases made by the computer.
-- **Playing the full checklist is the next step.** 329 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
+- **Playing the full checklist is the next step.** 330 tests play the game without Studio and all pass, but a test can't see, hear or feel anything.
 - **What's left needs you:** playing it, art, sounds, and a few settings on the Roblox website.
 
 ## Do this next: play it
@@ -93,12 +93,14 @@ Updated 2026-12-26, checked against the code.
 | | | Mage Tower, Eagle Artillery, Ember Spire, Wind Horn, Sky Mine and Spring Trap. Golem and Crystal Warden. Spell Forge, Rune Lab, Alliance Hall and Reward Chest. Six decorations. A picture for every attack |
 | | | Every screen drawn in code: one look, cards with pictures in the shop and the army, icons instead of words, sized for phones |
 | | | The Commander, 11 skills, 12 items and a bag. A tutorial with 9 steps. Rows of walls with one tap. Every building in five ages. The colours of Clash of Clans |
+| | | Saved armies: keep a mix of troops and train it again with one tap |
+| | | Army Camps with room for more troops, who stand around the fire. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 
 ### How a raid works now
 
-1. You press the raid button. With no troops ready, the Army window opens instead.
+1. You press the raid button. Your army page opens, with everything you take along, and **Attack!** starts the search.
 2. `RaidService` looks for a player with about as many trophies as you, who has no shield and isn't new. It sends you a frozen copy of their base and your ready troops. If it finds nobody, or you are new yourself, `ComputerBase.luau` makes a base as strong as your Nexus.
 3. You drop troops. The first one ends your own shield, unless you raid the computer. Your screen plays the battle straight away and tells the server only **which troop, which cell and when**.
 4. `BattleService` refuses impossible drops, and `TroopService` uses up the real ones.
@@ -125,13 +127,19 @@ You were asleep, so I picked these. They are first guesses: change them after yo
 | First raid | The tutorial asks for 15 Goblins. With 10, one in 50 first raids got no stars at all | `ARMY_SIZE` in `TutorialVisualize.luau` |
 | Gems | Finish now: 1 per minute left. Fill a storage: 1 per 100. Shield: 100 for 24 hours. You earn 10 per player level | `BaseStats.luau`, `GemShop.luau`, `PlayerLevel.luau` |
 | Clans | 500 Crystals to start one, 30 members, 10 spaces of gift troops (up to 25 with an Alliance Hall) | `ClanConfig.luau` |
-| New buildings take nothing away | Spells still work without a Spell Forge, upgrades without a Rune Lab, and gifts without an Alliance Hall. The buildings only add to that | `BuildingConfig.luau` |
+| Stronger troops | Only the Rune Lab upgrades troops and spells, one at a time and up to one level above its own. It comes with a level 2 Nexus. What was upgraded before stays, and can still be trained. Heroes are upgraded on their own page and don't use the lab's place | `Army.Lacks`, `RuneLab` in `BuildingConfig.luau` and `TownHallConfig.luau` |
+| Spells and troops never share room | Spells live in the Spell Forge, troops in the camp. Without a Spell Forge you can't train spells; spells that an old save has too many of stay until they are used | `Army.NoRoom` |
+| Army Camps | The Hero Camp keeps its 35 to 72 places. Every Army Camp adds 5 to 10 more: 1 camp at first, 3 with a level 5 Nexus. I measured raids on full level 5 bases: with 3 camps a simple attack gets all three stars about half of the time, with 4 it was 83%, and then building defences is no use | `ArmyCamp` in `BuildingConfig.luau` and `TownHallConfig.luau` |
+| Troops at the campfire | Finished troops stand around the fires of the Army Camps, 8 places per camp and one of every kind first. Big and flying troops need 2 or 3 places. It's only a picture: a bigger army doesn't draw more than 24, so phones stay fast | `CampTroopController.luau` |
 | Reward Chest | 10 Gems a day, it holds 20 | `BuildingConfig.luau` |
 | Clan chat | 8 ready-made phrases, because Roblox's own chat doesn't reach other servers | `PHRASES` in `ClanConfig.luau` |
 | Wars | 24 hours, 2 attacks each. The losing side gets 40% of the prize | `WarConfig.luau` |
 | Hero | Rests 5 minutes after every raid, longer at higher levels | `RecoverTime` in `UnitConfig.luau` |
 | The Commander | Comes at Hero Camp level 3. Room for 1 skill, 2 from level 3 and 3 at level 5 | `Commander` in `UnitConfig.luau`, `Slots` in `SkillConfig.luau` |
-| Rolling skills | 3 Orbs, and every star in a raid gives 1. Orbs are never for sale, because Roblox has extra rules for random things that people pay for | `ROLL_PRICE` and `WEIGHT` in `SkillConfig.luau` |
+| Rolling skills | Only at the Skill Shrine, which comes with a level 3 Nexus. 3 Moonstones, and every star in a raid gives 1. Moonstones are never for sale, because Roblox has extra rules for random things that people pay for | `ROLL_PRICE` in `SkillConfig.luau` |
+| The Moon Rock | An ore that grows in the village every 4 hours, but only when the last one is dug up. Digging is free and gives 3 Moonstones: one roll. So nothing you can buy leads to a roll | `ROCK_SECONDS` in `BuildingService.luau`, `MoonRock` in `BuildingConfig.luau` |
+| Better skills | Half of the rolls give a Rare skill or better. Every level of the Skill Shrine adds 5%, up to 70%. The page shows the chance of every skill | `RareChance` in `BuildingConfig.luau`, `SHARE` in `SkillConfig.luau` |
+| Saved armies | 3 places. "Train army" adds only what is missing, and stops when the money or the space runs out | `SLOTS` in `Army.luau` |
 | Items | One for every raid with at least 1 star, but not in clan wars. Finding one again makes it stronger | `ItemConfig.luau` |
 
 If you change a number of a troop or a defence, also add one to `Simulation.VERSION`. Then old replays switch off instead of showing a wrong battle. A test reminds you.
@@ -140,11 +148,11 @@ If you change a number of a troop or a defence, also add one to `Simulation.VERS
 
 | Feature | Status | Notes |
 |---|---|---|
-| Building, upgrading, Town Hall limits, builders | Works | 25 kinds of buildings with up to 5 levels, and 6 decorations |
+| Building, upgrading, Town Hall limits, builders | Works | 27 kinds of buildings with up to 5 levels, and 6 decorations |
 | Resources, storage, finishing with Gems | Works | |
 | Troops, spells, heroes | Works | 11 troops, 3 spells, 2 heroes and you, the Commander |
 | Hero equipment | Works | 11 skills and 12 items. Troops can use an item too |
-| Saved armies | **Missing** | The army window shows what you have now, and you can't save a mix to train again |
+| Saved armies | Works | Three places. One tap trains what is missing |
 | Raids, loot, trophies, leagues, shields, replays, revenge | Works | |
 | Clans, donations, clan wars | Works | War attacks hit the enemy's normal base. There is no separate war base |
 | Clan chat | Partly | Ready-made phrases only |

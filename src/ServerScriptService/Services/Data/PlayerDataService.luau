@@ -37,11 +37,12 @@ export type PlayerData = {
 	ObstacleAt: number,
 	MapSkin: number,
 	Troops: { { UnitEnum: number, DoneAt: number, IsGift: boolean?, Paid: number? } },
+	Armies: { [string]: { [string]: number } },
 	TroopLevels: { [string]: { Level: number, DoneAt: number } },
 	HeroReadyAt: { [string]: number }, -- key = ชื่อฮีโร่; พักฟื้นเสร็จเมื่อไหร่
 	Items: { [string]: { Level: number, On: string? } }, -- ดู ItemConfig
 	Skills: { [string]: { Level: number, IsOn: boolean? } }, -- ดู SkillConfig
-	Orbs: number, -- ไว้สุ่มสกิล ห้ามขาย ดู SkillConfig.ROLL_PRICE
+	Moonstones: number, -- ไว้สุ่มสกิล ห้ามขาย ดู SkillConfig.ROLL_PRICE
 }
 
 -- เปลี่ยนรูปร่างของเซฟเก่า: ฟังก์ชันที่ n พาเซฟจากรุ่น n ไปรุ่น n + 1
@@ -53,6 +54,9 @@ local MIGRATIONS: { (data: any) -> () } = {
 		if (data.Trophies or 0) > 0 then
 			data.Raids = math.max(data.Raids or 0, 1) -- เคยไปตีมาแล้ว บทเรียนไม่ต้องสอนซ้ำ
 		end
+	end,
+	function(data)
+		data.Moonstones, data.Orbs = data.Orbs or data.Moonstones, nil -- เปลี่ยนชื่อ
 	end,
 }
 
@@ -137,11 +141,12 @@ function PlayerDataService.new()
 		ObstacleAt = 0, -- เวลาที่ต้นไม้/หินงอกล่าสุด; 0 = ยังไม่เคย จะได้มาครบชุดทันที
 		MapSkin = 1, --1 = Default, 2 = Desert, 3 = Snow, 4 = Lava
 		Troops = {},
+		Armies = {}, -- "a1" ถึง "a3" → Army.SavedArmy
 		TroopLevels = {}, -- ชนิดที่ไม่มีในนี้ = level 1
 		HeroReadyAt = {}, -- ไม่มีในนี้ = พร้อมรบ
 		Items = {},
 		Skills = {}, -- สกิลของฮีโร่ที่ไม่มีในนี้ = level 1
-		Orbs = 0,
+		Moonstones = 0,
 	} :: PlayerData
 	self._ProfileStore = nil
 	self._Profiles = {} :: { [number]: any }
@@ -152,7 +157,7 @@ function PlayerDataService.new()
 		Aethers = { type = "number", min = 0, max = 99999999 },
 		Gems = { type = "number", min = 0, max = 99999999 },
 		Trophies = { type = "number", min = 0, max = 99999999 },
-		Orbs = { type = "number", min = 0, max = 99999999 },
+		Moonstones = { type = "number", min = 0, max = 99999999 },
 		Raids = { type = "number", min = 0, max = 99999999 },
 		ShieldUntil = { type = "number", min = 0, max = math.huge },
 		Level = { type = "number", min = 1, max = 100 },

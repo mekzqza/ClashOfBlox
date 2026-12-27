@@ -17,7 +17,6 @@ local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
-local Army = require(ReplicatedStorage.Shared.Army)
 local CombatEffects = require(ReplicatedStorage.Utils.CombatEffects)
 local Effects = require(ReplicatedStorage.Utils.Effects)
 local Motion = require(ReplicatedStorage.Utils.Motion)
@@ -803,16 +802,9 @@ function BattleController:Start()
 		self:RegisterZone(logicPart)
 	end)
 
-	EventBus:On(Events.LOCAL_TOGGLE_UI, function(targetWindow)
-		if targetWindow == "Test_Raid" then
-			-- ไม่มีทหาร: TroopTrainingVisualize เปิดหน้าฝึกให้แทน
-			local troops = self._PlayerDataController:Get("Troops") or {}
-			if not next(Army.CountReady(troops, workspace:GetServerTimeNow())) then
-				return
-			end
-			if not self._isAway then
-				self:Next()
-			end
+	EventBus:On(Events.LOCAL_TOGGLE_UI, function(target)
+		if target == "Attack" and not self._isAway then -- ปุ่มในหน้ากองทัพ กดได้เมื่อมีทหารแล้วเท่านั้น
+			self:Next()
 		end
 	end)
 end

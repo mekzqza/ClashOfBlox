@@ -105,6 +105,7 @@ function ShopVisualize:_rows(): { Ui.Row }
 	end)
 	for index, tab in tabs.Tabs :: { Ui.Tab } do
 		tab.Badge = self:_buyable(TABS[index])
+		tab.Name = if tab.Text == "Army" then "ArmyTab" else nil -- ปุ่มเมนูชื่อ Army แล้ว
 	end
 	return { tabs, { Cards = shown } }
 end

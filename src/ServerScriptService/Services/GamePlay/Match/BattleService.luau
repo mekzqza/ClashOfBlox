@@ -117,6 +117,11 @@ function BattleService:RegisterMatch(
 	}
 end
 
+function BattleService:IsRaiding(player: Player): boolean
+	local match: MatchData? = self._PlayerInmatch[player]
+	return match ~= nil and not match.EndTick
+end
+
 -- ทิ้งการตีในสงครามไปกลางคัน = เสียสิทธิ์ครั้งนั้น (raid ธรรมดาหักถ้วยไว้ตั้งแต่เริ่มแล้ว)
 function BattleService:_abandon(player: Player)
 	local match: MatchData? = self._PlayerInmatch[player]

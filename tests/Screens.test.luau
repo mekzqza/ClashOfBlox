@@ -118,18 +118,10 @@ test("Raid while everybody trains", function()
 	})
 	world:step(1)
 	me:press("RaidButton")
+	me:press("Attack!")
 	world:step(0.3)
-	ok(me:sees("still training"), "from the map: no reason given")
-	world:step(6)
-	eq(me:sees("still training"), nil)
-	for _, button in me:buttons(me:window()) do
-		if me:read(button) == "Raid" then
-			me:_click(button)
-			break
-		end
-	end
-	world:step(0.3)
-	ok(me:sees("still training"), "in the window: no reason given")
+	ok(me:sees("still training"), "no reason given")
+	eq(me:controller("BattleController"):IsAway(), false)
 end)
 
 test("no wall preview in a raid", function()
@@ -137,6 +129,7 @@ test("no wall preview in a raid", function()
 	me:press("ConfirmBnt")
 	world:step(0.3)
 	me:press("RaidButton")
+	me:press("Attack!")
 	world:step(5)
 	ok(me:controller("BattleController"):IsAway())
 	eq(building:CountNewWalls(), 0, "preview walls in the raid")
@@ -162,15 +155,17 @@ local FULL = {
 }
 test("roll: nothing given away, no buttons of others, right at the end", function()
 	local me, world = World.solo({
-		Orbs = 30,
+		Moonstones = 30,
 		Aethers = 100000,
 		Skills = FULL,
-		PlayerBuildings = { n1 = { 18, 24, 7, 5, 0, 0 }, n2 = { 23, 20, 1, 5, 0, 0 } },
+		PlayerBuildings = {
+			n1 = { 18, 24, 7, 5, 0, 0 },
+			n2 = { 23, 20, 1, 5, 0, 0 },
+			shrine = { 40, 40, 47, 1, 0, 0 },
+		},
 	})
 	world:step(1)
-	me:press("Army", "Menu")
-	me:press("My army", "Your Army")
-	me:press("Big Commander")
+	me:press("SkillShrineSign")
 	me:press("Meteor")
 	world:step(0.3)
 	local function levels()
@@ -199,7 +194,7 @@ test("roll: nothing given away, no buttons of others, right at the end", functio
 	world:step(2)
 	ok(levels() ~= before, "the new level shows at the end")
 	ok(me:sees("is now level 2"))
-	me:press("Upgrade", "Your Army")
+	me:press("Upgrade", "Skill Shrine")
 	world:step(0.3)
 	eq(sent[2] and sent[2].Skill, answers[1].Skill, "upgrade is for the won skill")
 end)
@@ -221,15 +216,16 @@ test("taking off the only item does not restart the tutorial", function()
 	eq(me:sees("Getting started"), nil, "item off")
 end)
 
-test("the hand leads out of the page of the Knight", function()
+test("the hand leads to the Skill Shrine, also from the page of the Commander", function()
 	local base = table.clone(BASE)
 	base.n1, base.n2 = { 18, 24, 7, 3, 0, 0 }, { 23, 20, 1, 5, 0, 0 }
-	local me, world = World.solo({ Raids = 40, Orbs = 5, PlayerBuildings = base })
+	base.shrine = { 40, 40, 47, 1, 0, 0 }
+	local me, world = World.solo({ Raids = 40, Moonstones = 5, PlayerBuildings = base })
 	world:step(1)
-	ok(me:sees("Getting started 9/9"))
+	ok(me:sees("Getting started 10/10"))
 	local function pointed()
 		local hint = me.gui:FindFirstChild("TutorialHint", true)
-		return hint and hint.Parent and hint.Parent.Name
+		return hint and hint.Parent and hint.Parent.Name or "the building"
 	end
 	local path = { pointed() }
 	local function go(name, screen)
@@ -239,14 +235,11 @@ test("the hand leads out of the page of the Knight", function()
 	end
 	go("Army", "Menu")
 	go("My army", "Your Army")
-	go("Big Knight")
-	eq(path[4], "Back", "on the page of the Knight")
-	go("Back", "Your Army")
 	go("Big Commander")
 	go("Items", "Your Army")
-	eq(path[5], "Big Commander")
-	eq(path[6], "Roll")
-	eq(path[7], "Skills")
+	go("Skills", "Your Army")
+	go("Skill Shrine", "Your Army")
+	eq(table.concat(path, ", "), "the building, the building, the building, Skill Shrine, Skills, Skill Shrine, Roll")
 end)
 
 test("a row of walls refreshes the heroes once", function()
@@ -276,6 +269,19 @@ test("a row of walls refreshes the heroes once", function()
 		end
 	end
 	ok(calls >= 1 and calls <= 3, `{calls} refreshes`)
+end)
+
+test("on a phone, Roblox's own buttons do not cover the money in a window", function()
+	local view = World.VIEW
+	World.VIEW = roblox.Vector2.new(800, 360) -- its buttons end at 164, see GetInsetArea in world.luau
+	local me = World.solo()
+	me:press("Army", "Menu")
+	local money = me:window():FindFirstChild("Window", true):FindFirstChild("Line")
+	ok(me:read(money):find("Crystals", 1, true), "the left one of the two")
+	local left = 400 + (money.Position.X.Offset - 952 / 2) * 0.75
+	ok(left >= 164 and left < 200, left)
+	World.VIEW = view
+	me.world:check()
 end)
 
 process.exit(testkit.run())

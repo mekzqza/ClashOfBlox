@@ -64,6 +64,7 @@ local function forgery(int, one, items, skills): (string, any)
 			UnitEnum = int(0, 18),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
 		},
+		C2S_ARMY_ACTION = { Slot = int(0, 4), Action = one({ "Save", "Train" }) },
 		C2S_RAID_LOG_ACTION = { Id = "junk", Action = one({ "Replay", "Revenge" }) },
 		C2S_REQUEST_LEADERBOARD = {},
 		C2S_REQUEST_FINDING_RAID = {},
@@ -173,7 +174,7 @@ local function play(seed: number)
 			Troops = World.army(8, 2, 2),
 			Items = items,
 			Skills = skills,
-			Orbs = int(0, 9),
+			Moonstones = int(0, 9),
 		}
 	end
 	for userId = 1, 3 do
@@ -282,6 +283,9 @@ local function play(seed: number)
 			if isHome(me) then
 				note(`P{me.id} raids`)
 				me:press("RaidButton")
+				if me:sees("Attack!") then -- ไม่มีทหารเลย = เปิดหน้าฝึกแทน
+					me:press("Attack!")
+				end
 				world:step(int(0, 60) / 10)
 			end
 			for _ = 1, int(1, 6) do
@@ -446,7 +450,7 @@ local function play(seed: number)
 			end
 		end
 
-		local used = Army.Space(save.Troops, buildings)
+		local used = Army.Space(save.Troops)
 		ok(used.Camp <= BaseStats.ArmySpace(buildings), "army is too big")
 		ok(used.Gifts <= ClanConfig.GiftSpace(buildings), "too many gifts")
 		-- เซิร์ฟเวอร์ล่มก่อนเซฟ: จำนวน raid ย้อนกลับได้ แต่บันทึกที่คนอื่นส่งมายังอยู่
@@ -484,7 +488,7 @@ local function play(seed: number)
 		eq(me.gui.Menu.Enabled, isHome(me), "the menu is for home only")
 
 		if isHome(me) then
-			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่ที่เดินอยู่ในบ้าน: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
+			-- ตัวที่อยู่นอก pool มีแค่ฮีโร่กับทหารรอบกองไฟ: โมเดลจากการรบกลับเข้า pool ครบทุกตัว
 			local awake, heroes = me:controller("UnitController")._awake, me:controller("HomeHeroController")._heroes
 			local expected = Army.Guards(me:data().PlayerBuildings, me:data(), world:time())
 			for _, guard in expected do
@@ -494,11 +498,16 @@ local function play(seed: number)
 				local x, z = hero.Cell.GridX, hero.Cell.GridZ
 				ok(me:controller("GridController"):CanPlaceAt(x, z, 1, 1), `the hero stands on something at {x},{z}`)
 			end
+			local campers = 0
+			for _, camp in me:controller("CampTroopController")._camps do
+				campers += #camp.Campers
+				ok(#camp.Campers <= 8, "a camp has 8 mats")
+			end
 			local count = 0
 			for _ in awake do
 				count += 1
 			end
-			eq(count, #expected, "models outside of the pool")
+			eq(count, #expected + campers, "models outside of the pool")
 		end
 	end
 

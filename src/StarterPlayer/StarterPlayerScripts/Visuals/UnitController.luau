@@ -12,14 +12,17 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local Simulation = require(ReplicatedStorage.Shared.Simulation)
 local UnitConfig = require(ReplicatedStorage.Shared.UnitConfig)
 local Avatar = require(ReplicatedStorage.Utils.Avatar)
 local Placeholder = require(ReplicatedStorage.Utils.Placeholder)
 local Poses = require(ReplicatedStorage.Utils.Poses)
+local Ui = require(ReplicatedStorage.Utils.Ui)
 
 local PLACEHOLDER_SIZE = Vector3.new(2, 4, 2)
 local HERO_SCALE = 1.5
+local ABOVE_HEALTH = Vector3.new(0, 2.5, 0) --stud เหนือจุดแขวนป้าย: ไม่ทับหลอดเลือดของ Effects
 
 local STATE = Simulation.UNIT_STATE
 local CLIP_NAMES = {
@@ -63,6 +66,29 @@ function UnitController.new()
 	self._bodies = {} :: { [Model]: Body }
 	self._awake = {} :: { [Model]: Body } -- เฉพาะตัวที่อยู่นอก pool
 	return self
+end
+
+-- ดาว level กับชื่อเหนือหัวฮีโร่; โมเดลหนึ่งตัวมี level เดียวตลอด (pool แยกตาม level) จึงวาดครั้งเดียวพอ
+local function addNameplate(model: Model, unitType: string, unitLevel: number)
+	local name = GameEnum.Display(unitType)
+	local width = Ui.measure(name, 16).X
+	local point = model:FindFirstChild("Attachment", true) or model.PrimaryPart
+	local canvas = Ui.billboard(model, "Nameplate", point, Vector2.new(width + 36, 30));
+	(canvas.Parent :: BillboardGui).StudsOffsetWorldSpace = ABOVE_HEALTH
+	Ui.levelStar(canvas, 30, {})(unitLevel)
+	Ui.label(canvas, {
+		Position = UDim2.fromOffset(28, 0),
+		Size = UDim2.new(0, width + 6, 1, 0),
+		Text = name,
+	}, 2)
+end
+
+-- ป้ายวาดทับทุกอย่าง ตัวที่รออยู่ใน pool จึงต้องซ่อน ไม่งั้นเห็นทะลุแมพ
+local function showNameplate(model: Model, isShown: boolean)
+	local nameplate = model:FindFirstChild("Nameplate") :: BillboardGui?
+	if nameplate then
+		nameplate.Enabled = isShown
+	end
 end
 
 -- ── ท่าทาง ───────────────────────────────────────────────────────
@@ -207,6 +233,7 @@ function UnitController:GetUnit(unitType: string, unitLevel: number, userId: num
 	local pooled = if isGuest then nil else table.remove(self:_poolOf(unitType, unitLevel))
 	local model: Model = pooled or self:CreateUnit(unitType, unitLevel, if isGuest then userId else nil)
 	self._awake[model] = self._bodies[model]
+	showNameplate(model, true)
 	return model
 end
 
@@ -228,6 +255,7 @@ function UnitController:RecycleUnit(unitModel: Model)
 		joint.Motor.Transform = CFrame.identity
 	end
 	self._awake[unitModel] = nil
+	showNameplate(unitModel, false)
 	local outline = unitModel:FindFirstChildOfClass("Highlight")
 	if outline then
 		outline:Destroy()
@@ -257,6 +285,9 @@ function UnitController:CreateUnit(unitType: string, unitLevel: number, guest: n
 	newUnitModel:SetAttribute("UnitType", unitType)
 	newUnitModel:SetAttribute("UnitLevel", unitLevel)
 	newUnitModel:SetAttribute("IsGuest", if guest then true else nil)
+	if isHero then
+		addNameplate(newUnitModel, unitType, unitLevel)
+	end
 
 	for _, part in newUnitModel:GetDescendants() do
 		if part:IsA("BasePart") then

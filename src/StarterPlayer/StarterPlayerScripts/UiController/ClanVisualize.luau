@@ -102,7 +102,7 @@ function ClanVisualize:_requestRows(clan: ClanConfig.Clan): { Ui.Row }
 	local mine = clan.Requests[myId]
 	local wait = if mine then mine.At + ClanConfig.ASK_SECONDS - workspace:GetServerTimeNow() else 0
 	local buildings: BaseStats.Buildings = self._PlayerDataController:Get("PlayerBuildings") or {}
-	local space = ClanConfig.GiftSpace(buildings) - Army.Space(self:_troops(), buildings).Gifts
+	local space = ClanConfig.GiftSpace(buildings) - Army.Space(self:_troops()).Gifts
 	local isFull = space <= 0
 	local rows: { Ui.Row } = {
 		{
@@ -449,11 +449,18 @@ function ClanVisualize:Start()
 	end, function()
 		return if self._clan then self._clan.Id else "Clans"
 	end)
-	Ui.menuButton("Clan", "Clan", function()
+	local function toggle()
 		if not self._clan and not window.IsOpen() then
 			EventBus:Emit(Events.C2S_REQUEST_TOP_CLANS)
 		end
 		window.Toggle()
+	end
+	Ui.menuButton("Clan", "Clan", toggle)
+	EventBus:On(Events.LOCAL_TOGGLE_UI, function(target)
+		if target == "Clan" then -- จากหน้ากองทัพ: ปุ่มขอทหารอยู่ในแชท
+			self._tab = "Chat"
+			toggle()
+		end
 	end)
 
 	EventBus:On(Events.S2C_CLAN, function(data)

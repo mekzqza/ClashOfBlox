@@ -27,6 +27,16 @@ local function train(me, unit: string, count: number?)
 	me.world:step(0.5)
 end
 
+-- หน้าต่างของ Rune Lab เปิดจากตึก แล้วเลือกทหารชนิดนี้
+local function research(me, unit: string)
+	if me:window() then
+		me:press("Close")
+	end
+	me:clickBuilding("lab")
+	me:press("Research", "BuildingPanel")
+	me:press(`Lab {unit}`)
+end
+
 local function near(actual: number, expected: number)
 	ok(math.abs(actual - expected) <= 1, `{actual}, expected {expected}`)
 end
@@ -62,7 +72,7 @@ test("train with the buttons, wait, raid, and the used troops are gone", functio
 	train(me, "Goblin", 3)
 	train(me, "Barbarian")
 	eq(me:data().Aethers, money - 25)
-	ok(me:sees("+3 Goblin"))
+	ok(me:sees("Goblin", "+3   "))
 	ok(me:sees("Army space: 4/35"))
 	world:step(20)
 	ok(me:sees("x3 Level 1 Goblin"))
@@ -103,8 +113,7 @@ test("a Bomber takes two places in the army", function()
 		player({ Troops = World.army(34), Aethers = 500, PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } } })
 	me:press("Army", "Menu")
 	me:press("Train", "Your Army")
-	me:pressRow("Bomber", "Info")
-	ok(me:sees("Takes 2 spaces"))
+	ok(me:sees("Bomber", "2 Space"))
 	me:press("Bomber")
 	world:step(0.5)
 	eq(#me:data().Troops, 34)
@@ -119,19 +128,29 @@ test("a Bomber takes two places in the army", function()
 end)
 
 test("spells are trained, stored and upgraded like troops", function()
-	local me, world = player({ Aethers = 2000, PlayerBuildings = { altar = { 2, 2, 6, 3, 0, 1 } } })
+	local me, world = player({
+		Aethers = 2000,
+		PlayerBuildings = {
+			altar = { 2, 2, 6, 3, 0, 1 },
+			forge = { 8, 2, 42, 2, 0, 1 },
+			lab = { 14, 2, 43, 1, 0, 1 },
+		},
+	})
 	me:press("Army", "Menu")
 	me:pressRow("Lightning", "Info")
-	ok(me:sees("damages every building in a small circle. Takes 5 spaces."))
+	ok(me:sees("damages every building in a small circle."))
+	ok(me:sees("Lightning", "5 Spells"))
 	train(me, "Lightning")
 	train(me, "Healing")
-	ok(me:sees("Army space: 10/35"))
+	ok(me:sees("Army space: 0/35"))
+	ok(me:sees("Spells 10/10"))
 	me:press("Rage")
 	world:step(61)
 	eq(#me:data().Troops, 2, "Rage needs a higher altar")
 	ok(me:sees("x1 Level 1 Healing"))
-	me:press("Upgrade", "Your Army")
+	research(me, "Healing")
 	ok(me:sees("16 > 19 healing per second"))
+	me:press("Lab Lightning")
 	me:pressRow("Lightning, level 1", "Upgrade")
 	world:step(151)
 	ok(me:sees("Lightning, level 2"))
@@ -204,7 +223,8 @@ test("hero: needs the camp, cannot be trained, upgrades like a troop", function(
 
 	me, world = player({ Aethers = 2000, Troops = World.army(1), PlayerBuildings = { n1 = { 18, 24, 7, 2, 0, 0 } } })
 	me:press("Army", "Menu")
-	me:press("Upgrade", "Your Army")
+	me:press("Big Knight")
+	me:press("Info", "Your Army")
 	me:pressRow("Knight, level 1", "Upgrade 1,500 Aethers")
 	world:step(301)
 	ok(me:sees("Knight, level 2"))
@@ -242,10 +262,25 @@ test("two heroes: the second one needs a higher camp, both go on the same raid a
 	world:check()
 end)
 
-test("the raid button in the army window starts a raid", function()
-	local me, world = player({ Troops = World.army(5) })
-	me:press("Army", "Menu")
-	me:press("Raid", "Your Army")
+test("the page before a raid: what is ready and what still has room, then attack", function()
+	local troops = World.army(5, 0, 0, 0, 0, 0, 0, 1)
+	table.insert(troops, 1, { UnitEnum = 2, DoneAt = 0, IsGift = true })
+	local me, world = player({
+		Troops = troops,
+		PlayerBuildings = { camp = { 18, 24, 7, 2, 0, 0 }, forge = { 8, 2, 42, 1, 0, 1 } },
+		HeroReadyAt = { Knight = 1 },
+	})
+	me:press("RaidButton")
+	eq(me:controller("BattleController"):IsAway(), false, "the raid button only opens the page")
+	ok(me:sees("Heroes 1/3 Heroes NotFull"), table.concat(me:texts(), " | "))
+	ok(me:sees("Troops 5/77 Space NotFull"))
+	ok(me:sees("Spells 5/5 Spells"))
+	eq(me:sees("Spells 5/5 Spells NotFull"), nil, "the forge is full")
+	ok(me:sees("Clan 1/10 Clan NotFull"))
+	me:press("Ask my clan")
+	eq(me:window().Name, "Clan")
+	me:press("RaidButton")
+	me:press("Attack!")
 	world:step(3)
 	eq(me:window(), nil, "nothing covers the base")
 	eq(me:controller("BattleController"):IsAway(), true)
@@ -275,6 +310,69 @@ test("the buttons on the Hero Camp and the Summon Altar open the army window", f
 	world:check()
 end)
 
+test(
+	"the signs above the Altar and the Forge: who is being trained, room for more, and nothing when it's full",
+	function()
+		local me, world = player({
+			Aethers = 5000,
+			Troops = World.army(5),
+			PlayerBuildings = {
+				nexus = { 23, 20, 1, 3, 0, 0 },
+				altar = { 2, 2, 6, 2, 0, 1 },
+				forge = { 8, 2, 42, 0, World.new():time() + 60, 1 },
+			},
+		})
+		local function sign(name: string)
+			local gui = me.gui:FindFirstChild(name)
+			return if gui.Enabled then gui:FindFirstChild(name, true) else nil
+		end
+		local function sees(name: string): string
+			return me:read(sign(name))
+		end
+		world:step(1)
+		eq(sees("SummonAltarSign"), "Train", "there is room for more troops")
+		eq(sign("SpellForgeSign"), nil, "still being built")
+		me:_click(sign("SummonAltarSign"))
+		eq(me:window().Name, "Your Army")
+		train(me, "Bomber", 2)
+		ok(sees("SummonAltarSign"):find("x2", 1, true), sees("SummonAltarSign"))
+		eq(sign("SummonAltarSign").Parent.Parent.Adornee, me:buildingModel("altar"):FindFirstChild("Attachment", true))
+		me:press("Close", "Your Army")
+
+		me:clickBuilding("altar")
+		eq(sign("SummonAltarSign"), nil, "the name of the building is there now")
+		me:press("Upgrade", "BuildingPanel")
+		me:clickBuilding("nexus")
+		world:step(1)
+		eq(
+			sign("SummonAltarSign").Parent.Parent.Adornee,
+			me:buildingModel("altar"):FindFirstChild("Attachment", true),
+			"on the new model of the building"
+		)
+
+		world:step(60)
+		eq(sees("SpellForgeSign"), "Spells")
+		me:press("SpellForgeSign")
+		train(me, "Lightning")
+		ok(sees("SpellForgeSign"):find("x1", 1, true))
+		eq(sees("SummonAltarSign"), "Train", "the Altar does not brew")
+		world:step(120)
+		eq(sign("SpellForgeSign"), nil, "full")
+		me:give("Troops", World.army(35))
+		eq(sign("SummonAltarSign"), nil, "full")
+
+		me:give("Troops", World.army(3))
+		ok(sign("SummonAltarSign"))
+		me:press("Close", "Your Army")
+		me:search()
+		eq(sign("SummonAltarSign"), nil, "not in somebody else's base")
+		me:giveUp()
+		world:step(1)
+		ok(sign("SummonAltarSign"))
+		world:check()
+	end
+)
+
 test("training continues while offline", function()
 	local me, world, server = player(ALTAR)
 	me:press("Army", "Menu")
@@ -289,7 +387,7 @@ test("training continues while offline", function()
 	inSync(me)
 end)
 
-test("the altar unlocks troops and caps their level", function()
+test("the altar unlocks troops", function()
 	local me, world = player({ Aethers = 2000 })
 	me:place("SummonAltar", 2, 2)
 	me:press("Army", "Menu")
@@ -302,52 +400,129 @@ test("the altar unlocks troops and caps their level", function()
 	world:step(12)
 	train(me, "Zombie")
 	eq(#me:data().Troops, 1)
-	me:press("Upgrade", "Your Army")
-	ok(me:sees("Upgrade Summon Altar level 2 Lock"))
-	me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Upgrade" })
-	world:step(1)
-	eq(me:data().TroopLevels.Goblin, nil)
 	inSync(me)
 end)
 
-test("Spell Forge: spells go there first, and only the rest takes space in the camp", function()
+test("troops get stronger in the Rune Lab only, one level above its own", function()
+	local GOBLIN, WIZARD = 1, 6
+	local me, world = player({
+		Aethers = 5000,
+		TroopLevels = { Barbarian = { Level = 3, DoneAt = 0 } },
+		Troops = World.army(1),
+		PlayerBuildings = { altar = { 2, 2, 6, 1, 0, 1 } },
+	})
+	local function refused(unitEnum: number, reason: string)
+		local before = me:data().Aethers
+		me:forge("C2S_TROOP_ACTION", { UnitEnum = unitEnum, Action = "Upgrade" })
+		world:step(0.5)
+		ok(me:sees(reason), reason)
+		eq(me:data().Aethers, before)
+	end
+	refused(GOBLIN, "You need a level 1 Rune Lab first")
+	me:press("Army", "Menu")
+	me:press("My Goblin")
+	eq(me:sees("Upgrade", "150 Aethers"), nil, "not on the page of the troop")
+	me:press("Rune Lab")
+	ok(me:sees("Build a Rune Lab first. It's in the shop, under Army"))
+	me:press("Back")
+	train(me, "Barbarian")
+	eq(#me:data().Troops, 2, "what was upgraded before the lab came can still be trained")
+
+	me:give("PlayerBuildings.lab", { 14, 2, 43, 1, 0, 1 })
+	refused(WIZARD, "You need a level 3 Summon Altar first")
+	refused(2, "You need a level 3 Rune Lab first")
+	research(me, "Wizard")
+	ok(me:sees("Upgrade Summon Altar level 3 Lock"))
+	me:press("Lab Barbarian")
+	ok(me:sees("Upgrade Rune Lab level 3 Lock"))
+	ok(me:sees("A level 1 Rune Lab takes them to level 2"))
+	me:press("Lab Goblin")
+	me:pressRow("Goblin, level 1", "Upgrade")
+	world:step(30)
+	eq(me:data().TroopLevels.Goblin.Level, 2)
+	refused(GOBLIN, "You need a level 2 Rune Lab first")
+	inSync(me)
+end)
+
+test("spells live in the Spell Forge and never take space from the troops", function()
 	local me, world = player({
 		Aethers = 2000,
-		Troops = World.army(34),
-		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 }, forge = { 8, 2, 42, 1, 0, 1 } },
+		Troops = World.army(35),
+		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } },
 	})
+	local function ask(...)
+		me.server:service("TroopService"):Train(me.player, { ... })
+		world:step(0.5)
+	end
 	me:press("Army", "Menu")
-	train(me, "Goblin", 2)
-	ok(me:sees("Army space: 35/35, spells: 0/5"), "troops can't live in the forge")
-	world:step(5)
-	ok(me:sees("Army 35/35"), "the menu button does not promise room")
-	me:forge("C2S_TROOP_ACTION", { UnitEnum = 1, Action = "Train" })
-	world:step(0.5)
-	eq(#me:data().Troops, 35)
-
-	me:give("Troops", World.army(26))
-	train(me, "Lightning")
-	ok(me:sees("Army space: 26/35, spells: 5/5"))
-	train(me, "Lightning")
-	ok(me:sees("Army space: 31/35, spells: 5/5"))
-	me:forge("C2S_TROOP_ACTION", { UnitEnum = 8, Action = "Train" })
-	world:step(0.5)
-	ok(me:sees("Your army is full"))
-	eq(#me:data().Troops, 28)
-	train(me, "Goblin", 4)
+	me:press("Train", "Your Army")
 	ok(me:sees("Army space: 35/35"))
+	me:press("Lightning")
+	ok(me:sees("Build a Spell Forge first"))
+	ask(8)
+	eq(#me:data().Troops, 35, "no forge, no spells")
+
+	me:give("PlayerBuildings.forge", { 8, 2, 42, 1, 0, 1 })
+	world:step(0.5)
+	train(me, "Lightning")
+	ok(me:sees("Army space: 35/35"))
+	ok(me:sees("Spells 5/5"))
+	eq(#me:data().Troops, 36, "a full camp does not matter")
+	me:press("Lightning")
+	ok(me:sees("Your Spell Forge is full"))
+
+	me:give("Troops", World.army(34, 0, 0, 0, 0, 0, 0, 3)) -- an old save: spells that used to live in the camp
+	ask(8, 1)
+	eq(#me:data().Troops, 38, "the spell has no room, the Goblin does")
+	ok(me:sees("Your Spell Forge is full"))
+	ask(1)
+	ok(me:sees("Your army is full"))
 	world:step(80)
-	ok(me:sees("Army 40/40"), "menu button")
+	ok(me:sees("Army 35/35"), "menu button")
 	inSync(me)
 end)
 
-test("Rune Lab: upgrading a troop takes less time", function()
+test("an Army Camp: room for more troops from the moment it is built, and more with every level", function()
+	local me, world = player({ Aethers = 6000, Crystals = 6000, Troops = World.army(35) })
+	me:press("Army", "Menu")
+	me:press("Train", "Your Army")
+	ok(me:sees("Army space: 35/35"))
+	me:press("Close", "Your Army")
+
+	me:place("ArmyCamp", 40, 40)
+	world:step(1)
+	ok(me:sees("Army 35/35"), "not while it is still being built")
+	world:step(20)
+	ok(me:sees("Army 35/40"))
+	local id
+	for buildingId, record in me:data().PlayerBuildings do
+		if record[3] == 46 then
+			id = buildingId
+		end
+	end
+	me:clickBuilding(id)
+	ok(me:sees("Army Camp"))
+	me:press("Troops")
+	eq(me:window().Name, "Your Army")
+	ok(me:sees("Troops 35/40 Space NotFull"), table.concat(me:texts(), " | "))
+	train(me, "Goblin", 6)
+	eq(#me:data().Troops, 40, "the sixth one has no room")
+	ok(me:sees("Your army is full"))
+
+	me:place("ArmyCamp", 2, 40)
+	world:step(20)
+	ok(me:sees("Army 40/40"), "a second camp needs a higher Nexus")
+	me:give(`PlayerBuildings.{id}`, { 40, 40, 46, 3, 0, 1 })
+	ok(me:sees("Army 40/42"))
+	inSync(me)
+end)
+
+test("a better Rune Lab takes less time", function()
 	local me, world = player({
 		Aethers = 2000,
 		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 }, lab = { 8, 2, 43, 2, 0, 1 } },
 	})
-	me:press("Army", "Menu")
-	me:press("Upgrade", "Your Army")
+	research(me, "Goblin")
 	me:pressRow("Goblin, level 1", "Upgrade 150 Aethers 20s")
 	world:step(1)
 	near(me:data().TroopLevels.Goblin.DoneAt, world:time() + 19)
@@ -361,22 +536,44 @@ test("upgrade a troop, one at a time, and raid with the new level", function()
 		Aethers = 2000,
 		Gems = 1,
 		Troops = World.army(2),
-		PlayerBuildings = { altar = { 2, 2, 6, 2, 0, 1 } },
+		PlayerBuildings = {
+			altar = { 2, 2, 6, 2, 0, 1 },
+			lab = { 14, 2, 43, 1, 0, 1 },
+			n1 = { 18, 24, 7, 2, 0, 0 },
+		},
 	})
-	me:press("Army", "Menu")
-	me:press("Upgrade", "Your Army")
+	local function sign(): string?
+		local gui = me.gui:FindFirstChild("RuneLabSign")
+		return if gui.Enabled then me:read(gui) else nil
+	end
+	world:step(1)
+	eq(sign(), "Research", "free, and enough Aethers for an upgrade")
+	me:press("RuneLabSign")
+	ok(me:sees("Ready Research"))
 	ok(me:sees("Goblin, level 1", "100 > 120 HP", "10 > 12 damage", "5 > 7 to train"))
-	me:pressRow("Goblin, level 1", "Upgrade 150 Aethers 25s")
+	me:pressRow("Goblin, level 1", "Upgrade 150 Aethers 23s")
 	world:step(1)
+	ok(sign():find("22s", 1, true), sign())
+	me:press("Lab Barbarian")
 	me:pressRow("Barbarian, level 1", "Upgrade")
+	ok(me:sees("Your Rune Lab is busy"))
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 2, Action = "Upgrade" })
 	world:step(1)
-	ok(me:sees("Another troop is being upgraded"))
+	eq(me:data().TroopLevels.Barbarian, nil)
 	eq(me:data().Aethers, 1850)
 	eq(me.server:service("TroopService"):GetArmy(me.player)[1].TroopLevel, 1, "still level 1 while upgrading")
+	me:forge("C2S_TROOP_ACTION", { UnitEnum = 11, Action = "Upgrade" })
+	world:step(1)
+	eq(me:data().TroopLevels.Knight.Level, 2, "the heroes don't need the lab")
+	me:press("Lab Goblin")
 	me:pressRow("Level 2 ready in", "Finish now 1 Gems")
 	world:step(1)
 	eq(me:data().Gems, 0)
 	ok(me:sees("Goblin, level 2"))
+	me:give("Aethers", 100)
+	eq(sign(), nil, "nothing it could start")
+	me:give("Aethers", 2000)
+	me:press("Lab Barbarian")
 	me:pressRow("Barbarian, level 1", "Upgrade")
 	world:step(60)
 	ok(me:sees("Barbarian, level 2"), "finishes by itself")
@@ -389,11 +586,55 @@ test("upgrade a troop, one at a time, and raid with the new level", function()
 	world:check()
 end)
 
+test("the cards in Train: hold to train more, the minus takes back, and who is being trained shows it", function()
+	local me, world = player({ Aethers = 500, Troops = { { UnitEnum = 1, DoneAt = 0, IsGift = true } } })
+	me:press("Army", "Menu")
+	me:press("Train", "Your Army")
+	ok(me:sees("Goblin", "1 Space"), table.concat(me:texts(), " | "))
+	local function card(name: string)
+		return me:window():FindFirstChild(name, true)
+	end
+	local function minus(name: string)
+		local button = card(name):FindFirstChild("–", true)
+		return if button and button.Visible then button else nil
+	end
+	eq(minus("Goblin"), nil, "gifts can't be taken back")
+
+	me:holdButton(card("Barbarian"), 2, true)
+	world:step(0.3)
+	eq(#me:data().Troops, 1, "scrolling through the cards is not holding one")
+	me:holdButton(card("Barbarian"), 0.85) -- at 0.4, 0.5, 0.6, 0.7 and 0.8
+	world:step(0.3)
+	eq(#me:data().Troops, 6, "five times, and letting go is not one more")
+	eq(me:data().Aethers, 450)
+	local shown = me:read(card("Barbarian"))
+	ok(shown:find("+5   3s", 1, true) or shown:find("+5   4s", 1, true), shown)
+	me:press("Goblin", "Your Army")
+	world:step(4.5)
+	shown = me:read(card("Barbarian"))
+	ok(shown:find("x1", 1, true) and shown:find("+4", 1, true), shown)
+
+	me:holdButton(minus("Barbarian"), 2)
+	world:step(0.3)
+	eq(#me:data().Troops, 3, "the finished Barbarian needs a tap of its own")
+	eq(me:data().Aethers, 450 - 5 + 40)
+	me:_click(minus("Barbarian"))
+	world:step(0.3)
+	eq(#me:data().Troops, 2)
+	eq(minus("Barbarian"), nil)
+	eq(me:data().Aethers, 450 - 5 + 40, "nothing back for a finished troop")
+
+	me:give("Aethers", 25)
+	me:holdButton(card("Barbarian"), 3)
+	world:step(0.3)
+	eq(me:data().Aethers, 5, "stops when the money is gone")
+	world:check()
+end)
+
 test("the queue: cancel gives the price back and the rest moves up; dismiss gives nothing back", function()
 	local me, world = player({ Aethers = 500 })
 	me:press("Army", "Menu")
-	me:pressRow("Goblin", "x5") -- 2 seconds each
-	world:step(0.5)
+	train(me, "Goblin", 5) -- 2 seconds each
 	eq(#me:data().Troops, 5)
 	eq(me:data().Aethers, 475)
 	train(me, "Barbarian", 2) -- 4 seconds each, after the goblins
@@ -443,7 +684,11 @@ test("a troop's page: its numbers as they are in battle, and its upgrade", funct
 		Aethers = 2000,
 		Troops = World.army(3, 0, 0, 0, 0, 0, 0, 1),
 		Items = { IronSword = { Level = 1, On = "Goblin" } },
-		PlayerBuildings = { altar = { 2, 2, 6, 3, 0, 1 }, forge = { 8, 2, 42, 1, 0, 1 } },
+		PlayerBuildings = {
+			altar = { 2, 2, 6, 3, 0, 1 },
+			forge = { 8, 2, 42, 1, 0, 1 },
+			lab = { 14, 2, 43, 1, 0, 1 },
+		},
 	})
 	me:press("Army", "Menu")
 	ok(me:sees("Troops 3/35"))
@@ -454,9 +699,15 @@ test("a troop's page: its numbers as they are in battle, and its upgrade", funct
 	ok(me:sees("Attacks 1/s"))
 	ok(me:sees("Speed 5"))
 	ok(me:sees("Space 1"))
+	ok(me:sees("Goblin, level 1", "100 > 120 HP"))
+	me:press("Rune Lab")
+	eq(me:window().Name, "Rune Lab")
 	me:pressRow("Goblin, level 1", "Upgrade")
 	world:step(30)
 	ok(me:sees("Goblin, level 2"))
+	me:press("Close", "Rune Lab")
+	me:press("Army", "Menu")
+	me:press("My Goblin")
 	ok(me:sees("HP 120"))
 	me:press("Back")
 	me:press("My Lightning")
@@ -474,7 +725,7 @@ test("cancel: the one in front frees the time that was left, and the price is wh
 		{ UnitEnum = 2, DoneAt = world:time() + 109, Paid = 10 },
 	})
 	me:press("Army", "Menu")
-	ok(me:sees("From your clan 1 Clan"))
+	ok(me:sees("Clan 1/10 Clan"))
 	me:press("My Goblin")
 	ok(me:sees("In your army 1 from your clan", "1 training"))
 	me:press("Cancel 1")
@@ -494,12 +745,78 @@ test("cancel: the one in front frees the time that was left, and the price is wh
 	inSync(me)
 end)
 
+test("saved armies: train what is missing with one tap, as far as money and space go", function()
+	local me, world = player({ Aethers = 500, Troops = World.army(10, 2) })
+	local gift = { UnitEnum = 1, DoneAt = 0, IsGift = true }
+	me:press("Army", "Menu")
+	me:press("Saved", "Your Army")
+	eq(me:sees("Train army"), nil, "nothing is saved yet")
+	me:pressRow("Army 1", "Save my army")
+	world:step(0.5)
+	eq(me:data().Armies.a1.Goblin, 10)
+	eq(me:data().Armies.a1.Barbarian, 2)
+	ok(me:sees("x10 Level 1"), table.concat(me:texts(), " | "))
+	me:pressRow("Army 1", "Train army")
+	ok(me:sees("You have this army already"))
+
+	-- after a raid: 4 Goblins and a gift are left
+	local troops = World.army(4)
+	table.insert(troops, 1, gift)
+	me:give("Troops", troops)
+	me:pressRow("Army 1", "Train army")
+	world:step(0.5)
+	eq(me:data().Aethers, 500 - 6 * 5 - 2 * 10)
+	eq(#me:data().Troops, 13)
+	near(me:data().Troops[13].DoneAt, world:time() + 6 * 2 + 2 * 4)
+
+	-- too little money: as many as it pays for
+	me:give("Troops", { gift })
+	me:give("Aethers", 23)
+	me:pressRow("Army 1", "Train army")
+	world:step(0.5)
+	eq(me:data().Aethers, 3)
+	eq(#me:data().Troops, 5)
+	ok(me:sees("Not enough Aethers"))
+
+	-- too little space
+	me:give("Troops", World.army(0, 33))
+	me:give("Aethers", 500)
+	me:pressRow("Army 1", "Train army")
+	world:step(0.5)
+	eq(me:data().Aethers, 490)
+	eq(#me:data().Troops, 35)
+	ok(me:sees("Your army is full"))
+
+	-- replacing asks first, and only the three places exist
+	me:pressRow("Army 1", "Save my army")
+	world:step(0.5)
+	eq(me:data().Armies.a1.Goblin, 10)
+	ok(me:sees("Replace Army 1?"))
+	me:pressRow("Army 1", "Save my army")
+	world:step(0.5)
+	eq(me:data().Armies.a1.Goblin, 2)
+	eq(me:data().Armies.a1.Barbarian, 33)
+	for _, slot in { 0, 4, 255 } do
+		me:forge("C2S_ARMY_ACTION", { Slot = slot, Action = "Save" })
+	end
+	me:forge("C2S_ARMY_ACTION", { Slot = 2, Action = "Train" })
+	me:give("Troops", { gift })
+	me:forge("C2S_ARMY_ACTION", { Slot = 3, Action = "Save" })
+	world:step(0.5)
+	local places = 0
+	for _ in me:data().Armies do
+		places += 1
+	end
+	eq(places, 1)
+	inSync(me)
+end)
+
 test("a wrong clock on the player's device does not matter", function()
 	for _, skew in { -300, 300 } do
 		local me, world = player(nil, { skew = skew })
 		me:press("Army", "Menu")
 		train(me, "Goblin")
-		ok(me:sees("+1 Goblin"), `skew {skew}`)
+		ok(me:sees("Goblin", "+1   2s"), `skew {skew}`)
 		world:step(3)
 		ok(me:sees("x1 Level 1 Goblin"), `skew {skew}`)
 	end

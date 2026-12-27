@@ -122,15 +122,15 @@ local Skills: { [string]: Skill } = {
 local GROWTH = { UpgradeCost = 2.5, Duration = 1.1, Damage = 1.25, Heal = 1.2, Boost = 1.15, Count = 1.25 }
 SkillConfig.MAX_LEVEL = 5
 
--- โอกาสของแต่ละระดับ แบ่งเท่ากันในระดับเดียวกัน
+-- โอกาสของแต่ละระดับ แบ่งเท่ากันในระดับเดียวกัน; Common ได้ส่วนที่เหลือ
 SkillConfig.RARITIES = { "Common", "Rare", "Epic", "Legendary" }
-local WEIGHT: { [string]: number } = { Common = 50, Rare = 30, Epic = 15, Legendary = 5 }
+local SHARE: { [string]: number } = { Rare = 0.6, Epic = 0.3, Legendary = 0.1 } -- ของ RareChance
 
 --[[
-    Orbs ได้จากดาวในการ raid เท่านั้น ห้ามขายด้วย Gems หรือเงินจริง:
+    Moonstones ได้จากดาวในการ raid และจาก Moon Rock ที่งอกในฐาน ห้ามขายด้วย Gems หรือเงินจริง:
     ของสุ่มที่ซื้อได้มีกฎของ Roblox (ต้องเช็ค PolicyService ของแต่ละประเทศก่อน) ของที่ได้จากการเล่นไม่มี
 ]]
-SkillConfig.ROLL_PRICE = 3 -- Orbs = raid สามดาวหนึ่งครั้ง
+SkillConfig.ROLL_PRICE = 3 -- Moonstones = raid สามดาวหนึ่งครั้ง หรือ Moon Rock หนึ่งก้อน
 
 SkillConfig.ALL = {} :: { string } -- เรียงจากหาง่ายไปหายาก สกิลของฮีโร่อยู่หน้าสุด
 for name, skill in Skills do
@@ -184,8 +184,11 @@ function SkillConfig.CountOn(owned: Owned): number
 end
 
 -- โอกาส (0-1) ที่สุ่มครั้งหน้าจะได้แต่ละสกิล: อันที่สูงสุดแล้วไม่ออกอีก; ว่าง = สูงสุดครบทุกอันแล้ว
--- หน้าจอโชว์จากตรงนี้ และ server สุ่มจากตรงนี้ จึงตรงกันเสมอ
-function SkillConfig.Odds(owned: Owned): { [string]: number }
+-- rareChance = ของ Skill Shrine; หน้าจอโชว์จากตรงนี้ และ server สุ่มจากตรงนี้ จึงตรงกันเสมอ
+function SkillConfig.Odds(owned: Owned, rareChance: number): { [string]: number }
+	local function weight(rarity: string): number
+		return if rarity == "Common" then 100 - rareChance else SHARE[rarity] * rareChance
+	end
 	local open: { [string]: { string } } = {}
 	local total = 0
 	for name, skill in Skills do
@@ -193,7 +196,7 @@ function SkillConfig.Odds(owned: Owned): { [string]: number }
 		if rarity and SkillConfig.LevelOf(owned, name) < SkillConfig.MAX_LEVEL then
 			if not open[rarity] then
 				open[rarity] = {}
-				total += WEIGHT[rarity]
+				total += weight(rarity)
 			end
 			table.insert(open[rarity], name)
 		end
@@ -201,15 +204,15 @@ function SkillConfig.Odds(owned: Owned): { [string]: number }
 	local odds: { [string]: number } = {}
 	for rarity, names in open do
 		for _, name in names do
-			odds[name] = WEIGHT[rarity] / total / #names
+			odds[name] = weight(rarity) / total / #names
 		end
 	end
 	return odds
 end
 
 -- luck = เลขสุ่มตั้งแต่ 0 ถึงไม่เกิน 1; nil = ไม่มีอะไรให้สุ่มแล้ว
-function SkillConfig.Roll(owned: Owned, luck: number): string?
-	local odds = SkillConfig.Odds(owned)
+function SkillConfig.Roll(owned: Owned, rareChance: number, luck: number): string?
+	local odds = SkillConfig.Odds(owned, rareChance)
 	local last: string? = nil
 	for _, name in SkillConfig.ALL do
 		if odds[name] then

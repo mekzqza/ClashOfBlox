@@ -160,6 +160,11 @@ function BuildingVisualize:_show(buildingId: any)
 	end
 end
 
+-- ป้ายชื่ออยู่เหนือตึกหลังนี้
+function BuildingVisualize:IsShown(buildingId: string): boolean
+	return self._shownId == buildingId
+end
+
 function BuildingVisualize:_raycastFromInput(input: InputObject): RaycastResult?
 	local filter: { Instance } = {}
 	local character = Player.Character

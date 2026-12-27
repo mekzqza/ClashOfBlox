@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Army = require(ReplicatedStorage.Shared.Army)
 local BaseStats = require(ReplicatedStorage.Shared.BaseStats)
+local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameEnum = require(ReplicatedStorage.Shared.GameEnum)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Kit = require(ReplicatedStorage.Shared.Kit)
@@ -20,7 +21,7 @@ local Sounds = require(ReplicatedStorage.Utils.Sounds)
 local Ui = require(ReplicatedStorage.Utils.Ui)
 local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 
-local UnitPage = { WIDTH = 940 } -- ของหน้าต่าง
+local UnitPage = { WIDTH = 952 } -- ของหน้าต่าง
 local TAB = { SKILLS = "Skills", SKILL = "Skill", ITEMS = "Items", INFO = "Info" } -- ปุ่มในหน้านี้ชื่อ "Upgrade" แล้ว แท็บจึงต้องใช้ชื่ออื่น
 local CARD_WIDTH, STATS_WIDTH, GAP = 128, 190, 10
 local SIDE = Ui.rowWidth(UnitPage.WIDTH) - CARD_WIDTH - GAP -- ที่ที่เหลือข้างการ์ดใหญ่
@@ -54,6 +55,7 @@ local open: number? = nil -- UnitEnum ที่เปิดอยู่; nil = �
 local openTab = ""
 local rolled: any = nil -- ผลสุ่มที่กรอบทองยังวิ่งอยู่ ห้ามเฉลยก่อน
 local pickedSkill = COMMANDER_SKILLS[1]
+local pickedTroop = GameEnum:GetUnitTypeIdByName("Goblin") -- ใน Rune Lab
 local pickedItem: string? = nil -- ตัวที่เปิดอยู่ใส่ชิ้นนี้ไม่ได้ = เลือกให้เอง ดู itemRows
 
 local function tabsOf(unitEnum: number): { string }
@@ -83,11 +85,10 @@ function UnitPage.LevelOf(save: any, unitEnum: number): number
 end
 local levelOf = UnitPage.LevelOf
 
--- ตึกที่ต้องสร้างหรืออัปเกรดก่อน เช่น "Hero Camp level 3"; nil = ไม่ขาดอะไร
+-- ตึกที่ต้องสร้างหรืออัปเกรดก่อน เช่น "Hero Camp level 3"; nil = ไม่ขาดอะไร ดู Army.Lacks
 function UnitPage.Missing(save: any, unitEnum: number, level: number): string?
-	local buildingType, needed = Army.Needs(unitEnum, level)
-	local has = BaseStats.LevelOf(save.PlayerBuildings or {}, buildingType)
-	return if needed > has then `{GameEnum.Display(buildingType)} level {needed}` else nil
+	local buildingType, needed = Army.Lacks(save.PlayerBuildings or {}, unitEnum, level)
+	return if buildingType then `{GameEnum.Display(buildingType)} level {needed}` else nil
 end
 local missing = UnitPage.Missing
 
@@ -99,6 +100,51 @@ function UnitPage.Ask(unitEnum: number, action: string): () -> ()
 	return function()
 		EventBus:Emit(Events.C2S_TROOP_ACTION, { UnitEnum = unitEnum, Action = action })
 	end
+end
+
+-- ── หน้าต่างของตึก ───────────────────────────────────────────────
+
+-- ปุ่มไปหน้าต่างของตึกที่ทำงานนี้; target = ชื่อที่หน้าต่างนั้นฟังอยู่ (LOCAL_TOGGLE_UI)
+local function goTo(save: any, buildingType: string, target: string): Ui.Button
+	local name = GameEnum.Display(buildingType)
+	return {
+		Text = name,
+		WhyNot = if BaseStats.LevelOf(save.PlayerBuildings or {}, buildingType) == 0
+			then `Build a {name} first. It's in the shop, under Army`
+			else nil,
+		OnClick = function()
+			EventBus:Emit(Events.LOCAL_TOGGLE_UI, target)
+		end,
+	}
+end
+
+-- รูปใหญ่ของตึกกับสถานะอยู่ทางซ้าย งานของมันอยู่ทางขวา
+local function buildingPage(
+	save: any,
+	name: string,
+	status: Ui.Amount,
+	button: Ui.Button?,
+	rows: { Ui.Row }
+): { Ui.Row }
+	local level = BaseStats.LevelOf(save.PlayerBuildings or {}, name)
+	local data: any = BuildingConfig:GetBuildingData(name, math.max(level, 1))
+	local card: Ui.Card = {
+		Name = `Big {name}`,
+		Shape = "Tall",
+		Title = GameEnum.Display(name),
+		Picture = Ui.picture("Structure", name, level),
+		Color = Ui.COLORS.Roof,
+		Level = level,
+		Amounts = { status },
+		OnClick = function()
+			Ui.toast(data.Description)
+		end,
+	}
+	local left: { Ui.Row } = { { Cards = { card } } }
+	if button then
+		table.insert(left, { Buttons = { button } })
+	end
+	return { { Columns = { { Width = CARD_WIDTH, Rows = left }, { Width = SIDE, Rows = rows } } } }
 end
 
 -- ── ตัวเลข และ level ─────────────────────────────────────────────
@@ -171,13 +217,13 @@ local function withSkills(unitEnum: number, level: number, data: any): any
 	return copy
 end
 
-function UnitPage.UpgradeRow(save: any, unitEnum: number, text: string?): Ui.Row
+local function upgradeOf(save: any, unitEnum: number): Ui.Row
 	local level = levelOf(save, unitEnum)
 	local unitType = GameEnum:GetUnitTypeById(unitEnum)
 	return upgradeRow({
 		Name = GameEnum.Display(unitType),
 		Picture = Ui.picture("Units", unitType, level),
-		Text = text,
+		Text = dataOf(unitEnum).Description,
 		Level = level,
 		Now = withSkills(unitEnum, level, UnitConfig:GetUnitLevelDataByEnum(unitEnum, level)),
 		Next = withSkills(unitEnum, level + 1, Army.LevelData(unitEnum, level + 1, save.PlayerBuildings or {})),
@@ -221,6 +267,10 @@ local function restOf(save: any, unitEnum: number): number
 	return math.max(0, readyAt - workspace:GetServerTimeNow())
 end
 
+function UnitPage.IsHeroReady(save: any, unitEnum: number): boolean
+	return restOf(save, unitEnum) == 0 and not missing(save, unitEnum, 1)
+end
+
 -- ฮีโร่พร้อมไหม; กำลังพัก = จ่าย Gems ให้พร้อมเลยได้
 local function heroRow(save: any, unitEnum: number): Ui.Row
 	local needed, left = missing(save, unitEnum, 1), restOf(save, unitEnum)
@@ -238,11 +288,77 @@ local function heroRow(save: any, unitEnum: number): Ui.Row
 	return { Title = "Ready for your next raid" }
 end
 
+-- ฮีโร่อัปเกรดตรงนี้ ทหารกับเวทมนตร์อัปเกรดที่ Rune Lab
 local function upgradeRows(save: any, unitEnum: number): { Ui.Row }
-	return {
-		if UnitConfig.IsHero(unitEnum) then heroRow(save, unitEnum) else troopRow(save, unitEnum),
-		UnitPage.UpgradeRow(save, unitEnum, dataOf(unitEnum).Description),
-	}
+	local row = upgradeOf(save, unitEnum)
+	if UnitConfig.IsHero(unitEnum) then
+		return { heroRow(save, unitEnum), row }
+	elseif row.Buttons then
+		local toLab = goTo(save, "RuneLab", "Research")
+		row.Buttons = { toLab }
+		local open = toLab.OnClick
+		toLab.OnClick = function()
+			pickedTroop = unitEnum
+			open()
+		end
+	end
+	return { troopRow(save, unitEnum), row }
+end
+
+-- หน้าต่างของ Rune Lab
+function UnitPage.LabRows(save: any): { Ui.Row }
+	local now = workspace:GetServerTimeNow()
+	local cards: { Ui.Card } = {}
+	local busy: number?, left = nil, 0
+	for _, unitEnum in UnitConfig.ALL do
+		if UnitConfig.IsHero(unitEnum) then
+			continue
+		end
+		local unitType, level = GameEnum:GetUnitTypeById(unitEnum), levelOf(save, unitEnum)
+		local doneAt = Army.UpgradeDoneAt(save.TroopLevels or {}, unitEnum, now)
+		if doneAt ~= 0 then
+			busy, left = unitEnum, doneAt - now
+		end
+		table.insert(cards, {
+			Name = `Lab {unitType}`,
+			Shape = "Small",
+			Title = GameEnum.Display(unitType),
+			Picture = Ui.picture("Units", unitType, level),
+			Color = Ui.unitColor(unitEnum),
+			Level = level,
+			Icon = if doneAt ~= 0 then "Time" else nil,
+			IsOff = level < UnitConfig.MAX_LEVEL and missing(save, unitEnum, level + 1) ~= nil,
+			IsPicked = unitEnum == pickedTroop,
+			OnClick = function()
+				pickedTroop = unitEnum
+				Ui.refresh()
+			end,
+		})
+	end
+	local picked = upgradeOf(save, pickedTroop)
+	if busy and busy ~= pickedTroop and picked.Buttons then
+		local upgrade = picked.Buttons[1]
+		upgrade.WhyNot = upgrade.WhyNot or "Your Rune Lab is busy"
+	end
+	local lab = BaseStats.LevelOf(save.PlayerBuildings or {}, "RuneLab")
+	return buildingPage(
+		save,
+		"RuneLab",
+		if busy then { Icon = "Time", Text = Ui.time(left) } else { Icon = "Research", Text = "Ready" },
+		nil,
+		{
+			{
+				Title = "Make your army stronger",
+				Text = (
+					if lab == 0
+						then "Your Rune Lab is not ready yet."
+						else `A level {lab} Rune Lab takes them to level {math.min(lab + 1, UnitConfig.MAX_LEVEL)}.`
+				) .. " It works on one at a time, and they can still fight.",
+			},
+			{ Cards = cards, Well = "" },
+			picked,
+		}
+	)
 end
 
 -- ── สกิล ─────────────────────────────────────────────────────────
@@ -332,26 +448,14 @@ local function skillCard(save: any, name: string, chance: number?): Ui.Card
 	}
 end
 
-local function rollRow(save: any, odds: { [string]: number }): Ui.Row
-	local roll = Ui.buy("Roll", "Orbs", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
-	local needed = missing(save, COMMANDER, 1)
-	if needed then
-		roll.WhyNot = `You need {needed} first`
-	elseif not next(odds) then
-		roll.WhyNot = "You have every skill at the highest level"
-	end
-	return {
-		Picture = { Icon = "Skills" },
-		Title = "Roll a skill",
-		Text = "The number on a card is its chance. Find a skill again and it goes up one level.",
-		Amounts = { { Icon = "Orbs", Text = `{Ui.money.Orbs} Orbs. Every star in a raid gives one.` } },
-		Buttons = { roll },
-	}
+-- 0 = ยังไม่มี Skill Shrine
+local function rareChance(save: any): number
+	return BaseStats.Sum(save.PlayerBuildings or {}, "SkillShrine", "RareChance")
 end
 
-local function commanderSkillRows(save: any): { Ui.Row }
+-- การ์ดสกิลทุกใบของแม่ทัพ และแถวของใบที่เลือกอยู่; odds = โอกาสที่เขียนบนการ์ด
+local function skillRows(save: any, top: Ui.Row, odds: { [string]: number }): { Ui.Row }
 	local owned: SkillConfig.Owned = save.Skills or {}
-	local odds = SkillConfig.Odds(owned)
 	local cards: { Ui.Card } = {}
 	for _, name in COMMANDER_SKILLS do
 		table.insert(cards, skillCard(save, name, odds[name]))
@@ -361,7 +465,7 @@ local function commanderSkillRows(save: any): { Ui.Row }
 		picked.Buttons = nil -- กรอบยังวิ่ง: ปุ่มจะเป็นของสกิลที่ไม่ได้เลือก
 	end
 	return {
-		rollRow(save, odds),
+		top,
 		{ Cards = cards, Well = "" },
 		picked,
 		{
@@ -370,6 +474,33 @@ local function commanderSkillRows(save: any): { Ui.Row }
 				.. "In a raid, drop your Commander, then tap a skill card. Each one works once.",
 		},
 	}
+end
+
+-- หน้าต่างของ Skill Shrine
+function UnitPage.RollRows(save: any): { Ui.Row }
+	local odds = SkillConfig.Odds(save.Skills or {}, rareChance(save))
+	local roll = Ui.buy("Roll", "Moonstones", SkillConfig.ROLL_PRICE, askSkill("Roll", ""))
+	if rareChance(save) == 0 then
+		roll.WhyNot = "Your Skill Shrine is not ready yet"
+	elseif not next(odds) then
+		roll.WhyNot = "You have every skill at the highest level"
+	end
+	roll.Color = Ui.COLORS.Gold
+	local rows = skillRows(save, {
+		Title = "What will you find?",
+		Text = "The number on a card is its chance. A skill you find again goes up one level. Moonstones come from raids, one for every star, and from the Moon Rock in your village.",
+	}, odds)
+	return buildingPage(save, "SkillShrine", { Icon = "Moonstones", Text = Ui.number(Ui.money.Moonstones) }, roll, rows)
+end
+
+-- สุ่มที่ Skill Shrine เท่านั้น; หน้านี้เลือกว่าจะพกสกิลไหน และอัปเกรด
+local function commanderSkillRows(save: any): { Ui.Row }
+	return skillRows(save, {
+		Picture = { Icon = "Skills" },
+		Title = "Find new skills",
+		Text = "Your Skill Shrine rolls them for Moonstones.",
+		Buttons = { goTo(save, "SkillShrine", "Skills") },
+	}, {})
 end
 
 -- ช่องบนการ์ดของแม่ทัพ: สกิลที่จะพกไปรบ แตะแล้วดูตัวนั้น; ช่องที่ยังไม่มีบอก level ที่ต้องถึง
@@ -420,10 +551,12 @@ local function heroSkillRows(save: any, hero: number): { Ui.Row }
 	return rows
 end
 
--- จำนวนครั้งที่สุ่มได้ตอนนี้: จุดแดงบนแท็บและบนปุ่มกองทัพ
-function UnitPage.Rolls(save: any): number
-	local canRoll = save and not missing(save, COMMANDER, 1) and next(SkillConfig.Odds(save.Skills or {})) ~= nil
-	return if canRoll then (save.Orbs or 0) // SkillConfig.ROLL_PRICE else 0
+-- ป้ายเหนือ Skill Shrine
+function UnitPage.CanRoll(save: any): boolean
+	local chance = rareChance(save)
+	return chance > 0
+		and save.Moonstones >= SkillConfig.ROLL_PRICE
+		and next(SkillConfig.Odds(save.Skills, chance)) ~= nil
 end
 
 -- server สุ่มเสร็จแล้ว กรอบทองที่วิ่งเป็นแค่ภาพ; สุ่มซ้อนกัน = ภาพเก่าหยุด
@@ -560,9 +693,9 @@ local function bigCard(save: any, unitEnum: number): Ui.Card
 	-- เวทมนตร์และทหารมีหลายตัว ไม่มีสถานะ
 	local status: Ui.Amount? = nil
 	if UnitConfig.IsHero(unitEnum) then
-		local _, camp = Army.Needs(unitEnum, 1)
+		local locked, camp = Army.Lacks(save.PlayerBuildings or {}, unitEnum, 1)
 		local left = restOf(save, unitEnum)
-		status = if missing(save, unitEnum, 1)
+		status = if locked
 			then { Icon = "Lock", Text = `Camp {camp}` }
 			elseif left > 0 then { Icon = "Time", Text = Ui.time(left) }
 			else { Icon = "Raid", Text = "Ready" }
@@ -585,10 +718,10 @@ end
 -- การ์ดของฮีโร่ในหน้ากองทัพ: แตะแล้วเปิดหน้าของมัน; ยังไม่พร้อม = เปิดตรงที่บอกว่าต้องทำอะไร
 function UnitPage.HeroCard(save: any, unitEnum: number): Ui.Card
 	local card = bigCard(save, unitEnum)
+	card.Shape = "Taller"
 	card.Slots = itemSlots(save, unitEnum)
 	card.OnClick = function()
-		local isReady = restOf(save, unitEnum) == 0 and not missing(save, unitEnum, 1)
-		UnitPage.Open(unitEnum, if isReady then nil else TAB.INFO)
+		UnitPage.Open(unitEnum, if UnitPage.IsHeroReady(save, unitEnum) then nil else TAB.INFO)
 	end
 	return card
 end
@@ -603,9 +736,6 @@ function UnitPage.Rows(save: any): { Ui.Row }?
 	local tabs = Ui.tabs(tabsOf(unitEnum), openTab, function(tab)
 		openTab = tab
 	end)
-	for _, tab in tabs.Tabs :: { Ui.Tab } do
-		tab.Badge = if isCommander and tab.Text == TAB.SKILLS then UnitPage.Rolls(save) else nil
-	end
 	local back: Ui.Button = {
 		Text = "Back",
 		Color = Ui.COLORS.Blue,

@@ -130,10 +130,16 @@ function HomeHeroController:_refresh()
 	if not save or not self._home then
 		return
 	end
-	local buildings: BaseStats.Buildings = save.PlayerBuildings
-	local state = Simulation.Load(buildings, Army.Guards(buildings, save, workspace:GetServerTimeNow()))
+	local buildings: BaseStats.Buildings, now = save.PlayerBuildings, workspace:GetServerTimeNow()
+	local state = Simulation.Load(buildings, Army.Guards(buildings, save, now))
 	self._occupied = state.Occupied
 	for _, unit in state.Guards do
+		local doneAt = Army.UpgradeDoneAt(save.TroopLevels, unit.UnitEnum, now)
+		if doneAt > 0 then -- อัปเกรดเสร็จตามเวลา ไม่มีใครส่งข่าวมาบอก
+			task.delay(doneAt - now, function()
+				self:_refreshSoon()
+			end)
+		end
 		local hero: Hero? = self._heroes[unit.UnitEnum]
 		local post = unit.Post :: Cell
 		if hero and hero.Level == unit.UnitLevel and self:_canStand(hero.Cell, post) then
@@ -145,19 +151,25 @@ function HomeHeroController:_refresh()
 	end
 end
 
+-- เปลี่ยนหลายอย่างพร้อมกัน (กำแพงทั้งแถว): ทำครั้งเดียว
+function HomeHeroController:_refreshSoon()
+	if not self._isWaiting then
+		self._isWaiting = true
+		task.defer(function()
+			self._isWaiting = false
+			self:_refresh()
+		end)
+	end
+end
+
 function HomeHeroController:Start()
 	EventBus:On(Events.LOCAL_FOLDER_READY, function(data)
 		self._home = data.Folder
 		self:_refresh()
 	end)
 	EventBus:On(Events.LOCAL_DATA_CHANGED, function(change)
-		local isOurs = string.find(change.Key, "^PlayerBuildings") or string.find(change.Key, "^TroopLevels")
-		if isOurs and not self._isWaiting then
-			self._isWaiting = true -- กำแพงทั้งแถวเปลี่ยนพร้อมกัน: ทำครั้งเดียว
-			task.defer(function()
-				self._isWaiting = false
-				self:_refresh()
-			end)
+		if string.find(change.Key, "^PlayerBuildings") or string.find(change.Key, "^TroopLevels") then
+			self:_refreshSoon()
 		end
 	end)
 	EventBus:On(Events.LOCAL_MODE_CHANGED, function(mode)

@@ -328,7 +328,7 @@ test(
 		local own, gifts = troops(me)
 		eq(own[GOBLIN], 35)
 		eq(gifts[GOBLIN], 10)
-		ok(me:sees("Army 45/"), "menu button")
+		ok(me:sees("Army 35/35"), "menu button: gifts take no place in the camp")
 		ok(me:sees("Your clan filled your army"))
 		friend:press("Members", "Clan")
 		ok(friend:sees("P2 Member, gave 10 spaces of troops 200 trophies"))

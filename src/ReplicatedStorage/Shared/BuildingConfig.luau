@@ -431,7 +431,7 @@ local Buildings: BuildingData = {
             UpgradeTime = 10,
             MaxHp = 400,
 
-            Description = "Unlocks new troops, and lets them reach higher levels.",
+            Description = "Calls your troops. Each level unlocks new ones.",
         }
 
 	},
@@ -446,9 +446,23 @@ local Buildings: BuildingData = {
             MaxHp = 400,
 
             ArmySpace = 35,
-            Description = "Where your army lives. Each level has room for more troops.",
+            Description = "Home of your heroes and your first troops. Each level has room for more.",
         }
 
+	},
+	["ArmyCamp"] = {
+		Category = "Army",
+		Width = 4,
+		Length = 4,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 200,
+			UpgradeTime = 15,
+			MaxHp = 250,
+
+			ArmySpace = 5,
+			Description = "Your troops wait around its fire. Every camp has room for more of them.",
+		},
 	},
 	["ArtificerHut"] = {
 		Category = "Army",
@@ -492,12 +506,30 @@ local Buildings: BuildingData = {
 			MaxHp = 400,
 
 			Faster = 10,
-			Description = "Troop upgrades take less time.",
+			Description = "Makes your troops and spells stronger. Each level goes one further.",
 		},
 		[2] = { Faster = 20 } :: any,
 		[3] = { Faster = 30 } :: any,
 		[4] = { Faster = 40 } :: any,
 		[5] = { Faster = 50 } :: any,
+	},
+	["SkillShrine"] = {
+		Category = "Army",
+		Width = 3,
+		Length = 3,
+		UpgradeResourceType = UpgradeResourceType.Aethers,
+		[1] = {
+			UpgradeCost = 600,
+			UpgradeTime = 40,
+			MaxHp = 400,
+
+			RareChance = 50, -- % ที่จะสุ่มได้สกิลที่ไม่ใช่ Common ดู SkillConfig.Odds
+			Description = "Finds skills for your Commander. Each level finds better ones.",
+		},
+		[2] = { RareChance = 55 } :: any,
+		[3] = { RareChance = 60 } :: any,
+		[4] = { RareChance = 65 } :: any,
+		[5] = { RareChance = 70 } :: any,
 	},
 	["AllianceHall"] = {
 		Category = "Army",
@@ -603,8 +635,15 @@ local Buildings: BuildingData = {
             Description = "A log that can be harvested for resources.",
         }
 	}
+,
+	-- ขุดฟรีเสมอ: Moonstones ห้ามซื้อได้ไม่ว่าทางไหน ดู SkillConfig.ROLL_PRICE
+	["MoonRock"] = {
+		Category = "Obstacle",
+		Width = 2,
+		Length = 2,
 
-
+		[1] = { UpgradeCost = 0, UpgradeTime = 0, MaxHp = 100, Moonstones = 3 } :: any,
+	},
 }
 
 -- ต้นไม้กับหินสี่ขนาด: กว้าง 1 ถึง 4 ช่อง ยิ่งใหญ่ยิ่งแพง

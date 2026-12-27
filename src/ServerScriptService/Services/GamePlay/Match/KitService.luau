@@ -23,6 +23,7 @@ KitService.__index = KitService
 function KitService.new()
 	local self = setmetatable({}, KitService)
 	self._PlayerDataService = nil
+	self._TroopService = nil
 	return self
 end
 
@@ -61,8 +62,8 @@ end
 
 -- ของจาก raid ที่จบแล้ว
 function KitService:Reward(player: Player, reward: RaidConfig.Reward)
-	if reward.Orbs > 0 then
-		self._PlayerDataService:Increment(player, "Orbs", reward.Orbs)
+	if reward.Moonstones > 0 then
+		self._PlayerDataService:Increment(player, "Moonstones", reward.Moonstones)
 	end
 	local name = reward.Item
 	if name then
@@ -79,34 +80,25 @@ function KitService:_putSkill(player: Player, name: string, level: number, isOn:
 	self._PlayerDataService:Set(player, `Skills.{name}`, { Level = level, IsOn = isOn or nil })
 end
 
--- ค่ายฮีโร่สูงพอให้ฮีโร่ตัวนี้ (หรือสกิลของมัน) อยู่ที่ level นี้หรือยัง; ยัง = บอกผู้เล่น
-function KitService:_isUnlocked(player: Player, unitEnum: number, level: number): boolean
-	local buildings = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
-	local buildingType, needed = Army.Needs(unitEnum, level)
-	if needed > BaseStats.LevelOf(buildings, buildingType) then
-		self:_refuse(player, `You need a level {needed} {GameEnum.Display(buildingType)} first`)
-		return false
-	end
-	return true
-end
-
 function KitService:_freeSlots(player: Player): number
 	local level = Army.LevelOf(self._PlayerDataService:Get(player, "TroopLevels") or {}, COMMANDER, os.time())
 	return SkillConfig.Slots(level) - SkillConfig.CountOn(self:_skills(player))
 end
 
--- ได้สกิลเดิม = สกิลนั้นขึ้น level ฟรี; มีที่ว่างก็พกให้เลย
+-- สุ่มได้เมื่อมี Skill Shrine; ได้สกิลเดิม = สกิลนั้นขึ้น level ฟรี; มีที่ว่างก็พกให้เลย
 function KitService:Roll(player: Player)
+	local buildings = self._PlayerDataService:Get(player, "PlayerBuildings") or {}
+	local rareChance = BaseStats.Sum(buildings, "SkillShrine", "RareChance")
+	if rareChance == 0 then
+		self:_refuse(player, "Build a Skill Shrine first")
+		return
+	end
 	local owned = self:_skills(player)
-	local name = SkillConfig.Roll(owned, math.random())
+	local name = SkillConfig.Roll(owned, rareChance, math.random())
 	if not name then
 		self:_refuse(player, "You have every skill at the highest level")
 		return
-	end
-	if
-		not self:_isUnlocked(player, COMMANDER, 1)
-		or not self._PlayerDataService:Spend(player, "Orbs", SkillConfig.ROLL_PRICE)
-	then
+	elseif not self._PlayerDataService:Spend(player, "Moonstones", SkillConfig.ROLL_PRICE) then
 		return
 	end
 	local before = owned[name]
@@ -127,7 +119,7 @@ function KitService:Upgrade(player: Player, name: string)
 	end
 	local caster = GameEnum:GetUnitTypeIdByName(SkillConfig.CasterOf(name) :: string)
 	if
-		self:_isUnlocked(player, caster, level)
+		self._TroopService:IsUnlocked(player, caster, level) -- สกิลขึ้นได้เท่าที่ฮีโร่ของมันขึ้นได้
 		and self._PlayerDataService:Spend(player, Army.RESOURCE, data.UpgradeCost)
 	then
 		self:_putSkill(player, name, level, owned[name] and owned[name].IsOn)
@@ -151,6 +143,7 @@ function KitService:Init()
 		return
 	end
 	self._PlayerDataService = ServiceLocator:Get("PlayerDataService")
+	self._TroopService = ServiceLocator:Get("TroopService")
 end
 
 function KitService:Start()

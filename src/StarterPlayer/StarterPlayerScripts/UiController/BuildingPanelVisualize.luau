@@ -13,8 +13,15 @@ local upgradeRow = require(ReplicatedStorage.Utils.UpgradeRow)
 local FIELD = BaseStats.FIELD
 local WIDTH = 510 -- พอดีระหว่างปุ่ม Army กับปุ่ม Shop
 local MOST_AT_ONCE = 125 -- อัปเกรดกำแพงครั้งเดียวได้เท่านี้: Others ของ C2S_BUILDING_ACTION บวกหลังที่แตะ
--- ตึกของกองทัพมีปุ่มเปิดหน้าต่างกองทัพ (TroopTrainingVisualize)
-local ARMY_BUTTONS: { [string]: string } = { SummonAltar = "Train", SpellForge = "Train", HeroCamp = "Heroes" }
+-- ตึกของกองทัพมีปุ่มเปิดหน้าต่างของมัน (TroopTrainingVisualize)
+local ARMY_BUTTONS: { [string]: string } = {
+	SummonAltar = "Train",
+	SpellForge = "Train",
+	HeroCamp = "Heroes",
+	ArmyCamp = "Troops",
+	SkillShrine = "Skills",
+	RuneLab = "Research",
+}
 
 local BuildingPanelVisualize = {}
 BuildingPanelVisualize.__index = BuildingPanelVisualize
@@ -95,11 +102,19 @@ function BuildingPanelVisualize:_row(): Ui.Row?
 	local picture = Ui.picture("Structure", buildingType, level)
 	if category == "Obstacle" then
 		local price = BuildingConfig:GetUpgradeCost(buildingEnum, 1) :: any
+		local moonstones: number? = BuildingConfig:GetBuildingDataByEnum(buildingEnum, 1).Moonstones
+		local clear = ask(buildingId, "Clear")
 		return {
 			Picture = picture,
 			Title = GameEnum.Display(buildingType),
-			Text = "Clear it for XP and maybe some Gems",
-			Buttons = { Ui.buy("Clear", price.Resource, price.Amount, ask(buildingId, "Clear")) },
+			Text = if moonstones
+				then "Dig it up, it's free. Your Skill Shrine needs Moonstones. A new one grows every 4 hours."
+				else "Clear it for XP and maybe some Gems",
+			Buttons = {
+				if moonstones
+					then { Text = "Dig", Amounts = { { Icon = "Moonstones", Text = `+{moonstones}` } }, OnClick = clear }
+					else Ui.buy("Clear", price.Resource, price.Amount, clear),
+			},
 		}
 	end
 

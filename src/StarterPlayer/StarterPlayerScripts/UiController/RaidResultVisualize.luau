@@ -34,13 +34,13 @@ function RaidResultVisualize:SetDependencies(locator)
 	self._PlayerDataController = locator:Get("PlayerDataController")
 end
 
-local function bagRow(title: string, crystals: number, aethers: number, orbs: number?): Ui.Row
+local function bagRow(title: string, crystals: number, aethers: number, moonstones: number?): Ui.Row
 	local amounts: { Ui.Amount } = {
 		{ Icon = "Crystals", Text = `+{Ui.number(crystals)}` },
 		{ Icon = "Aethers", Text = `+{Ui.number(aethers)}` },
 	}
-	if orbs then
-		table.insert(amounts, { Icon = "Orbs", Text = `+{orbs}` })
+	if moonstones then
+		table.insert(amounts, { Icon = "Moonstones", Text = `+{moonstones}` })
 	end
 	return { IsSmall = true, Title = title, Amounts = amounts }
 end
@@ -87,7 +87,7 @@ function RaidResultVisualize:_rows(): { Ui.Row }
 		end
 		table.insert(rows, bagRow("Stolen", reward.Stolen.Crystals, reward.Stolen.Aethers))
 		if bonus > 0 then
-			table.insert(rows, bagRow("Star bonus", bonus, bonus, reward.Orbs))
+			table.insert(rows, bagRow("Star bonus", bonus, bonus, reward.Moonstones))
 		end
 		if reward.Item then
 			table.insert(rows, self:_foundRow(reward.Item))

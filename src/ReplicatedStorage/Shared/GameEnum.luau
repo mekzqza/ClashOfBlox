@@ -46,6 +46,9 @@ local BuildingTypeById: { [number]: string } = {
 	[43] = "RuneLab",
 	[44] = "AllianceHall",
 	[45] = "RewardChest",
+	[46] = "ArmyCamp",
+	[47] = "SkillShrine",
+	[48] = "MoonRock",
 }
 
 local UnitTypeById: { [number]: string } = {

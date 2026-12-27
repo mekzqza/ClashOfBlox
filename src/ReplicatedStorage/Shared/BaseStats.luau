@@ -71,7 +71,7 @@ function BaseStats.Sum(buildings: Buildings, buildingType: string, key: string):
 end
 
 function BaseStats.ArmySpace(buildings: Buildings): number
-	return BaseStats.Sum(buildings, "HeroCamp", "ArmySpace")
+	return BaseStats.Sum(buildings, "HeroCamp", "ArmySpace") + BaseStats.Sum(buildings, "ArmyCamp", "ArmySpace")
 end
 
 -- ตึกหลังนี้เก็บทรัพยากรนี้ได้เท่าไหร่ (คลังที่กำลังอัปเกรดยังเก็บของได้)

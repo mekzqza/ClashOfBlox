@@ -21,6 +21,10 @@ local SOUNDS: { [string]: SoundData } = {
 	Place = { Id = "rbxasset://sounds/snap.mp3" },
 	Done = { Id = "rbxasset://sounds/electronicpingshort.mp3" },
 	Collect = { Id = "rbxasset://sounds/electronicpingshort.mp3", Speed = 1.6 },
+	Clear = { Id = "rbxasset://sounds/collide.mp3", Speed = 0.8 },
+	Dig = { Id = "rbxasset://sounds/collide.mp3", Speed = 1.5 },
+	Research = { Id = "rbxasset://sounds/electronicpingshort.mp3", Speed = 0.6 },
+	ArmyReady = { Id = "rbxasset://sounds/electronicpingshort.mp3", Speed = 0.8 },
 
 	-- การรบ
 	Deploy = { Id = "rbxasset://sounds/unsheath.mp3" },
