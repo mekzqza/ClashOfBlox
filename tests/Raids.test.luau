@@ -239,7 +239,7 @@ test("spells land on buildings, and a trap stays hidden until it goes off", func
 	eq(#me:data().Troops, 0, "spells are used up too")
 end)
 
-test("deploying onto the ruins of a destroyed building", function()
+test("nobody can drop troops onto the ruins of a destroyed building", function()
 	local me, world = raider(TARGET)
 	local money = me:data().Crystals
 	me:search()
@@ -253,7 +253,8 @@ test("deploying onto the ruins of a destroyed building", function()
 	eq(me:controller("BattleController")._buildings.n2.Hp, 0)
 	me:deploy(2, 11, 21)
 	world:step(0.2)
-	eq(#me:match().Deployments, 6)
+	eq(#me:match().Deployments, 5, "the tap costs nothing")
+	ok(me:sees("Drop troops further away from buildings and walls"))
 	waitForEnd(me)
 	agree(me, money)
 end)

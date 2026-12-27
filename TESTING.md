@@ -116,6 +116,7 @@ Alone you can do this too: you then raid bases made by the computer, which have 
 - [x] **5.10 Nobody to raid.** Raid when you're the only player. → A base like "Bandit Camp", with "Level 1, made by the computer" below it. You can steal from it, but your trophies stay the same.
 - [x] **5.11 Another one.** Press **Next** a few times on a base made by the computer. → A different layout every time, with a gap in the wall somewhere else.
 - [ ] **5.12 A new player.** Become a new player (table above) and finish 3 raids. → Every base is made by the computer, and the top of the raid log counts along. After the third, the result window says "From now on you raid real players, and they can raid you".
+- [ ] **5.13 Red ground.** Destroy a few buildings while you still have troops left. → The red area stays the same, and you can't drop troops where a building stood. Your troops can walk there.
 
 #### 6. Being raided (2 players)
 

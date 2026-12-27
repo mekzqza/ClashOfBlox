@@ -301,7 +301,7 @@ testkit.test("runMathc จบเองได้แม้ endTick เกินจ
 end)
 
 testkit.test(
-	"ตึกพังแล้วช่องว่างทันที: วางได้ เดินผ่านได้",
+	"ตึกพังแล้วเดินผ่านได้ทันที แต่ยังวางทหารตรงนั้นไม่ได้",
 	function()
 		local mine = building("m", MINE, 10, 10)
 		mine.Hp = 10
@@ -317,7 +317,8 @@ testkit.test(
 		local unit = Simulation.DeployUnit(state, GOBLIN, 1, { GridX = 9, GridZ = 11 })
 		run(state, 1)
 		testkit.eq(mine.Hp, 0)
-		testkit.eq(Simulation.CanDeploy(state, 11, 11), true)
+		testkit.eq(Simulation.CanDeploy(state, 11, 11), false)
+		testkit.eq(Simulation.CanDeploy(state, 8, 11), false)
 		run(state, 4) -- WalkSpeed 5 = ก้าวทุก 2 tick
 		testkit.eq(unit.Position.GridX, 11, "เดินตัดผ่านซากตึก")
 		testkit.eq(unit.Position.GridZ, 11)
@@ -1052,7 +1053,7 @@ end)
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 -- แค่เพิ่มตึกหรือทหารชนิดใหม่ (การรบเก่าไม่มีมัน): แก้ GOLDEN อย่างเดียว ถ้าเอาชนิดใหม่ออกจากลูปแล้วได้ค่าเดิม
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v11: tick 359, AllDestroyed, 100%, 131376"
+	local GOLDEN = "v12: tick 359, AllDestroyed, 100%, 131376"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด พร้อมทุกสกิลและโบนัสทุกอย่างจากไอเทม
 	local buildings, deployments = {}, {}
