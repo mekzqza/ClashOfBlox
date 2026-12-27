@@ -199,6 +199,10 @@ local function statRows(save: any, unitEnum: number, trial: any): { Ui.Row }
 		add("Damage", "Damage", now[2], nil, plain[2], after[2])
 		add("Attacks", "Haste", now[3], "/s", plain[3], after[3])
 		add("Speed", "Speed", now[4], nil, plain[4], after[4])
+		local summons = dataOf(unitEnum).Summons
+		if summons then
+			add("Calls", "Summons", summons.Count, ` / {summons.Every / Simulation.TICKS_PER_SECOND}s`)
+		end
 		add("Reach", "Raid", (data :: any).Range, if (data :: any).Range == 1 then " cell" else " cells")
 	end
 	if not UnitConfig.IsHero(unitEnum) then

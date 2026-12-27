@@ -208,7 +208,7 @@ function BattleController:_createUnitModel(unit: Simulation.UnitState, offset: V
 		-- เลือกเป้าด้วย logic เดียวกับ stepTick เพื่อให้หันถูกตัวตั้งแต่เฟรมแรก ไม่ต้องรอ tick
 		local firstTargetId = Simulation.NearestBuilding(unit, self._state.Buildings)
 		self._unitFacing[unitId] = if firstTargetId then self:_buildingCenterWorld(firstTargetId) else nil
-		Sounds.play("Deploy")
+		Sounds.play(if unit.SummonedBy then "Summon" else "Deploy")
 	end
 	unitModel:PivotTo(lookAtFlat(worldPos, self._unitFacing[unitId]) or CFrame.new(worldPos))
 	if not unit.Post then

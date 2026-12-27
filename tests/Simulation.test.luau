@@ -1005,10 +1005,54 @@ testkit.test(
 	end
 )
 
+testkit.test("the Witch calls Skeletons at once and every 7 seconds, never more than 6 alive", function()
+	local WITCH, SKELETON = 18, 19
+	local mine = building("mine", MINE, 40, 40)
+	mine.Hp = 1e6
+	local state = newState({ mine }, {})
+	local witch = Simulation.DeployUnit(state, WITCH, 3, { GridX = 10, GridZ = 10 })
+	witch.WalkSpeed = 0
+	local function skeletons(): { any }
+		local alive = {}
+		for _, unit in state.Units do
+			if unit.UnitEnum == SKELETON and unit.Hp > 0 then
+				unit.WalkSpeed = 0
+				table.insert(alive, unit)
+			end
+		end
+		return alive
+	end
+	run(state, 1)
+	testkit.eq(#skeletons(), 2)
+	testkit.eq(skeletons()[1].UnitLevel, 3, "as strong as she is")
+	run(state, 69)
+	testkit.eq(#skeletons(), 2)
+	run(state, 1)
+	testkit.eq(#skeletons(), 4)
+	run(state, 200)
+	testkit.eq(#skeletons(), 6)
+	skeletons()[1].Hp = 0
+	run(state, 70)
+	testkit.eq(#skeletons(), 6, "a new one for the one that fell")
+
+	-- เธอล้มแล้ว: ไม่มีตัวใหม่ แต่ตัวที่ยืนอยู่สู้ต่อ การรบจึงยังไม่จบ
+	state.TroopsLeft = 0
+	witch.Hp = 0
+	skeletons()[1].Hp = 0
+	run(state, 100)
+	testkit.eq(#skeletons(), 5)
+	testkit.eq(Simulation.GetEndReason(state), nil)
+	for _, unit in skeletons() do
+		unit.Hp = 0
+	end
+	run(state, 1)
+	testkit.eq(Simulation.GetEndReason(state), "NoTroops")
+end)
+
 -- การรบเก่าที่เก็บไว้ให้ดูย้อนหลังเล่นซ้ำด้วยกติกาปัจจุบัน: กติกาเปลี่ยนแล้วไม่บวก VERSION = ผู้เล่นเห็นภาพผิด
 -- แค่เพิ่มตึกหรือทหารชนิดใหม่ (การรบเก่าไม่มีมัน): แก้ GOLDEN อย่างเดียว ถ้าเอาชนิดใหม่ออกจากลูปแล้วได้ค่าเดิม
 testkit.test("กติกาเปลี่ยน ต้องบวก Simulation.VERSION", function()
-	local GOLDEN = "v11: tick 362, AllDestroyed, 100%, 311810"
+	local GOLDEN = "v11: tick 359, AllDestroyed, 100%, 131376"
 
 	-- ตึกทุกชนิดและทหารทุกชนิด ทั้ง level แรกและสูงสุด พร้อมทุกสกิลและโบนัสทุกอย่างจากไอเทม
 	local buildings, deployments = {}, {}

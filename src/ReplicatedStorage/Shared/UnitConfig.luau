@@ -30,8 +30,11 @@ export type UnitLevelData = {
 -- ไม่ใส่ = ใช้คลิปใน Assets.UnitsAnimations (ดู UnitController)
 export type AnimationId = { [number]: string }
 
+-- เรียก Unit มาครั้งละ Count ตัวทุก Every tick ตั้งแต่ลงสนาม แต่มีชีวิตอยู่พร้อมกันไม่เกิน Max; level เท่าคนเรียก
+export type Summons = { Unit: string, Count: number, Every: number, Max: number }
+
 export type UnitData = {
-	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้ (ฮีโร่: HeroCamp); 0 = ฝึกได้เลย
+	UnlockLevel: number, -- ต้องมี SummonAltar level นี้ถึงฝึกได้ (ฮีโร่: HeroCamp); 0 = ฝึกได้เลย, math.huge = ฝึกไม่ได้ มีแต่คนเรียกมา
 	AnimationId: AnimationId,
 	Description: string,
 	IsHero: boolean?, -- มีตัวเดียว ไม่ต้องฝึก ไม่กินที่ ไม่หมดไป แค่ต้องพักฟื้น
@@ -46,6 +49,7 @@ export type UnitData = {
 	Space: number?, -- ที่ในกองทัพ; ไม่ใส่ = 1
 	IsFlying: boolean?, -- บินตรงไปหาเป้า ข้ามกำแพงและตึก
 	Look: BuildingConfig.Look?, -- หน้าตาของการตี ไม่ใส่ = ชกหรือฟาดธรรมดา
+	Summons: Summons?,
 
 	[number]: UnitLevelData, -- เขียนแค่ level 1 ที่เหลือคิดจาก GROWTH
 }
@@ -267,6 +271,44 @@ local Units: { [string]: UnitData } = {
 			AttackCooldown = 20,
 		},
 	},
+	["Witch"] = {
+		UnlockLevel = 5,
+		Description = "Calls Skeletons from the ground again and again. Keep her behind the others.",
+		Look = "Magic",
+		Summons = { Unit = "Skeleton", Count = 2, Every = 70, Max = 6 },
+		Space = 12,
+		AnimationId = {},
+		[1] = {
+			TrainCost = 270,
+			TrainTime = 70,
+			UpgradeCost = 1000,
+			UpgradeTime = 120,
+			MaxHp = 300,
+
+			Damage = 50,
+			WalkSpeed = 2,
+			Range = 3,
+			AttackCooldown = 10,
+		},
+	},
+	["Skeleton"] = {
+		UnlockLevel = math.huge,
+		Description = "Called by the Witch. Weak alone, dangerous together.",
+		Look = "Slash",
+		AnimationId = {},
+		[1] = {
+			TrainCost = 0,
+			TrainTime = 0,
+			UpgradeCost = 0,
+			UpgradeTime = 0,
+			MaxHp = 50,
+
+			Damage = 10,
+			WalkSpeed = 4,
+			Range = 1,
+			AttackCooldown = 10,
+		},
+	},
 	["Knight"] = {
 		UnlockLevel = 2,
 		IsHero = true,
@@ -370,10 +412,12 @@ local GROWTH = {
 }
 UnitConfig.MAX_LEVEL = 5
 
-UnitConfig.ALL = {} :: { number } -- UnitEnum ทุกชนิด เรียงตามเลข
+UnitConfig.ALL = {} :: { number } -- UnitEnum ทุกชนิดที่ผู้เล่นมีได้ เรียงตามเลข (ไม่มีตัวที่มีแต่คนเรียกมา)
 for unitType, unitData in Units do
 	growLevels(unitData, GROWTH, UnitConfig.MAX_LEVEL)
-	table.insert(UnitConfig.ALL, GameEnum:GetUnitTypeIdByName(unitType))
+	if unitData.UnlockLevel < math.huge then
+		table.insert(UnitConfig.ALL, GameEnum:GetUnitTypeIdByName(unitType))
+	end
 end
 table.sort(UnitConfig.ALL)
 

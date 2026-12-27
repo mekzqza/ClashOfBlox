@@ -60,7 +60,7 @@ end
 -- ช่องใส่ของของทหารชนิดนี้; "Any" = ใส่ชนิดไหนก็ได้
 function ItemConfig.Slots(unitType: string): { string }
 	local unitData = UnitConfig:GetUnitData(unitType)
-	if not unitData or unitData.Spell then
+	if not unitData or unitData.Spell or unitData.UnlockLevel == math.huge then
 		return {}
 	elseif unitData.IsPlayer then
 		return ItemConfig.KINDS

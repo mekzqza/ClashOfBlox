@@ -95,6 +95,7 @@ Updated 2026-12-26, checked against the code.
 | | | The Commander, 11 skills, 12 items and a bag. A tutorial with 9 steps. Rows of walls with one tap. Every building in five ages. The colours of Clash of Clans |
 | | | Saved armies: keep a mix of troops and train it again with one tap |
 | | | Army Camps with room for more troops, who stand around the fire. A Skill Shrine to roll skills in, and a Rune Lab to upgrade troops in. Moonstones, a new ore that pays for the rolls. Signs above buildings that have something to do, and above heroes |
+| | | The Witch: a troop who stays behind the others and calls Skeletons again and again |
 
 One step of the old plan isn't done, because only you can do it: playing the whole checklist.
 

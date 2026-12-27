@@ -61,7 +61,7 @@ local function forgery(int, one, items, skills): (string, any)
 			CollectorType = one({ "CrystalCollector", "AetherCollector", "GemCollector", "Nothing" }),
 		},
 		C2S_TROOP_ACTION = {
-			UnitEnum = int(0, 18),
+			UnitEnum = int(0, 20),
 			Action = one({ "Train", "Upgrade", "FinishNow", "Recover", "Cancel", "Dismiss" }),
 		},
 		C2S_ARMY_ACTION = { Slot = int(0, 4), Action = one({ "Save", "Train" }) },
@@ -70,7 +70,7 @@ local function forgery(int, one, items, skills): (string, any)
 		C2S_REQUEST_FINDING_RAID = {},
 		C2S_RAID_TARGET_ARRIVED = {},
 		C2S_DEPLOY_TROOP = {
-			UnitEnum = int(0, 18),
+			UnitEnum = int(0, 20),
 			Gridx = spot.Gridx,
 			Gridz = spot.Gridz,
 			Tick = int(0, 1300),
@@ -78,7 +78,7 @@ local function forgery(int, one, items, skills): (string, any)
 		C2S_RAID_ENDED = { Tick = int(0, 1300) },
 		C2S_USE_SKILL = { Skill = one(skills), Tick = int(0, 1300) },
 		C2S_SKILL_ACTION = { Skill = one(skills), Action = one({ "Roll", "Upgrade", "Carry" }) },
-		C2S_WEAR_ITEM = { Item = one(items), UnitEnum = int(0, 18) },
+		C2S_WEAR_ITEM = { Item = one(items), UnitEnum = int(0, 20) },
 		C2S_REQUEST_TOP_CLANS = {},
 		C2S_CLAN_ACTION = {
 			Action = one({

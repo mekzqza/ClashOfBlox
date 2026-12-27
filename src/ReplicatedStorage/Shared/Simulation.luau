@@ -73,6 +73,9 @@ export type UnitState = {
 	IsShielded: boolean, -- ยืนอยู่ในวงของสกิลที่กันดาเมจ
 	Position: GridPosition,
 	Post: GridPosition?, -- ฮีโร่ที่เฝ้าฐาน: จุดที่ยืนรอ; nil = คนบุก
+	Summons: UnitConfig.Summons?,
+	SummonLeft: number, -- กี่ tick ถึงเรียกครั้งถัดไป
+	SummonedBy: string?, -- UnitId ของคนเรียก; nil = ผู้เล่นวางเอง
 
 	-- สะสมกำลังในการเดิน tick ละ Simulation.Pace ครบ Simulation.STEP ให้เดิน 1 ช่อง → deterministic
 	MoveProgress: number,
@@ -274,6 +277,8 @@ function Simulation.RegisterUnit(
 		IsFlying = traits.IsFlying == true,
 		Boost = 0,
 		IsShielded = false,
+		Summons = traits.Summons,
+		SummonLeft = 0, -- ลงสนามแล้วเรียกเลย
 	}
 end
 
@@ -462,7 +467,31 @@ local function summon(state: State, caster: UnitState, unitType: string, unitLev
 	end
 	for index = 1, count do
 		local cell = free[(index - 1) % math.max(#free, 1) + 1] or caster.Position
-		Simulation.DeployUnit(state, GameEnum:GetUnitTypeIdByName(unitType), unitLevel, cell)
+		local unit = Simulation.DeployUnit(state, GameEnum:GetUnitTypeIdByName(unitType), unitLevel, cell)
+		if unit then
+			unit.SummonedBy = caster.UnitId
+		end
+	end
+end
+
+-- เรียกพวกมาเรื่อยๆ ตราบที่ยังยืนอยู่ ไม่ว่ากำลังเดินหรือตี
+local function stepSummoners(state: State)
+	for index = 1, #state.Units do -- ตัวที่ถูกเรียกมาต่อท้ายรายการระหว่างวน จึงวนเท่าที่มีตอนเริ่ม
+		local unit = state.Units[index]
+		local summons = unit.Summons
+		if not summons or unit.Hp <= 0 then
+			continue
+		end
+		unit.SummonLeft -= 1
+		if unit.SummonLeft > 0 then
+			continue
+		end
+		unit.SummonLeft = summons.Every
+		local alive = 0
+		for _, other in state.Units do
+			alive += if other.SummonedBy == unit.UnitId and other.Hp > 0 then 1 else 0
+		end
+		summon(state, unit, summons.Unit, unit.UnitLevel, math.min(summons.Count, summons.Max - alive))
 	end
 end
 
@@ -865,6 +894,7 @@ function Simulation.stepTick(state: State): (State, { SimEvent })
 	state.Tick += 1
 	local stateEvents: { SimEvent } = {}
 	stepSpells(state, stateEvents)
+	stepSummoners(state)
 
 	for _, unit in state.Units do
 		if isDead(unit, stateEvents) then

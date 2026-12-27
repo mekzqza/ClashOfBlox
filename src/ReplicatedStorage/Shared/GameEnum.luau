@@ -69,6 +69,8 @@ local UnitTypeById: { [number]: string } = {
 	[15] = "Golem",
 	[16] = "CrystalWarden",
 	[17] = "Commander",
+	[18] = "Witch",
+	[19] = "Skeleton",
 }
 
 local MapSkinById: { [number]: string } = {

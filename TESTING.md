@@ -182,6 +182,7 @@ First get money (table above) and upgrade the Nexus to level 5. The computer's b
 - [ ] **12.8 Alliance Hall.** 💾 Start a clan. Open Clan before and after you build one. → Your clan can give you 13 spaces of troops, not 10.
 - [ ] **12.9 Reward Chest.** Click it when an icon is above it. → You get the Gems, and green gems fly out.
 - [ ] **12.10 Phone.** Drop a full army with a few spells. → The game doesn't stutter.
+- [ ] **12.11 Witch.** Train a Witch (Summon Altar level 5) and drop her behind an Ogre. → Two Skeletons rise next to her at once, and two more every 7 seconds, up to 6. They run ahead and fight with swords. When she falls, the last ones keep fighting and no new ones come.
 
 #### 13. The screens (1 player, then the same on a phone)
 
